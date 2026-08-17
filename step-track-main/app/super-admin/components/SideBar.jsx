@@ -226,6 +226,13 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
           children: [
             { id: "contribution-points", name: "Points & Badges", href: "contribution-points", permissionKey: "contribution_points.view" },
             { id: "notifications-manager", name: "Notifications", href: "notifications-manager", permissionKey: "notifications.view" },
+            { id: "celebrations", name: "Celebrations", href: "celebrations", permissionKey: "celebrations.view" },
+            // Subscriptions expose company financials (vendor contracts, spend,
+            // renewal terms), so this is Super Admin only. The backend enforces
+            // the same restriction independently — this only hides the link.
+            ...(isSuper ? [
+              { id: "subscriptions", name: "Subscriptions", href: "subscriptions", permissionKey: "subscriptions.view" },
+            ] : []),
           ],
         },
         // Admin sub-group

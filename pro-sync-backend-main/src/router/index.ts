@@ -43,6 +43,8 @@ import ForumRouter from "./forum.routes";
 import BiometricRouter from "./biometric.routes";
 import AttendanceRouter from "./attendance.routes";
 import DepartmentRouter from "./department.routes";
+import SubscriptionRouter from "./subscription.routes";
+import CelebrationRouter from "./celebration.routes";
 
 /**
  * 🛣️ Route Registry
@@ -161,6 +163,12 @@ export function registerRoutes(app: express.Application) {
 
   // ─── App Settings ───
   app.use(AppSettingsRouter);
+
+  // ─── Subscriptions (Super Admin only — gating lives in the router) ───
+  app.use(SubscriptionRouter);
+
+  // ─── Celebrations (reads authenticated, writes admin-only) ───
+  app.use(CelebrationRouter);
 
   // ─── Duplicate mount for non-API prefix (backward compat) ───
   app.use("/biometric", BiometricRouter);

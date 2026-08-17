@@ -205,6 +205,26 @@ const employeeSchema = new mongoose.Schema({
     enum: ['light', 'dark', 'system'],
     default: 'system'
   },
+  // ✅ Date of birth — personal data, so treat it carefully.
+  // Only day/month should be exposed to non-HR roles; the year is stored for
+  // age/records but must not be surfaced in the celebration banner.
+  dateOfBirth: {
+    type: Date,
+    validate: {
+      validator: function (value: Date) {
+        if (!value) return true;
+        return value < new Date();
+      },
+      message: 'Date of birth cannot be in the future'
+    }
+  },
+  // ✅ Celebration visibility — opt-in by design. Some people actively dislike
+  // company-wide birthday announcements, so nothing is shared unless enabled.
+  celebrationPreferences: {
+    showBirthday: { type: Boolean, default: false },
+    showAnniversary: { type: Boolean, default: true },
+    allowWishes: { type: Boolean, default: true },
+  },
   // ✅ Biometric Attendance Integration
   biometricId: {
     type: String,

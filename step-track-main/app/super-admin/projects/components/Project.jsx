@@ -1,5 +1,5 @@
 "use client";
-import { DeleteCall, GetCall, PostCall } from "@/app/assets/apicall";
+import { DeleteCall, GetCall, PostCall, toastApiError } from "@/app/assets/apicall";
 import { Button } from "@heroui/button";
 import { Chip, Tab, Tabs, Input, Pagination, Select, SelectItem, Card, CardHeader, CardBody, Tooltip, Spinner } from "@heroui/react";
 import React, { useEffect, useState } from "react";
@@ -179,7 +179,7 @@ export default function Project() {
         sortOrder: sortOrder
       };
 
-      const res = await PostCall("project/get-all-projects-v2", requestBody, user.token);
+      const res = await PostCall("project/get-all-projects-v2", requestBody, user.token, { suppressErrorToast: true });
 
       if (res.status === 200 && res.data.success) {
         if (res.data.grouped) {
@@ -192,12 +192,8 @@ export default function Project() {
         }
       }
     } catch (error) {
-      console.log(error);
-      addToast({
-        title: "Error",
-        description: "Failed to fetch live projects",
-        color: "danger",
-      });
+      console.error("Error fetching live projects:", error);
+      toastApiError(error, "Couldn't load live projects");
     } finally {
       setLoading(false);
     }
@@ -213,7 +209,7 @@ export default function Project() {
         groupBy: viewMode === 'grouped' ? groupBy : ''
       };
 
-      const res = await PostCall("training-project/get-all-projects-v2", requestBody, user.token);
+      const res = await PostCall("training-project/get-all-projects-v2", requestBody, user.token, { suppressErrorToast: true });
 
       if (res.status === 200 && res.data.success) {
         if (res.data.grouped) {
@@ -226,12 +222,8 @@ export default function Project() {
         }
       }
     } catch (error) {
-      console.log(error);
-      addToast({
-        title: "Error",
-        description: "Failed to fetch training projects",
-        color: "danger",
-      });
+      console.error("Error fetching training projects:", error);
+      toastApiError(error, "Couldn't load training projects");
     } finally {
       setLoading(false);
     }
@@ -248,7 +240,7 @@ export default function Project() {
         groupBy: viewMode === 'grouped' ? 'category' : ''
       };
 
-      const res = await PostCall("management-project/get-all", requestBody, user.token);
+      const res = await PostCall("management-project/get-all", requestBody, user.token, { suppressErrorToast: true });
 
       if (res.status === 200 && res.data.success) {
         if (res.data.grouped) {
@@ -261,12 +253,8 @@ export default function Project() {
         }
       }
     } catch (error) {
-      console.log(error);
-      addToast({
-        title: "Error",
-        description: "Failed to fetch management projects",
-        color: "danger",
-      });
+      console.error("Error fetching management projects:", error);
+      toastApiError(error, "Couldn't load management projects");
     } finally {
       setLoading(false);
     }
@@ -283,7 +271,7 @@ export default function Project() {
         groupBy: viewMode === 'grouped' ? 'category' : ''
       };
 
-      const res = await PostCall("it-project/get-all", requestBody, user.token);
+      const res = await PostCall("it-project/get-all", requestBody, user.token, { suppressErrorToast: true });
 
       if (res.status === 200 && res.data.success) {
         if (res.data.grouped) {
@@ -296,12 +284,8 @@ export default function Project() {
         }
       }
     } catch (error) {
-      console.log(error);
-      addToast({
-        title: "Error",
-        description: "Failed to fetch IT projects",
-        color: "danger",
-      });
+      console.error("Error fetching IT projects:", error);
+      toastApiError(error, "Couldn't load IT projects");
     } finally {
       setLoading(false);
     }
@@ -323,15 +307,16 @@ export default function Project() {
 
       let res;
       // Call the correct endpoint based on current tab
+      const deleteOpts = { suppressErrorToast: true };
       if (currentTab === "LIVE_PROJECT") {
-        res = await DeleteCall("project", { projectId: id, updatedBy: user._id }, user.token);
+        res = await DeleteCall("project", { projectId: id, updatedBy: user._id }, user.token, deleteOpts);
       } else if (currentTab === "TRAINING_PROJECT") {
-        res = await DeleteCall(`training-project/${id}`, { deletedBy: user._id }, user.token);
+        res = await DeleteCall(`training-project/${id}`, { deletedBy: user._id }, user.token, deleteOpts);
       } else if (currentTab === "IT_PROJECT") {
-        res = await DeleteCall("it-project/delete", { projectId: id, deletedBy: user._id }, user.token);
+        res = await DeleteCall("it-project/delete", { projectId: id, deletedBy: user._id }, user.token, deleteOpts);
       } else {
         // Management project uses /delete sub-route
-        res = await DeleteCall("management-project/delete", { projectId: id, deletedBy: user._id }, user.token);
+        res = await DeleteCall("management-project/delete", { projectId: id, deletedBy: user._id }, user.token, deleteOpts);
       }
 
       if (res.status == 200) {
@@ -360,12 +345,9 @@ export default function Project() {
         setDeleteModal(false);
       }
     } catch (error) {
-      console.log(error);
-      addToast({
-        title: "Error",
-        description: "Failed to delete project",
-        color: "danger",
-      });
+      console.error("Error deleting project:", error);
+      // Surfaces the real reason, e.g. "Project has active tasks".
+      toastApiError(error, "Couldn't delete project");
     } finally {
       setDeleteLoading(false);
     }

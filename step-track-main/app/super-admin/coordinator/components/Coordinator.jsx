@@ -1,5 +1,5 @@
 "use client";
-import { DeleteCall, PostCall } from "@/app/assets/apicall";
+import { DeleteCall, PostCall, toastApiError } from "@/app/assets/apicall";
 import { Button } from "@heroui/button";
 import { Select, SelectItem, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Pagination } from "@heroui/react";
 import moment from "moment";
@@ -109,7 +109,7 @@ export default function Coordinator() {
         }
       };
 
-      const res = await PostCall("coordinator/list", requestBody, user.token);
+      const res = await PostCall("coordinator/list", requestBody, user.token, { suppressErrorToast: true });
 
       if (res.status === 200) {
         setCoordinators(res.data.data || []);
@@ -119,9 +119,10 @@ export default function Coordinator() {
     } catch (error) {
       console.log(error);
       addToast({
-        title: "Error",
-        description: "Failed to fetch coordinators",
+        title: "Couldn't load coordinators",
+        description: error?.userMessage || "Please try again.",
         color: "danger",
+        timeout: 8000,
       });
     } finally {
       setLoading(false);
@@ -179,7 +180,7 @@ export default function Coordinator() {
 
     setAddLoading(true);
     try {
-      const res = await PostCall("coordinator", { fullName: newCoordinatorName }, user.token);
+      const res = await PostCall("coordinator", { fullName: newCoordinatorName }, user.token, { suppressErrorToast: true });
       if (res.status === 201) {
         addToast({ title: "Success", description: "Coordinator added successfully", color: "success" });
         setAddModal(false);
@@ -187,8 +188,8 @@ export default function Coordinator() {
         getCoordinators();
       }
     } catch (error) {
-      console.log(error);
-      addToast({ title: "Error", description: "Failed to add coordinator", color: "danger" });
+      console.error("Error adding coordinator:", error);
+      toastApiError(error, "Couldn't add coordinator");
     } finally {
       setAddLoading(false);
     }
@@ -207,7 +208,7 @@ export default function Coordinator() {
     setDeleteLoading(true);
     try {
       if (!id) return;
-      const res = await DeleteCall("coordinator", { id }, user.token);
+      const res = await DeleteCall("coordinator", { id }, user.token, { suppressErrorToast: true });
       if (res.status === 200) {
         addToast({
           title: "Success",
@@ -219,12 +220,8 @@ export default function Coordinator() {
         setDeleteModal(false);
       }
     } catch (error) {
-      console.log(error);
-      addToast({
-        title: "Error",
-        description: "Failed to delete coordinator",
-        color: "danger",
-      });
+      console.error("Error deleting coordinator:", error);
+      toastApiError(error, "Couldn't delete coordinator");
     } finally {
       setDeleteLoading(false);
     }

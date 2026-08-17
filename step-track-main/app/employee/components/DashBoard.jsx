@@ -61,6 +61,7 @@ import TaskDetailDrawer from "@/app/super-admin/taskScheduleV2/components/TaskDe
 import Link from "next/link";
 import { ArrowRight, Briefcase, Flame, ClipboardCheck, Sparkles, TrendingDown } from "lucide-react";
 import { useTheme } from "@/app/components/ThemeProvider";
+import CelebrationBanner from "@/app/components/CelebrationBanner";
 import UnifiedDashboardHeader from "@/app/components/UnifiedDashboardHeader";
 import TodayFocusHero from "./TodayFocusHero";
 
@@ -553,7 +554,8 @@ function DashBoard() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <UnifiedDashboardHeader 
+      <CelebrationBanner />
+      <UnifiedDashboardHeader
         user={user}
         taskStats={taskStats}
         dateFilter={dateFilter}

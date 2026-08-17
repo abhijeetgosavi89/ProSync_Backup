@@ -15,6 +15,7 @@ import UnifiedDashboardHeader from "@/app/components/UnifiedDashboardHeader";
 import TodayFocusHero from "@/app/employee/components/TodayFocusHero";
 import { useRouter } from "next/navigation";
 import { useTheme } from "@/app/components/ThemeProvider";
+import CelebrationBanner from "@/app/components/CelebrationBanner";
 import {
   RefreshCw, BarChart3, Brain, Users, Trophy, LayoutDashboard,
   TrendingUp, TrendingDown, Clock, AlertTriangle, CheckCircle2,
@@ -435,7 +436,8 @@ function DashBoard() {
 
   return (
     <div className="p-4 space-y-4">
-      <UnifiedDashboardHeader 
+      <CelebrationBanner />
+      <UnifiedDashboardHeader
         user={user}
         taskStats={personalStats}
         dateFilter={dateFilter}

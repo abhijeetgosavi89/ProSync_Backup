@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useSelector } from "react-redux";
 import { Card, CardBody, Button, Chip, Progress, Tooltip } from "@heroui/react";
 import { CheckCircle, Clock, AlertTriangle, Loader2, Users, Bell, Send } from "lucide-react";
-import { PostCall, GetCall } from "@/app/assets/apicall";
+import { PostCall, GetCall, toastApiError } from "@/app/assets/apicall";
 import { addToast } from "@heroui/toast";
 
 /**
@@ -99,7 +99,7 @@ export default function EmployeeTaskAcknowledgment({ task, onAcknowledged }) {
     const handleAcknowledge = useCallback(async () => {
         setAcknowledging(true);
         try {
-            const response = await PostCall(`task/${taskId}/acknowledge`, {}, user?.token);
+            const response = await PostCall(`task/${taskId}/acknowledge`, {}, user?.token, { suppressErrorToast: true });
             if (response?.data?.success) {
                 setAcknowledged(true);
                 setAckTimestamp(new Date().toISOString());
@@ -112,18 +112,15 @@ export default function EmployeeTaskAcknowledgment({ task, onAcknowledged }) {
                 setTimeout(() => fetchLifecycleData(), 500);
             } else {
                 addToast({
-                    title: "Error",
-                    description: response?.data?.message || "Failed to acknowledge",
+                    title: "Couldn't acknowledge task",
+                    description: response?.data?.message || "The server rejected the request. Please try again.",
                     color: "danger",
+                    timeout: 8000,
                 });
             }
         } catch (err) {
             console.error("Acknowledge error:", err);
-            addToast({
-                title: "Error",
-                description: "Failed to acknowledge task",
-                color: "danger",
-            });
+            toastApiError(err, "Couldn't acknowledge task");
         } finally {
             setAcknowledging(false);
         }
@@ -132,7 +129,7 @@ export default function EmployeeTaskAcknowledgment({ task, onAcknowledged }) {
     const handleNudge = useCallback(async () => {
         setNudging(true);
         try {
-            const response = await PostCall(`task/${taskId}/lifecycle/nudge`, {}, user?.token);
+            const response = await PostCall(`task/${taskId}/lifecycle/nudge`, {}, user?.token, { suppressErrorToast: true });
             if (response?.data?.success) {
                 addToast({
                     title: "Reminder Sent! 🔔",
@@ -148,11 +145,7 @@ export default function EmployeeTaskAcknowledgment({ task, onAcknowledged }) {
             }
         } catch (err) {
             console.error("Nudge error:", err);
-            addToast({
-                title: "Error",
-                description: "Failed to send reminders",
-                color: "danger",
-            });
+            toastApiError(err, "Couldn't send reminders");
         } finally {
             setNudging(false);
         }

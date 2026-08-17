@@ -29,7 +29,7 @@ import {
   Users, Bell, HelpCircle, History, Copy, Flag, ChevronDown,
   AlertOctagon, CheckSquare, TrendingUp, Loader2
 } from "lucide-react";
-import { PostCall, GetCall, PatchCall } from "@/app/assets/apicall";
+import { PostCall, GetCall, PatchCall, toastApiError } from "@/app/assets/apicall";
 import { addToast } from "@heroui/toast";
 import { Tooltip } from "@heroui/react";
 import TaskComments from "@/app/components/TaskComments";
@@ -123,14 +123,17 @@ function QuickLinksSection({ task, onUpdate }) {
   const save = async () => {
     setSaving(true);
     try {
-      const res = await PatchCall("task/quick-links", { taskId: task._id, ...form }, user.token);
+      const res = await PatchCall("task/quick-links", { taskId: task._id, ...form }, user.token, { suppressErrorToast: true });
       if (res.status === 200) {
         addToast({ title: "✅ Links Updated", description: "Changes saved and audit-logged.", color: "success" });
         setEditing(false);
         onUpdate?.(res.data?.task);
-      } else throw new Error(res.data?.message || "Save failed");
+      } else throw new Error(res.data?.message || "The server returned an unexpected response.");
     } catch (e) {
-      addToast({ title: "Error", description: e.message, color: "danger" });
+      console.error("Error saving quick links:", e);
+      // `e.message` covers the manual throw above; userMessage covers a real
+      // API rejection, where e.message would just be "Request failed with 400".
+      toastApiError(e, "Couldn't save links", e?.message);
     } finally { setSaving(false); }
   };
 
@@ -273,7 +276,7 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
   const handleNudgeEmployee = async (employeeId, employeeName) => {
     setNudgingMap(prev => ({ ...prev, [employeeId]: true }));
     try {
-      const res = await PostCall(`task/${task._id}/lifecycle/nudge/${employeeId}`, {}, currentUser.token);
+      const res = await PostCall(`task/${task._id}/lifecycle/nudge/${employeeId}`, {}, currentUser.token, { suppressErrorToast: true });
       if (res.status === 200 || res.data?.success) {
         addToast({
           title: "Reminder Sent! 🔔",
@@ -288,11 +291,8 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
         });
       }
     } catch (e) {
-      addToast({
-        title: "Error",
-        description: "Failed to send reminder.",
-        color: "danger"
-      });
+      console.error("Error sending reminder:", e);
+      toastApiError(e, "Couldn't send reminder");
     } finally {
       setNudgingMap(prev => ({ ...prev, [employeeId]: false }));
     }

@@ -1,0 +1,138 @@
+﻿≡ƒöù Connecting to database...
+Γ£à Connected.
+
+≡ƒôè === Database General Stats ===
+Database: prosync
+Collections: 63
+Views: 0
+Objects: 307091
+Data Size: 193.30 MB
+Storage Size: 51.74 MB
+Index Size: 101.50 MB
+Total Size: 153.24 MB
+
+≡ƒöì Analyzing collections...
+
+≡ƒôé === Top Collections by Storage Size ===
+Name                                Count    Data (MB)    Storage (MB)   Index (MB)  Idx Count
+----------------------------------------------------------------------------------------------------
+biometriclogs                       71859        26.14           12.18        64.11         12
+auditlogs                           10824        63.78           11.97         2.22         12
+rawbiometriclogs                   134000        38.29            8.27        14.40          4
+emaillogs                            2721        19.09            6.37         0.70          9
+attendancerecords                   18848        13.96            4.00         6.94         11
+tasks                                2030        14.66            3.44         2.08         33
+activitylogs                        57810        11.20            2.11         4.54          6
+usernotifications                    4961         2.25            0.85         0.64          4
+caches                                  5         0.03            0.50         0.11          3
+emailtaskqueues                      1862         3.04            0.45         0.28          5
+projects                              789         0.25            0.12         0.92         17
+pushtokens                            186         0.09            0.11         0.16          3
+leaves                                275         0.19            0.11         0.18          5
+employees                              70         0.09            0.08         0.55         15
+emaildigestlogs                       275         0.08            0.06         0.13          5
+errors                                138         0.03            0.04         0.44         12
+calculationsettings                    46         0.02            0.04         0.07          3
+roles                                   4         0.01            0.04         0.07          2
+trainingprojects                       80         0.02            0.04         0.04          1
+broadcastmessages                      15         0.02            0.04         0.09          4
+coordinators                           77         0.01            0.04         0.42         12
+salarystructures                        2         0.00            0.04         0.04          2
+aibotsettings                           1         0.00            0.04         0.02          1
+clients                                15         0.00            0.04         0.42         12
+ordertypes                             49         0.01            0.04         0.07          2
+teams                                   8         0.00            0.04         0.05          2
+appsettings                             1         0.00            0.04         0.04          1
+notifications                          45         0.02            0.04         0.25         12
+specialholidays                        14         0.00            0.04         0.07          3
+hrmsdocumenttemplates                   1         0.00            0.04         0.02          1
+departments                             3         0.00            0.04         0.14          4
+payrollruns                             3         0.00            0.04         0.04          2
+tasktypes                               5         0.00            0.04         0.04          2
+designations                           11         0.00            0.04         0.10          5
+employeesalaries                        1         0.00            0.04         0.04          2
+regularisationrequests                  3         0.00            0.04         0.16          8
+worktypes                               9         0.00            0.04         0.07          2
+biometricdevices                        1         0.00            0.04         0.11          4
+managementprojects                      7         0.00            0.04         0.08          4
+pubsubevents                            1         0.00            0.04         0.11          3
+errorcategories                        15         0.00            0.04         0.15          7
+quickbaseupdates                       15         0.00            0.04         0.07          3
+timesheets                              5         0.00            0.04         0.08          4
+attendancesettings                      1         0.00            0.04         0.04          2
+systemnotifications                     0         0.00            0.00         0.04          9
+employeedocuments                       0         0.00            0.00         0.02          4
+digestdefinitions                       0         0.00            0.00         0.00          1
+leavetypes                              0         0.00            0.00         0.01          3
+salaryrevisions                         0         0.00            0.00         0.00          1
+jobs                                    0         0.00            0.00         0.00          1
+interviews                              0         0.00            0.00         0.00          1
+customfields                            0         0.00            0.00         0.01          3
+tickets                                 0         0.00            0.00         0.02          5
+investmentdeclarations                  0         0.00            0.00         0.01          2
+feedbacks                               0         0.00            0.00         0.01          2
+notificationtriggers                    0         0.00            0.00         0.00          1
+trainingtasks                           0         0.00            0.00         0.00          1
+emaildigestconfigs                      0         0.00            0.00         0.02          6
+leavebalances                           0         0.00            0.00         0.01          2
+jobapplications                         0         0.00            0.00         0.00          1
+loans                                   0         0.00            0.00         0.00          1
+developmenttasks                        0         0.00            0.00         0.00          1
+usersessions                            0         0.00            0.00         0.03          8
+
+≡ƒºá === Indexing Analysis ===
+ΓÜá∩╕Å  Warning: Collection [biometriclogs] has high index-to-data ratio (245.3%).
+ΓÜá∩╕Å  Warning: Collection [caches] has high index-to-data ratio (334.7%).
+ΓÜá∩╕Å  Warning: Collection [projects] has high index-to-data ratio (370.1%).
+ΓÜá∩╕Å  Warning: Collection [pushtokens] has high index-to-data ratio (174.7%).
+ΓÜá∩╕Å  Warning: Collection [leaves] has high index-to-data ratio (97.8%).
+ΓÜá∩╕Å  Warning: Collection [employees] has high index-to-data ratio (594.6%).
+ΓÜá∩╕Å  Warning: Collection [emaildigestlogs] has high index-to-data ratio (152.1%).
+ΓÜá∩╕Å  Warning: Collection [errors] has high index-to-data ratio (1296.9%).
+ΓÜá∩╕Å  Warning: Collection [calculationsettings] has high index-to-data ratio (493.6%).
+ΓÜá∩╕Å  Warning: Collection [roles] has high index-to-data ratio (678.0%).
+ΓÜá∩╕Å  Warning: Collection [trainingprojects] has high index-to-data ratio (214.3%).
+ΓÜá∩╕Å  Warning: Collection [broadcastmessages] has high index-to-data ratio (491.3%).
+ΓÜá∩╕Å  Warning: Collection [coordinators] has high index-to-data ratio (3238.4%).
+ΓÜá∩╕Å  Warning: Collection [salarystructures] has high index-to-data ratio (2237.0%).
+ΓÜá∩╕Å  Warning: Collection [aibotsettings] has high index-to-data ratio (1134.0%).
+ΓÜá∩╕Å  Warning: Collection [clients] has high index-to-data ratio (11523.0%).
+ΓÜá∩╕Å  Warning: Collection [ordertypes] has high index-to-data ratio (639.3%).
+ΓÜá∩╕Å  Warning: Collection [teams] has high index-to-data ratio (4269.8%).
+ΓÜá∩╕Å  Warning: Collection [appsettings] has high index-to-data ratio (1250.1%).
+ΓÜá∩╕Å  Warning: Collection [notifications] has high index-to-data ratio (1636.7%).
+ΓÜá∩╕Å  Warning: Collection [specialholidays] has high index-to-data ratio (2824.8%).
+ΓÜá∩╕Å  Warning: Collection [hrmsdocumenttemplates] has high index-to-data ratio (7135.9%).
+ΓÜá∩╕Å  Warning: Collection [departments] has high index-to-data ratio (29849.4%).
+ΓÜá∩╕Å  Warning: Collection [payrollruns] has high index-to-data ratio (1891.9%).
+ΓÜá∩╕Å  Warning: Collection [tasktypes] has high index-to-data ratio (6420.1%).
+ΓÜá∩╕Å  Warning: Collection [designations] has high index-to-data ratio (6037.7%).
+ΓÜá∩╕Å  Warning: Collection [employeesalaries] has high index-to-data ratio (14473.5%).
+ΓÜá∩╕Å  Warning: Collection [regularisationrequests] has high index-to-data ratio (7620.5%).
+ΓÜá∩╕Å  Warning: Collection [worktypes] has high index-to-data ratio (3959.6%).
+ΓÜá∩╕Å  Warning: Collection [biometricdevices] has high index-to-data ratio (31594.5%).
+ΓÜá∩╕Å  Warning: Collection [managementprojects] has high index-to-data ratio (6113.4%).
+ΓÜá∩╕Å  Warning: Collection [pubsubevents] has high index-to-data ratio (2277.9%).
+ΓÜá∩╕Å  Warning: Collection [errorcategories] has high index-to-data ratio (4573.3%).
+ΓÜá∩╕Å  Warning: Collection [quickbaseupdates] has high index-to-data ratio (2007.3%).
+ΓÜá∩╕Å  Warning: Collection [timesheets] has high index-to-data ratio (3901.0%).
+ΓÜá∩╕Å  Warning: Collection [attendancesettings] has high index-to-data ratio (2057.3%).
+ΓÜá∩╕Å  Warning: Collection [systemnotifications] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [employeedocuments] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [digestdefinitions] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [leavetypes] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [salaryrevisions] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [jobs] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [interviews] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [customfields] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [tickets] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [investmentdeclarations] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [feedbacks] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [notificationtriggers] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [trainingtasks] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [emaildigestconfigs] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [leavebalances] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [jobapplications] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [loans] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [developmenttasks] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [usersessions] has high index-to-data ratio (Infinity%).

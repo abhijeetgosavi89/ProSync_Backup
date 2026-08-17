@@ -1,0 +1,92 @@
+# Auto Claude data directory
+.auto-claude/
+
+# Dependencies
+node_modules/
+
+# Build outputs
+pro-sync-backend-main/dist/
+step-track-main/.next/
+step-track-main/out/
+
+# Environment files (keep sample, exclude actual)
+.env
+.env.local
+.env.*.local
+pro-sync-backend-main/.env
+step-track-main/.env.local
+
+# Sensitive files
+secret.json
+pro-sync-backend-main/secret.json
+*.pem
+*.key
+*.p12
+*.pfx
+certificates/
+step-track-main/certificates/*.pem
+
+# Stray env copies. These do NOT match the ".env" patterns above but contain
+# real credentials (e.g. "env 3" holds DB_URI_PROD, JWT_SECRET, EMAIL_PASS,
+# FIREBASE_PRIVATE_KEY, OPENAI_API_KEY). Keep this broad on purpose.
+env
+env[- ]*
+*.env
+*env.backup
+*env.bak
+!env.js
+!.env.example
+
+# Runtime data / user uploads - not source, and may contain personal data
+uploads/
+pro-sync-backend-main/uploads/
+api_logs.txt
+*_logs.txt
+
+# Tooling / generated indexes
+.codegraph/
+graphify-out/
+.qodo/
+
+# Malware artifacts from the 2026 React2Shell compromise - never re-commit
+xmrig*
+scanner_linux
+scanner_deployed.log
+nohup.out
+
+# Logs
+*.log
+logs/
+pro-sync-backend-main/logs/
+step-track-main/logs/
+
+# PM2
+#.pm2/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Next.js
+step-track-main/.next/
+step-track-main/out/
+
+# Test coverage
+coverage/
+
+# Gemini/Claude workspace files
+.gemini/

@@ -1,0 +1,241 @@
+﻿≡ƒöù Connecting to database...
+Γ£à Connected.
+
+≡ƒôè === Database General Stats ===
+Database: prosync
+Collections: 63
+Views: 0
+Objects: 307095
+Data Size: 193.30 MB
+Storage Size: 51.73 MB
+Index Size: 101.50 MB
+Total Size: 153.24 MB
+
+≡ƒöì Analyzing collections...
+
+≡ƒôé === Top Collections by Storage Size ===
+Name                                Count    Data (MB)    Storage (MB)   Index (MB)  Idx Count
+----------------------------------------------------------------------------------------------------
+biometriclogs                       71859        26.14           12.18        64.11         12
+auditlogs                           10824        63.78           11.97         2.22         12
+rawbiometriclogs                   134000        38.29            8.27        14.40          4
+emaillogs                            2721        19.09            6.37         0.70          9
+attendancerecords                   18848        13.96            4.00         6.94         11
+tasks                                2030        14.66            3.44         2.08         33
+activitylogs                        57813        11.20            2.11         4.52          6
+usernotifications                    4961         2.25            0.85         0.66          4
+caches                                  6         0.03            0.50         0.11          3
+emailtaskqueues                      1862         3.04            0.45         0.28          5
+projects                              789         0.25            0.12         0.92         17
+pushtokens                            186         0.09            0.11         0.16          3
+leaves                                275         0.19            0.11         0.18          5
+employees                              70         0.09            0.08         0.55         15
+emaildigestlogs                       275         0.08            0.06         0.13          5
+errors                                138         0.03            0.04         0.44         12
+calculationsettings                    46         0.02            0.04         0.07          3
+roles                                   4         0.01            0.04         0.07          2
+trainingprojects                       80         0.02            0.04         0.04          1
+broadcastmessages                      15         0.02            0.04         0.09          4
+coordinators                           77         0.01            0.04         0.42         12
+salarystructures                        2         0.00            0.04         0.04          2
+aibotsettings                           1         0.00            0.04         0.02          1
+clients                                15         0.00            0.04         0.42         12
+ordertypes                             49         0.01            0.04         0.07          2
+teams                                   8         0.00            0.04         0.05          2
+appsettings                             1         0.00            0.04         0.04          1
+notifications                          45         0.02            0.04         0.25         12
+specialholidays                        14         0.00            0.04         0.07          3
+hrmsdocumenttemplates                   1         0.00            0.04         0.02          1
+departments                             3         0.00            0.04         0.14          4
+payrollruns                             3         0.00            0.04         0.04          2
+tasktypes                               5         0.00            0.04         0.04          2
+designations                           11         0.00            0.04         0.10          5
+employeesalaries                        1         0.00            0.04         0.04          2
+regularisationrequests                  3         0.00            0.04         0.16          8
+worktypes                               9         0.00            0.04         0.07          2
+biometricdevices                        1         0.00            0.04         0.11          4
+managementprojects                      7         0.00            0.04         0.08          4
+pubsubevents                            1         0.00            0.04         0.11          3
+errorcategories                        15         0.00            0.04         0.15          7
+quickbaseupdates                       15         0.00            0.04         0.07          3
+timesheets                              5         0.00            0.04         0.08          4
+attendancesettings                      1         0.00            0.04         0.04          2
+systemnotifications                     0         0.00            0.00         0.04          9
+employeedocuments                       0         0.00            0.00         0.02          4
+digestdefinitions                       0         0.00            0.00         0.00          1
+leavetypes                              0         0.00            0.00         0.01          3
+salaryrevisions                         0         0.00            0.00         0.00          1
+jobs                                    0         0.00            0.00         0.00          1
+interviews                              0         0.00            0.00         0.00          1
+customfields                            0         0.00            0.00         0.01          3
+tickets                                 0         0.00            0.00         0.02          5
+investmentdeclarations                  0         0.00            0.00         0.01          2
+feedbacks                               0         0.00            0.00         0.01          2
+notificationtriggers                    0         0.00            0.00         0.00          1
+trainingtasks                           0         0.00            0.00         0.00          1
+emaildigestconfigs                      0         0.00            0.00         0.02          6
+leavebalances                           0         0.00            0.00         0.01          2
+jobapplications                         0         0.00            0.00         0.00          1
+loans                                   0         0.00            0.00         0.00          1
+developmenttasks                        0         0.00            0.00         0.00          1
+usersessions                            0         0.00            0.00         0.03          8
+
+≡ƒöì === Detailed Index List (for collections > 1MB) ===
+
+--- [biometriclogs] Indexes ---
+  - _id_: {"_id":1} 
+  - processedForAttendance_1_punchTime_-1: {"processedForAttendance":1,"punchTime":-1} 
+  - punchTime_1: {"punchTime":1} 
+  - processedForAttendance_1: {"processedForAttendance":1} 
+  - deviceUserId_1_deviceIp_1_punchTime_1: {"deviceUserId":1,"deviceIp":1,"punchTime":1} (UNIQUE)
+  - employeeId_1_punchTime_-1: {"employeeId":1,"punchTime":-1} 
+  - isMapped_1_deviceUserId_1: {"isMapped":1,"deviceUserId":1} 
+  - employeeId_1_punchTime_1: {"employeeId":1,"punchTime":1} 
+  - deviceUserId_1: {"deviceUserId":1} 
+  - employeeId_1: {"employeeId":1} 
+  - isMapped_1: {"isMapped":1} 
+  - punchTime_-1: {"punchTime":-1} 
+
+--- [auditlogs] Indexes ---
+  - _id_: {"_id":1} 
+  - entityId_1: {"entityId":1} 
+  - action_1: {"action":1} 
+  - createdAt_1: {"createdAt":1} 
+  - entityType_1_entityId_1_createdAt_-1: {"entityType":1,"entityId":1,"createdAt":-1} 
+  - action_1_createdAt_-1: {"action":1,"createdAt":-1} 
+  - metadata.projectId_1_createdAt_-1: {"metadata.projectId":1,"createdAt":-1} 
+  - entityId_1_createdAt_-1: {"entityId":1,"createdAt":-1} 
+  - entityType_1: {"entityType":1} 
+  - userId_1: {"userId":1} 
+  - userId_1_createdAt_-1: {"userId":1,"createdAt":-1} 
+  - metadata.taskId_1_createdAt_-1: {"metadata.taskId":1,"createdAt":-1} 
+
+--- [rawbiometriclogs] Indexes ---
+  - _id_: {"_id":1} 
+  - deviceUserId_1: {"deviceUserId":1} 
+  - punchTime_1: {"punchTime":1} 
+  - deviceUserId_1_deviceIp_1_punchTime_1: {"deviceUserId":1,"deviceIp":1,"punchTime":1} (UNIQUE)
+
+--- [emaillogs] Indexes ---
+  - _id_: {"_id":1} 
+  - clientInteraction.clientName_1: {"clientInteraction.clientName":1} 
+  - status_1_processedAt_-1: {"status":1,"processedAt":-1} 
+  - sender_1_receivedAt_-1: {"sender":1,"receivedAt":-1} 
+  - adminAcknowledged_1_status_1: {"adminAcknowledged":1,"status":1} 
+  - messageId_1: {"messageId":1} (UNIQUE)
+  - matchedTaskId_1: {"matchedTaskId":1} 
+  - receivedAt_-1: {"receivedAt":-1} 
+  - matchStrategy_1: {"matchStrategy":1} 
+
+--- [attendancerecords] Indexes ---
+  - _id_: {"_id":1} 
+  - isLate_1_date_-1: {"isLate":1,"date":-1} 
+  - isRegularised_1: {"isRegularised":1} 
+  - employeeId_1: {"employeeId":1} 
+  - date_1: {"date":1} 
+  - status_1: {"status":1} 
+  - status_1_date_-1: {"status":1,"date":-1} 
+  - employeeId_1_date_-1: {"employeeId":1,"date":-1} 
+  - isLate_1: {"isLate":1} 
+  - employeeId_1_date_1: {"employeeId":1,"date":1} (UNIQUE)
+  - date_-1: {"date":-1} 
+
+--- [tasks] Indexes ---
+  - _id_: {"_id":1} 
+  - createdAt_-1_isDeleted_1: {"createdAt":-1,"isDeleted":1} 
+  - dueDateByClient_1: {"dueDateByClient":1} 
+  - coordinatorId_1: {"coordinatorId":1} 
+  - assignedDate_-1: {"assignedDate":-1} 
+  - isTaskDelivered_1: {"isTaskDelivered":1} 
+  - employee._id_1_draftingStatus_1: {"employee._id":1,"draftingStatus":1} 
+  - scheduleType_1_draftingStatus_1: {"scheduleType":1,"draftingStatus":1} 
+  - taskLifecycleStage.stage_1: {"taskLifecycleStage.stage":1} 
+  - stageHistory.enteredAt_-1: {"stageHistory.enteredAt":-1} 
+  - project.projectNumber_1_draftingStatus_1: {"project.projectNumber":1,"draftingStatus":1} 
+  - assignedDate_-1_draftingStatus_1: {"assignedDate":-1,"draftingStatus":1} 
+  - employee._id_1_assignedDate_-1: {"employee._id":1,"assignedDate":-1} 
+  - project.clientId_1_dueDateByClient_1: {"project.clientId":1,"dueDateByClient":1} 
+  - project.clientName_1: {"project.clientName":1} 
+  - createdAt_-1: {"createdAt":-1} 
+  - employee.workLogs.date_1: {"employee.workLogs.date":1} 
+  - teams_1: {"teams":1} 
+  - actualHourLogs.loggedBy_1_actualHourLogs.date_-1: {"actualHourLogs.loggedBy":1,"actualHourLogs.date":-1} 
+  - acknowledgments.employeeId_1: {"acknowledgments.employeeId":1} 
+  - employee._id_1: {"employee._id":1} 
+  - draftingStatus_1: {"draftingStatus":1} 
+  - qCStatus_1: {"qCStatus":1} 
+  - clientId_1_dueDateByClient_1: {"clientId":1,"dueDateByClient":1} 
+  - taskType_1_revisionNumber_1: {"taskType":1,"revisionNumber":1} 
+  - project._id_1_draftingStatus_1_assignedDate_-1: {"project._id":1,"draftingStatus":1,"assignedDate":-1} 
+  - coordinator2Id_1: {"coordinator2Id":1} 
+  - draftingStatus_1_modifiedAt_-1: {"draftingStatus":1,"modifiedAt":-1} 
+  - draftingStatus_1_createdAt_-1: {"draftingStatus":1,"createdAt":-1} 
+  - draftingStatus_1_updatedAt_-1: {"draftingStatus":1,"updatedAt":-1} 
+  - isTaskDelivered_1_updatedAt_-1: {"isTaskDelivered":1,"updatedAt":-1} 
+  - assignedDate_1: {"assignedDate":1} 
+  - draftingStatus_1_completedAt_-1: {"draftingStatus":1,"completedAt":-1} 
+
+--- [activitylogs] Indexes ---
+  - _id_: {"_id":1} 
+  - action_1_timestamp_-1: {"action":1,"timestamp":-1} 
+  - timestamp_-1: {"timestamp":-1} 
+  - userId_1: {"userId":1} 
+  - timestamp_1: {"timestamp":1} 
+  - userId_1_timestamp_-1: {"userId":1,"timestamp":-1} 
+
+≡ƒºá === Indexing Analysis ===
+ΓÜá∩╕Å  Warning: Collection [biometriclogs] has high index-to-data ratio (245.3%).
+ΓÜá∩╕Å  Warning: Collection [caches] has high index-to-data ratio (365.6%).
+ΓÜá∩╕Å  Warning: Collection [projects] has high index-to-data ratio (370.1%).
+ΓÜá∩╕Å  Warning: Collection [pushtokens] has high index-to-data ratio (174.7%).
+ΓÜá∩╕Å  Warning: Collection [leaves] has high index-to-data ratio (97.8%).
+ΓÜá∩╕Å  Warning: Collection [employees] has high index-to-data ratio (594.6%).
+ΓÜá∩╕Å  Warning: Collection [emaildigestlogs] has high index-to-data ratio (152.1%).
+ΓÜá∩╕Å  Warning: Collection [errors] has high index-to-data ratio (1296.9%).
+ΓÜá∩╕Å  Warning: Collection [calculationsettings] has high index-to-data ratio (493.6%).
+ΓÜá∩╕Å  Warning: Collection [roles] has high index-to-data ratio (678.0%).
+ΓÜá∩╕Å  Warning: Collection [trainingprojects] has high index-to-data ratio (214.3%).
+ΓÜá∩╕Å  Warning: Collection [broadcastmessages] has high index-to-data ratio (491.3%).
+ΓÜá∩╕Å  Warning: Collection [coordinators] has high index-to-data ratio (3238.4%).
+ΓÜá∩╕Å  Warning: Collection [salarystructures] has high index-to-data ratio (2237.0%).
+ΓÜá∩╕Å  Warning: Collection [aibotsettings] has high index-to-data ratio (1134.0%).
+ΓÜá∩╕Å  Warning: Collection [clients] has high index-to-data ratio (11523.0%).
+ΓÜá∩╕Å  Warning: Collection [ordertypes] has high index-to-data ratio (639.3%).
+ΓÜá∩╕Å  Warning: Collection [teams] has high index-to-data ratio (4269.8%).
+ΓÜá∩╕Å  Warning: Collection [appsettings] has high index-to-data ratio (1250.1%).
+ΓÜá∩╕Å  Warning: Collection [notifications] has high index-to-data ratio (1636.7%).
+ΓÜá∩╕Å  Warning: Collection [specialholidays] has high index-to-data ratio (2824.8%).
+ΓÜá∩╕Å  Warning: Collection [hrmsdocumenttemplates] has high index-to-data ratio (7135.9%).
+ΓÜá∩╕Å  Warning: Collection [departments] has high index-to-data ratio (29849.4%).
+ΓÜá∩╕Å  Warning: Collection [payrollruns] has high index-to-data ratio (1891.9%).
+ΓÜá∩╕Å  Warning: Collection [tasktypes] has high index-to-data ratio (6420.1%).
+ΓÜá∩╕Å  Warning: Collection [designations] has high index-to-data ratio (6037.7%).
+ΓÜá∩╕Å  Warning: Collection [employeesalaries] has high index-to-data ratio (14473.5%).
+ΓÜá∩╕Å  Warning: Collection [regularisationrequests] has high index-to-data ratio (7620.5%).
+ΓÜá∩╕Å  Warning: Collection [worktypes] has high index-to-data ratio (3959.6%).
+ΓÜá∩╕Å  Warning: Collection [biometricdevices] has high index-to-data ratio (31594.5%).
+ΓÜá∩╕Å  Warning: Collection [managementprojects] has high index-to-data ratio (6113.4%).
+ΓÜá∩╕Å  Warning: Collection [pubsubevents] has high index-to-data ratio (2277.9%).
+ΓÜá∩╕Å  Warning: Collection [errorcategories] has high index-to-data ratio (4573.3%).
+ΓÜá∩╕Å  Warning: Collection [quickbaseupdates] has high index-to-data ratio (2007.3%).
+ΓÜá∩╕Å  Warning: Collection [timesheets] has high index-to-data ratio (3901.0%).
+ΓÜá∩╕Å  Warning: Collection [attendancesettings] has high index-to-data ratio (2057.3%).
+ΓÜá∩╕Å  Warning: Collection [systemnotifications] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [employeedocuments] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [digestdefinitions] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [leavetypes] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [salaryrevisions] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [jobs] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [interviews] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [customfields] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [tickets] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [investmentdeclarations] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [feedbacks] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [notificationtriggers] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [trainingtasks] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [emaildigestconfigs] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [leavebalances] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [jobapplications] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [loans] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [developmenttasks] has high index-to-data ratio (Infinity%).
+ΓÜá∩╕Å  Warning: Collection [usersessions] has high index-to-data ratio (Infinity%).

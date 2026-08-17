@@ -1,0 +1,115 @@
+Employee: 68ef2524b1dd254953bc6314 Abhijeet
+
+=== ALL Biometric Logs for March 2026 (79 total) ===
+  UTC: 2026-03-01T22:08:20.000Z | IST: 2026-03-02 03:38:20 | src: sync | dev: 116
+  UTC: 2026-03-01T22:08:22.000Z | IST: 2026-03-02 03:38:22 | src: sync | dev: 116
+  UTC: 2026-03-02T00:46:38.000Z | IST: 2026-03-02 06:16:38 | src: sync | dev: 116
+  UTC: 2026-03-02T03:30:17.000Z | IST: 2026-03-02 09:00:17 | src: sync | dev: 116
+  UTC: 2026-03-02T07:36:50.000Z | IST: 2026-03-02 13:06:50 | src: sync | dev: 116
+  UTC: 2026-03-03T22:14:57.000Z | IST: 2026-03-04 03:44:57 | src: sync | dev: 116
+  UTC: 2026-03-04T03:17:19.000Z | IST: 2026-03-04 08:47:19 | src: sync | dev: 116
+  UTC: 2026-03-04T06:55:04.000Z | IST: 2026-03-04 12:25:04 | src: sync | dev: 116
+  UTC: 2026-03-04T06:55:07.000Z | IST: 2026-03-04 12:25:07 | src: sync | dev: 116
+  UTC: 2026-03-04T22:14:43.000Z | IST: 2026-03-05 03:44:43 | src: sync | dev: 116
+  UTC: 2026-03-05T03:00:48.000Z | IST: 2026-03-05 08:30:48 | src: sync | dev: 116
+  UTC: 2026-03-05T05:45:27.000Z | IST: 2026-03-05 11:15:27 | src: sync | dev: 116
+  UTC: 2026-03-05T05:45:29.000Z | IST: 2026-03-05 11:15:29 | src: sync | dev: 116
+  UTC: 2026-03-05T08:06:04.000Z | IST: 2026-03-05 13:36:04 | src: sync | dev: 116
+  UTC: 2026-03-05T22:44:40.000Z | IST: 2026-03-06 04:14:40 | src: sync | dev: 116
+  UTC: 2026-03-06T00:27:37.000Z | IST: 2026-03-06 05:57:37 | src: sync | dev: 116
+  UTC: 2026-03-06T03:14:45.000Z | IST: 2026-03-06 08:44:45 | src: sync | dev: 116
+  UTC: 2026-03-06T07:45:11.000Z | IST: 2026-03-06 13:15:11 | src: sync | dev: 116
+  UTC: 2026-03-08T22:06:16.000Z | IST: 2026-03-09 03:36:16 | src: sync | dev: 116
+  UTC: 2026-03-09T00:41:25.000Z | IST: 2026-03-09 06:11:25 | src: sync | dev: 116
+  UTC: 2026-03-09T03:24:17.000Z | IST: 2026-03-09 08:54:17 | src: sync | dev: 116
+  UTC: 2026-03-09T06:40:26.000Z | IST: 2026-03-09 12:10:26 | src: sync | dev: 116
+  UTC: 2026-03-09T07:35:01.000Z | IST: 2026-03-09 13:05:01 | src: sync | dev: 116
+  UTC: 2026-03-09T22:06:07.000Z | IST: 2026-03-10 03:36:07 | src: sync | dev: 116
+  UTC: 2026-03-10T00:04:14.000Z | IST: 2026-03-10 05:34:14 | src: sync | dev: 116
+  UTC: 2026-03-10T03:38:00.000Z | IST: 2026-03-10 09:08:00 | src: sync | dev: 116
+  UTC: 2026-03-10T07:46:53.000Z | IST: 2026-03-10 13:16:53 | src: sync | dev: 116
+  UTC: 2026-03-10T22:24:17.000Z | IST: 2026-03-11 03:54:17 | src: sync | dev: 116
+  UTC: 2026-03-11T00:19:12.000Z | IST: 2026-03-11 05:49:12 | src: sync | dev: 116
+  UTC: 2026-03-11T07:51:32.000Z | IST: 2026-03-11 13:21:32 | src: sync | dev: 116
+  UTC: 2026-03-11T07:51:34.000Z | IST: 2026-03-11 13:21:34 | src: sync | dev: 116
+  UTC: 2026-03-11T22:12:42.000Z | IST: 2026-03-12 03:42:42 | src: sync | dev: 116
+  UTC: 2026-03-12T07:42:00.000Z | IST: 2026-03-12 13:12:00 | src: sync | dev: 116
+  UTC: 2026-03-12T22:38:19.000Z | IST: 2026-03-13 04:08:19 | src: sync | dev: 116
+  UTC: 2026-03-13T07:43:33.000Z | IST: 2026-03-13 13:13:33 | src: sync | dev: 116
+  UTC: 2026-03-15T22:04:43.000Z | IST: 2026-03-16 03:34:43 | src: sync | dev: 116
+  UTC: 2026-03-15T22:05:36.000Z | IST: 2026-03-16 03:35:36 | src: sync | dev: 116
+  UTC: 2026-03-16T02:50:56.000Z | IST: 2026-03-16 08:20:56 | src: sync | dev: 116
+  UTC: 2026-03-16T08:05:49.000Z | IST: 2026-03-16 13:35:49 | src: sync | dev: 116
+  UTC: 2026-03-16T22:03:52.000Z | IST: 2026-03-17 03:33:52 | src: sync | dev: 116
+  UTC: 2026-03-17T00:52:01.000Z | IST: 2026-03-17 06:22:01 | src: sync | dev: 116
+  UTC: 2026-03-17T03:08:43.000Z | IST: 2026-03-17 08:38:43 | src: sync | dev: 116
+  UTC: 2026-03-17T08:08:54.000Z | IST: 2026-03-17 13:38:54 | src: sync | dev: 116
+  UTC: 2026-03-18T00:01:03.000Z | IST: 2026-03-18 05:31:03 | src: sync | dev: 116
+  UTC: 2026-03-18T02:59:01.000Z | IST: 2026-03-18 08:29:01 | src: sync | dev: 116
+  UTC: 2026-03-18T06:35:34.000Z | IST: 2026-03-18 12:05:34 | src: sync | dev: 116
+  UTC: 2026-03-18T08:14:22.000Z | IST: 2026-03-18 13:44:22 | src: sync | dev: 116
+  UTC: 2026-03-19T22:34:06.000Z | IST: 2026-03-20 04:04:06 | src: sync | dev: 116
+  UTC: 2026-03-19T22:34:08.000Z | IST: 2026-03-20 04:04:08 | src: sync | dev: 116
+  UTC: 2026-03-20T02:50:45.000Z | IST: 2026-03-20 08:20:45 | src: sync | dev: 116
+  UTC: 2026-03-20T03:17:26.000Z | IST: 2026-03-20 08:47:26 | src: sync | dev: 116
+  UTC: 2026-03-20T08:02:50.000Z | IST: 2026-03-20 13:32:50 | src: sync | dev: 116
+  UTC: 2026-03-23T21:42:06.000Z | IST: 2026-03-24 03:12:06 | src: sync | dev: 116
+  UTC: 2026-03-24T00:44:39.000Z | IST: 2026-03-24 06:14:39 | src: sync | dev: 116
+  UTC: 2026-03-24T03:22:38.000Z | IST: 2026-03-24 08:52:38 | src: sync | dev: 116
+  UTC: 2026-03-24T06:38:58.000Z | IST: 2026-03-24 12:08:58 | src: sync | dev: 116
+  UTC: 2026-03-24T07:39:41.000Z | IST: 2026-03-24 13:09:41 | src: sync | dev: 116
+  UTC: 2026-03-24T22:06:11.000Z | IST: 2026-03-25 03:36:11 | src: sync | dev: 116
+  UTC: 2026-03-25T01:46:00.000Z | IST: 2026-03-25 07:16:00 | src: sync | dev: 116
+  UTC: 2026-03-25T05:34:39.000Z | IST: 2026-03-25 11:04:39 | src: sync | dev: 116
+  UTC: 2026-03-25T08:06:06.000Z | IST: 2026-03-25 13:36:06 | src: sync | dev: 116
+  UTC: 2026-03-25T22:08:01.000Z | IST: 2026-03-26 03:38:01 | src: sync | dev: 116
+  UTC: 2026-03-26T01:27:15.000Z | IST: 2026-03-26 06:57:15 | src: sync | dev: 116
+  UTC: 2026-03-26T01:27:17.000Z | IST: 2026-03-26 06:57:17 | src: sync | dev: 116
+  UTC: 2026-03-26T06:08:35.000Z | IST: 2026-03-26 11:38:35 | src: sync | dev: 116
+  UTC: 2026-03-26T07:29:12.000Z | IST: 2026-03-26 12:59:12 | src: sync | dev: 116
+  UTC: 2026-03-26T22:22:56.000Z | IST: 2026-03-27 03:52:56 | src: sync | dev: 116
+  UTC: 2026-03-26T23:42:03.000Z | IST: 2026-03-27 05:12:03 | src: sync | dev: 116
+  UTC: 2026-03-27T03:22:45.000Z | IST: 2026-03-27 08:52:45 | src: sync | dev: 116
+  UTC: 2026-03-27T07:49:21.000Z | IST: 2026-03-27 13:19:21 | src: sync | dev: 116
+  UTC: 2026-03-29T22:32:45.000Z | IST: 2026-03-30 04:02:45 | src: sync | dev: 116
+  UTC: 2026-03-29T22:32:47.000Z | IST: 2026-03-30 04:02:47 | src: sync | dev: 116
+  UTC: 2026-03-30T04:02:45.000Z | IST: 2026-03-30 09:32:45 | src: sync | dev: 116
+  UTC: 2026-03-30T04:02:47.000Z | IST: 2026-03-30 09:32:47 | src: sync | dev: 116
+  UTC: 2026-03-30T13:45:17.000Z | IST: 2026-03-30 19:15:17 | src: sync | dev: 116
+  UTC: 2026-03-31T04:54:33.000Z | IST: 2026-03-31 10:24:33 | src: sync | dev: 116
+  UTC: 2026-03-31T05:45:26.000Z | IST: 2026-03-31 11:15:26 | src: sync | dev: 116
+  UTC: 2026-03-31T11:18:36.000Z | IST: 2026-03-31 16:48:36 | src: sync | dev: 116
+  UTC: 2026-03-31T13:29:21.000Z | IST: 2026-03-31 18:59:21 | src: sync | dev: 116
+
+=== Attendance Records for March 2026 (31 total) ===
+  Date: 2026-03-01T18:30:00.000Z | dateIST: 2026-03-02 | FP_IST: 06:16 | LP_IST: 13:06 | worked: 6h 50m | status: half_day | punches: 3
+  Date: 2026-03-02T18:30:00.000Z | dateIST: 2026-03-03 | FP_IST: 03:44 | LP_IST: 03:44 | worked: 4h 45m | status: holiday_work | punches: 1
+  Date: 2026-03-03T18:30:00.000Z | dateIST: 2026-03-04 | FP_IST: 08:47 | LP_IST: 03:44 | worked: 18h 57m | status: present | punches: 4
+  Date: 2026-03-04T18:30:00.000Z | dateIST: 2026-03-05 | FP_IST: 08:30 | LP_IST: 05:57 | worked: 21h 27m | status: present | punches: 6
+  Date: 2026-03-05T18:30:00.000Z | dateIST: 2026-03-06 | FP_IST: 08:44 | LP_IST: 13:15 | worked: 4h 30m | status: half_day | punches: 2
+  Date: 2026-03-06T18:30:00.000Z | dateIST: 2026-03-07 | FP_IST: - | LP_IST: - | worked: 0h 0m | status: weekend | punches: 0
+  Date: 2026-03-07T18:30:00.000Z | dateIST: 2026-03-08 | FP_IST: 03:36 | LP_IST: 03:36 | worked: 4h 45m | status: wo_work | punches: 1
+  Date: 2026-03-08T18:30:00.000Z | dateIST: 2026-03-09 | FP_IST: 06:11 | LP_IST: 05:34 | worked: 23h 23m | status: present | punches: 6
+  Date: 2026-03-09T18:30:00.000Z | dateIST: 2026-03-10 | FP_IST: 09:08 | LP_IST: 05:49 | worked: 20h 41m | status: late | punches: 4
+  Date: 2026-03-10T18:30:00.000Z | dateIST: 2026-03-11 | FP_IST: 13:21 | LP_IST: 03:42 | worked: 14h 21m | status: half_day | punches: 3
+  Date: 2026-03-11T18:30:00.000Z | dateIST: 2026-03-12 | FP_IST: 13:12 | LP_IST: 04:08 | worked: 14h 56m | status: half_day | punches: 2
+  Date: 2026-03-12T18:30:00.000Z | dateIST: 2026-03-13 | FP_IST: 13:13 | LP_IST: 13:13 | worked: 4h 45m | status: half_day | punches: 1
+  Date: 2026-03-13T18:30:00.000Z | dateIST: 2026-03-14 | FP_IST: - | LP_IST: - | worked: 0h 0m | status: weekend | punches: 0
+  Date: 2026-03-14T18:30:00.000Z | dateIST: 2026-03-15 | FP_IST: 03:34 | LP_IST: 03:35 | worked: 0h 1m | status: wo_work | punches: 2
+  Date: 2026-03-15T18:30:00.000Z | dateIST: 2026-03-16 | FP_IST: 08:20 | LP_IST: 03:33 | worked: 19h 13m | status: present | punches: 3
+  Date: 2026-03-16T18:30:00.000Z | dateIST: 2026-03-17 | FP_IST: 08:38 | LP_IST: 05:31 | worked: 20h 52m | status: present | punches: 4
+  Date: 2026-03-17T18:30:00.000Z | dateIST: 2026-03-18 | FP_IST: 08:29 | LP_IST: 13:44 | worked: 5h 15m | status: half_day | punches: 3
+  Date: 2026-03-18T18:30:00.000Z | dateIST: 2026-03-19 | FP_IST: 04:04 | LP_IST: 04:04 | worked: 0h 0m | status: holiday | punches: 2
+  Date: 2026-03-19T18:30:00.000Z | dateIST: 2026-03-20 | FP_IST: 08:20 | LP_IST: 13:32 | worked: 5h 12m | status: half_day | punches: 3
+  Date: 2026-03-20T18:30:00.000Z | dateIST: 2026-03-21 | FP_IST: - | LP_IST: - | worked: 0h 0m | status: weekend | punches: 0
+  Date: 2026-03-21T18:30:00.000Z | dateIST: 2026-03-22 | FP_IST: - | LP_IST: - | worked: 0h 0m | status: weekend | punches: 0
+  Date: 2026-03-22T18:30:00.000Z | dateIST: 2026-03-23 | FP_IST: 03:12 | LP_IST: 03:12 | worked: 4h 45m | status: half_day | punches: 1
+  Date: 2026-03-23T18:30:00.000Z | dateIST: 2026-03-24 | FP_IST: 06:14 | LP_IST: 03:36 | worked: 21h 22m | status: present | punches: 5
+  Date: 2026-03-24T18:30:00.000Z | dateIST: 2026-03-25 | FP_IST: 07:16 | LP_IST: 03:38 | worked: 20h 22m | status: present | punches: 4
+  Date: 2026-03-25T18:30:00.000Z | dateIST: 2026-03-26 | FP_IST: 06:57 | LP_IST: 05:12 | worked: 22h 15m | status: present | punches: 6
+  Date: 2026-03-26T18:30:00.000Z | dateIST: 2026-03-27 | FP_IST: 08:52 | LP_IST: 13:19 | worked: 4h 27m | status: half_day | punches: 2
+  Date: 2026-03-27T18:30:00.000Z | dateIST: 2026-03-28 | FP_IST: - | LP_IST: - | worked: 0h 0m | status: weekend | punches: 0
+  Date: 2026-03-28T18:30:00.000Z | dateIST: 2026-03-29 | FP_IST: 04:02 | LP_IST: 04:02 | worked: 0h 0m | status: weekend | punches: 2
+  Date: 2026-03-29T18:30:00.000Z | dateIST: 2026-03-30 | FP_IST: 09:32 | LP_IST: 19:15 | worked: 9h 43m | status: late | punches: 3
+  Date: 2026-03-30T18:30:00.000Z | dateIST: 2026-03-31 | FP_IST: 10:24 | LP_IST: 18:59 | worked: 8h 35m | status: late | punches: 4
+  Date: 2026-03-31T18:30:00.000Z | dateIST: 2026-04-01 | FP_IST: 09:25 | LP_IST: 19:30 | worked: 10h 5m | status: late | punches: 4

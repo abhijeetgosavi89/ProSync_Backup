@@ -1,0 +1,15 @@
+node_modules
+.next
+.qodo
+.env
+
+# TLS private keys and certificates - never commit
+*.pem
+*.key
+certificates/
+
+# Malware artifacts from the 2026 React2Shell compromise - never re-commit
+xmrig*
+scanner_linux
+scanner_deployed.log
+nohup.out

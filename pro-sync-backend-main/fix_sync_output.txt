@@ -1,0 +1,14 @@
+﻿Connected to DB
+Connecting to device 192.168.10.4...
+ok tcp
+Fetching logs...
+Total records: 62118
+Found 7 records on device for user 97 on 2026-03-09
+Punch already exists: 2026-03-09T02:33:07.000Z
+Punch already exists: 2026-03-09T02:33:09.000Z
+Punch already exists: 2026-03-09T03:14:39.000Z
+Inserted missing punch: 2026-03-09T15:11:46.000Z
+Inserted missing punch: 2026-03-09T15:21:00.000Z
+Inserted missing punch: 2026-03-09T15:23:26.000Z
+Inserted missing punch: 2026-03-09T15:23:28.000Z
+Fixed sync: 4 records inserted.

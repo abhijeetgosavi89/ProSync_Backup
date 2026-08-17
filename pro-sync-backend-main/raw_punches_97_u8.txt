@@ -1,0 +1,14 @@
+﻿Connecting to device 192.168.10.4...
+ok tcp
+Connected Successfully
+Fetching all attendance logs...
+Total records on device: 62118
+
+--- PUNTS FOR USER 97 ON MARCH 9TH FROM DEVICE ---
+1. Time: Mon Mar 09 2026 08:03:07 GMT+0530 (India Standard Time) | UID: 97
+2. Time: Mon Mar 09 2026 08:03:09 GMT+0530 (India Standard Time) | UID: 97
+3. Time: Mon Mar 09 2026 08:44:39 GMT+0530 (India Standard Time) | UID: 97
+4. Time: Mon Mar 09 2026 20:41:46 GMT+0530 (India Standard Time) | UID: 97
+5. Time: Mon Mar 09 2026 20:51:00 GMT+0530 (India Standard Time) | UID: 97
+6. Time: Mon Mar 09 2026 20:53:26 GMT+0530 (India Standard Time) | UID: 97
+7. Time: Mon Mar 09 2026 20:53:28 GMT+0530 (India Standard Time) | UID: 97

@@ -1,0 +1,750 @@
+﻿=== Grouping Logged Hours ===
+Total unique combinations: 748
+- General | PM | ProjectType: General | TaskType: New: 2373.5 hrs
+- Thermal System | Place 800 | ProjectType: Shop Drawing | TaskType: Revision: 878.0 hrs
+- Thermal System | Rundle Academy Expansion Phase 1 | ProjectType: Shop Drawing | TaskType: Revision: 808.0 hrs
+- Thermal System | Western Communities LTC | ProjectType: TakeOff | TaskType: Revision: 560.0 hrs
+- Thermal System | Portage Place Redevelopment- Health Care Tower- BUDGET C | ProjectType: TakeOff | TaskType: Revision: 500.5 hrs
+- Thermal System | Burrard Place | ProjectType: Cards | TaskType: Revision: 371.5 hrs
+- CQ Structural | Shop Drawing | ProjectType: General | TaskType: New: 355.5 hrs
+- Thermal System | Parkdale - Village Block | ProjectType: 3D As Built | TaskType: Revision: 351.5 hrs
+- Thermal System | Eastlake Spec Build | ProjectType: TakeOff | TaskType: Revision: 333.0 hrs
+- Thermal System | Truman - The Grand - WILLOW PHASE 4 (Block A & B) | ProjectType: TakeOff | TaskType: Revision: 332.5 hrs
+- 2BN | Emails & Project Review | ProjectType: Emails | TaskType: New: 324.0 hrs
+- Thermal System | Southview (SOV3) Project, New Construction of Residential Building | ProjectType: TakeOff | TaskType: New: 322.5 hrs
+- Thermal System | BHP Jansen CG2805 Pre-Engineered | ProjectType: Shop Drawing | TaskType: Revision: 315.0 hrs
+- Thermal System | Western Communities LTC | ProjectType: TakeOff | TaskType: New: 309.5 hrs
+- Thermal System | Westmount Shopping Centre - Re-Development | ProjectType: Panel Count | TaskType: New: 300.0 hrs
+- Thermal System | Westmount Shopping Centre - Re-Development | ProjectType: Panel Count | TaskType: Revision: 292.0 hrs
+- Thermal System | University Of Manitoba New Bannatyne Building | ProjectType: Shop Drawing | TaskType: Revision: 288.5 hrs
+- Thermal System | CF 61 | ProjectType: Shop Drawing | TaskType: New: 285.0 hrs
+- Thermal System | Prosync Testing | ProjectType: General | TaskType: New: 273.5 hrs
+- Thermal System | 61st Avenue Development | ProjectType: TakeOff | TaskType: Revision: 258.5 hrs
+- Thermal System | CF 61 | ProjectType: Shop Drawing | TaskType: Revision: 255.5 hrs
+- Thermal System | DCC Jr. NCM Accommodation Facility | ProjectType: TakeOff | TaskType: Revision: 242.5 hrs
+- Thermal System | The Grand - Tender | ProjectType: Drywall Takeoff | TaskType: New: 238.5 hrs
+- Thermal System | NAIT- Advanced Skills Centre  (BUDGET) | ProjectType: TakeOff | TaskType: Revision: 235.0 hrs
+- Thermal System | Nanaimo Long term Care- Budget | ProjectType: TakeOff | TaskType: New: 231.0 hrs
+- Thermal System | Bridgeland Place Redevelopment | ProjectType: TakeOff | TaskType: Revision: 225.0 hrs
+- CQ Structural | Proposed Dwelling | ProjectType: Shop Drawing | TaskType: Revision: 216.5 hrs
+- 2BN | Estimate, Change Order, Bids, Schedule | ProjectType: General | TaskType: New: 213.0 hrs
+- Thermal System | Estimate template  | ProjectType: General | TaskType: New: 207.0 hrs
+- Thermal System | Red deer Hospital Project | ProjectType: Unitized Takeoff | TaskType: Revision: 203.5 hrs
+- Thermal System | Area Take-off & Component Take-off | ProjectType: General | TaskType: New: 199.5 hrs
+- Thermal System | Manning Town Building B1 Active Start | ProjectType: TakeOff | TaskType: New: 199.0 hrs
+- Thermal System | U of C Multidisciplinary Science Hub | ProjectType: TakeOff | TaskType: New: 196.5 hrs
+- Thermal System | CRU -S&I East Village 4B & 5B | ProjectType: TakeOff | TaskType: New: 195.5 hrs
+- Thermal System | Estimate Template (Estimation standard and guide Documentation) | ProjectType: General | TaskType: New: 182.5 hrs
+- CQ Structural | Proposed Dwelling | ProjectType: Shop Drawing | TaskType: New: 174.0 hrs
+- Thermal System | Cameron Elementary School | ProjectType: TakeOff | TaskType: New: 170.5 hrs
+- Thermal System | SBS ROOFING 1 | ProjectType: General | TaskType: New: 170.0 hrs
+- Thermal System | PC-S&I Stillwater | ProjectType: 3D As Built | TaskType: Revision: 168.0 hrs
+- Thermal System | Atikameg Family Preservation & Protection Services Building | ProjectType: TakeOff | TaskType: New: 164.0 hrs
+- 2BN | Carson Square Apartments Project | ProjectType: Emails | TaskType: Revision: 160.0 hrs
+- Thermal System | Porte 17th - Mixed Use Multi-Residential | ProjectType: TakeOff | TaskType: New: 150.0 hrs
+- Thermal System | SFU Childcare Expansion Tender | ProjectType: TakeOff | TaskType: Revision: 146.5 hrs
+- Thermal System | Sherwood Care | ProjectType: Shop Drawing | TaskType: New: 142.0 hrs
+- Thermal System | FL-S&I Westwinds | ProjectType: Shop Drawing | TaskType: Revision: 141.5 hrs
+- Thermal System | U of C Multidisciplinary Science Hub | ProjectType: TakeOff | TaskType: Revision: 140.0 hrs
+- 2BN | Live Nation ΓÇô Music Venue | ProjectType: Bid | TaskType: Revision: 135.5 hrs
+- Thermal System | Delton K-6 & Spruce Avenue 7-9 Replacement Schools | ProjectType: TakeOff | TaskType: New: 135.0 hrs
+- Thermal System | Clark County Fire Training Center - Las Vegas | ProjectType: Panel Count | TaskType: New: 134.5 hrs
+- Thermal System | DCC Transition Centre | ProjectType: TakeOff | TaskType: New: 127.0 hrs
+- Thermal System | Cariboo Memorial Hospital Phase 2 | ProjectType: TakeOff | TaskType: Revision: 123.0 hrs
+- 2BN | Documentation | ProjectType: General | TaskType: New: 118.5 hrs
+- Thermal System | South Winnipeg Recreation Campus Phase 1 | ProjectType: TakeOff | TaskType: Revision: 118.5 hrs
+- 2BN | Casa San Jose Phase 2 - Bear IC | ProjectType: TakeOff | TaskType: Revision: 117.0 hrs
+- TSA | TSA Training | ProjectType: General | TaskType: New: 111.5 hrs
+- Thermal System | Sherwood Care | ProjectType: Shop Drawing | TaskType: Revision: 110.5 hrs
+- Thermal System | SH-S&I 101 Ave - KDR | ProjectType: TakeOff | TaskType: New: 108.0 hrs
+- Thermal System | Shepard PBS Building 2. -Tender | ProjectType: TakeOff | TaskType: Revision: 106.0 hrs
+- Thermal System | U of L Southern Alberta Medical Program (SAMP) | ProjectType: TakeOff | TaskType: New: 105.0 hrs
+- Thermal System | Nihki Sakahikan Goose Lake School | ProjectType: TakeOff | TaskType: New: 105.0 hrs
+- Thermal System | Morrisson Tower | ProjectType: TakeOff | TaskType: Revision: 104.0 hrs
+- CQ Structural | Proposed Alterations/ Refurbishment of Hopkins House | ProjectType: Shop Drawing | TaskType: Revision: 100.5 hrs
+- Thermal System | Sturgeon Lake CFS Admin Building | ProjectType: TakeOff | TaskType: New: 100.5 hrs
+- CQ Structural | Layout & Details | ProjectType: General | TaskType: New: 98.0 hrs
+- SHA | 1356 1st Ave. | ProjectType: Estimate | TaskType: New: 98.0 hrs
+- Thermal System | Atikameg Family Preservation & Protection Services Building | ProjectType: TakeOff | TaskType: Revision: 95.0 hrs
+- Thermal System | Heavy Vehicle Maintenance Building | ProjectType: TakeOff | TaskType: Revision: 95.0 hrs
+- SHA | UK Chandler - SHApe | ProjectType: Panel Count | TaskType: New: 94.0 hrs
+- Thermal System | GWLRA Sony Tower | ProjectType: TakeOff | TaskType: New: 93.5 hrs
+- Thermal System | Atrium | ProjectType: Shop Drawing | TaskType: Revision: 93.5 hrs
+- Thermal System | SFU Childcare Expansion Tender | ProjectType: General | TaskType: New: 93.0 hrs
+- Thermal System | Chinook Mall Roof Replacement | ProjectType: Shop Drawing | TaskType: Revision: 93.0 hrs
+- Thermal System | Joyce Project | ProjectType: TakeOff | TaskType: Revision: 93.0 hrs
+- Thermal System | Blood Tribe Administration Building | ProjectType: TakeOff | TaskType: Revision: 92.5 hrs
+- Thermal System | WLAC Helman Centre | ProjectType: Panel Count | TaskType: New: 92.5 hrs
+- Thermal System | RMH Willow | ProjectType: TakeOff | TaskType: Revision: 91.5 hrs
+- Thermal System | PC- S&I Edgemont Neighbours | ProjectType: TakeOff | TaskType: New: 91.5 hrs
+- Thermal System | Construction Transit Centre | ProjectType: TakeOff | TaskType: New: 91.0 hrs
+- Thermal System | AI P3 School Bundle | ProjectType: TakeOff | TaskType: New: 91.0 hrs
+- Thermal System | P&H Flour Mill - Kalwall Panels | ProjectType: Shop Drawing | TaskType: New: 90.0 hrs
+- Thermal System | CH-S&I Crestview Chrysler | ProjectType: TakeOff | TaskType: New: 89.0 hrs
+- Thermal System | Parkdale - Village Block | ProjectType: 3D As Built | TaskType: New: 88.5 hrs
+- SHA | 931 Halsted - SHApe | ProjectType: Panel Count | TaskType: New: 88.0 hrs
+- Thermal System | FL-S&I Westwinds | ProjectType: Shop Drawing | TaskType: New: 86.0 hrs
+- Thermal System | Inland Steel Nisku | ProjectType: TakeOff | TaskType: New: 85.5 hrs
+- Thermal System | KW-SO BCIT | ProjectType: Shop Drawing | TaskType: New: 85.0 hrs
+- Thermal System | Delton K-6 & Spruce Avenue 7-9 Replacement Schools | ProjectType: TakeOff | TaskType: Revision: 84.0 hrs
+- Thermal System | Choice Seton Development | ProjectType: TakeOff | TaskType: New: 83.5 hrs
+- Thermal System | Alberta Care Collective | ProjectType: TakeOff | TaskType: New: 83.5 hrs
+- Thermal System | South Winnipeg Recreation Campus Phase 1 | ProjectType: TakeOff | TaskType: New: 83.0 hrs
+- Thermal System | PC-S&I Mountain Ave - Canmore | ProjectType: TakeOff | TaskType: New: 83.0 hrs
+- Thermal System | COT - Wabash Community Recreation Centre | ProjectType: TakeOff | TaskType: New: 82.0 hrs
+- SHA | Prairie Central ES | ProjectType: Panel Count | TaskType: New: 81.5 hrs
+- Thermal System | Southview (SOV3) Project, New Construction of Residential Building | ProjectType: TakeOff | TaskType: Revision: 79.0 hrs
+- Thermal System | UofM Prairie Biologics Accelerator Bldg | ProjectType: TakeOff | TaskType: New: 78.0 hrs
+- Thermal System | FN-S&I Gramma's House | ProjectType: TakeOff | TaskType: New: 77.5 hrs
+- SHA | 931 Halsted - SHApe | ProjectType: Panel Count | TaskType: Revision: 75.5 hrs
+- 2BN | 1564R-1 - Graham Addition - BUILD | ProjectType: Change Orders | TaskType: Revision: 75.5 hrs
+- TSA | Seton Market Street B1 - Junction 100 | ProjectType: Base cost | TaskType: New: 75.5 hrs
+- Thermal System | Place 800 | ProjectType: Shop Drawing | TaskType: New: 75.0 hrs
+- Thermal System | Chinook Mall Roof Replacement | ProjectType: Shop Drawing | TaskType: New: 74.0 hrs
+- Thermal System | RCSS 9915 New Build Maskekosihk Tr. & 199 St. NW Edmonton AB | ProjectType: Panel Count | TaskType: New: 73.0 hrs
+- Thermal System | Whitehorse Yukon- Downtown Transit Hub | ProjectType: TakeOff | TaskType: New: 73.0 hrs
+- Thermal System | Joyce Project | ProjectType: TakeOff | TaskType: New: 73.0 hrs
+- Thermal System | Silex RFQ- Temple 1 Envelope | ProjectType: TakeOff | TaskType: New: 73.0 hrs
+- Thermal System | COE Coronation Eco Station Expansion | ProjectType: TakeOff | TaskType: New: 71.5 hrs
+- Thermal System | Symons Valley Centre | ProjectType: TakeOff | TaskType: New: 71.0 hrs
+- Thermal System | A-B-C-D-E CARDS | ProjectType: General | TaskType: New: 69.5 hrs
+- TED | Bryant Building Contractors_Hopkins House | ProjectType: Shop Drawing | TaskType: Revision: 69.0 hrs
+- Thermal System | Rundle Phase Two | ProjectType: TakeOff | TaskType: New: 69.0 hrs
+- Thermal System | PC-S&I Stillwater | ProjectType: 3D As Built | TaskType: New: 68.5 hrs
+- Thermal System | Winter Club Renovation | ProjectType: TakeOff | TaskType: New: 68.0 hrs
+- Thermal System | Cornerstone 10-12 High School | ProjectType: TakeOff | TaskType: New: 68.0 hrs
+- Thermal System | SH-S&I 101 Ave - KDR | ProjectType: TakeOff | TaskType: Revision: 66.5 hrs
+- Thermal System | Marda Loop Community Association | ProjectType: TakeOff | TaskType: Revision: 65.0 hrs
+- TED | Sales Office Ellida Estate | ProjectType: Shop Drawing | TaskType: New: 64.5 hrs
+- Thermal System | Replacement of Red Earth Creek K-12 and Demolition of Existing School | ProjectType: Panel Count | TaskType: Revision: 64.5 hrs
+- Thermal System | Capital Line South LRT Extension, Twin Brooks Station (TBS), Twin Brooks | ProjectType: TakeOff | TaskType: Revision: 64.5 hrs
+- CQ Structural | New Multi Purpose Court | ProjectType: Shop Drawing | TaskType: Revision: 64.5 hrs
+- Thermal System | DRYWALL | ProjectType: General | TaskType: New: 64.5 hrs
+- Thermal System | Lincoln Truman - Fins | ProjectType: 3D As Built | TaskType: New: 63.5 hrs
+- Thermal System | CHECKLIST UPDATING | ProjectType: General | TaskType: New: 63.0 hrs
+- TSA | Estimation training data review | ProjectType: General | TaskType: New: 63.0 hrs
+- 2BN | Vukmir Pergola Build | ProjectType: Invoice | TaskType: Revision: 62.5 hrs
+- Thermal System | Heavy Vehicle Maintenance Building | ProjectType: TakeOff | TaskType: New: 61.5 hrs
+- Thermal System | Shop drawing | ProjectType: General | TaskType: New: 61.5 hrs
+- Thermal System | CRU -S&I East Village 4B & 5B | ProjectType: TakeOff | TaskType: Revision: 61.0 hrs
+- Thermal System | Burrard Place Tower C | ProjectType: Shop Drawing | TaskType: Revision: 60.5 hrs
+- Thermal System | Hungerford Darby's Request | ProjectType: TakeOff | TaskType: New: 60.5 hrs
+- Thermal System | Fish Creek WWTP Upgrade - WP07/08/14A | ProjectType: TakeOff | TaskType: New: 60.5 hrs
+- Thermal System | KW-S&I Ammo Salvage Building | ProjectType: Others | TaskType: New: 58.0 hrs
+- Thermal System | PC Lewiston | ProjectType: TakeOff | TaskType: New: 58.0 hrs
+- Thermal System | YYC DTR Concourse B: TP 4.2 | ProjectType: TakeOff | TaskType: New: 57.5 hrs
+- SHA | PS Q517 | ProjectType: Panel Count | TaskType: New: 57.5 hrs
+- Thermal System | RR - City of Calgary - Glenmore WWTP Admin Bldg.  1668 - 56 Ave. SW, calgary | ProjectType: Shop Drawing | TaskType: Revision: 56.0 hrs
+- Thermal System | NF-S | ProjectType: TakeOff | TaskType: New: 56.0 hrs
+- Thermal System | Cameron Elementary School | ProjectType: TakeOff | TaskType: Revision: 56.0 hrs
+- SHA | QTS DC2 | ProjectType: Panel Count | TaskType: New: 55.0 hrs
+- CQ Structural | Layouts | ProjectType: Shop Drawing | TaskType: Revision: 54.5 hrs
+- TED | Architectural Shop Drawing | ProjectType: General | TaskType: New: 54.0 hrs
+- CQ Structural | Layouts & Details | ProjectType: Shop Drawing | TaskType: New: 53.0 hrs
+- Thermal System | Inland Steel Nisku | ProjectType: TakeOff | TaskType: Revision: 52.5 hrs
+- Thermal System | KW-SO BCIT | ProjectType: Shop Drawing | TaskType: Revision: 52.0 hrs
+- Thermal System | 7 Eleven New C Store and Carwash | ProjectType: TakeOff | TaskType: New: 52.0 hrs
+- Thermal System | AI P3 School Bundle #8 Project - Airdire | ProjectType: TakeOff | TaskType: New: 52.0 hrs
+- CQ Structural | Proposed Residence | ProjectType: Shop Drawing | TaskType: New: 51.5 hrs
+- CQ Structural | Alterations to Existing Dwelling | ProjectType: Shop Drawing | TaskType: New: 51.0 hrs
+- CQ Structural | Proposed Alterations/ Refurbishment of Hopkins House | ProjectType: Shop Drawing | TaskType: New: 50.0 hrs
+- Thermal System | Rundle Academy Expansion | ProjectType: TakeOff | TaskType: Revision: 50.0 hrs
+- Thermal System | YYC DTR Concourse B TP 4.2 | ProjectType: Drywall Takeoff | TaskType: New: 49.5 hrs
+- CQ Structural | Proposed Additions | ProjectType: Shop Drawing | TaskType: New: 48.5 hrs
+- CQ Structural | Shed/ Workshop | ProjectType: Shop Drawing | TaskType: Revision: 48.5 hrs
+- Thermal System | Silex RFQ- RAN 1 Envelope | ProjectType: TakeOff | TaskType: New: 48.5 hrs
+- SHA | Mosaic | ProjectType: Panel Count | TaskType: New: 48.0 hrs
+- Thermal System | PC- S&I Marine Drive | ProjectType: TakeOff | TaskType: New: 47.5 hrs
+- SHA | Highlands Pinnacle Hills | ProjectType: Panel Count | TaskType: New: 47.0 hrs
+- Thermal System | George P. Vanier - Building Envelope upgrade | ProjectType: TakeOff | TaskType: New: 47.0 hrs
+- Thermal System | Atrium | ProjectType: Shop Drawing | TaskType: New: 47.0 hrs
+- Thermal System | 809 & 831 Montgomery St. | ProjectType: Shop Drawing | TaskType: Revision: 46.5 hrs
+- Thermal System | St. Sylvester School Renovation | ProjectType: TakeOff | TaskType: New: 45.5 hrs
+- CQ Structural | Renovation | ProjectType: Shop Drawing | TaskType: New: 45.5 hrs
+- Thermal System | DCC - Construct Supply Building - Dundurn | ProjectType: Drywall Takeoff | TaskType: New: 45.5 hrs
+- Thermal System | RCSS 9915 New Build Maskekosihk Tr. & 199 St. NW Edmonton AB | ProjectType: Panel Count | TaskType: Revision: 45.0 hrs
+- 2BN | Vukmir Pergola Build | ProjectType: Invoice | TaskType: New: 45.0 hrs
+- SHA | U-46 New Elgin School - SHApe | ProjectType: Panel Count | TaskType: New: 45.0 hrs
+- Thermal System | PC-S&I Livingston | ProjectType: TakeOff | TaskType: New: 44.5 hrs
+- Thermal System | Lincoln Truman - Fins | ProjectType: 3D As Built | TaskType: Revision: 44.0 hrs
+- Thermal System | St. Sylvester School Renovation | ProjectType: TakeOff | TaskType: Revision: 44.0 hrs
+- 2BN | The Ridgevue | ProjectType: TakeOff | TaskType: New: 44.0 hrs
+- Thermal System | Airdrie - New 7-12 Secondary School AI | ProjectType: TakeOff | TaskType: Revision: 42.5 hrs
+- Thermal System | ALT Housing and Healing Center | ProjectType: Shop Drawing | TaskType: Revision: 42.5 hrs
+- Thermal System | CM-S&I Saks Fifth Signage | ProjectType: Cards | TaskType: Revision: 42.0 hrs
+- Thermal System | CL-DCFI - Retail Warehouse. Budget | ProjectType: Component Takeoff | TaskType: Revision: 42.0 hrs
+- SHA | Panel Count | ProjectType: General | TaskType: New: 41.5 hrs
+- Thermal System | DCC Jr. NCM Accommodation Facility | ProjectType: TakeOff | TaskType: New: 41.5 hrs
+- 2BN | Dube Residence - Interior Repairs | ProjectType: Emails | TaskType: Revision: 41.0 hrs
+- Thermal System | SP - Ellis Don - Hillhurst 1 Apartments 411 - 14 Street NW, Calgary -┬á roofing scope | ProjectType: TakeOff | TaskType: New: 41.0 hrs
+- Thermal System | Essex Office Expansion | ProjectType: TakeOff | TaskType: New: 40.5 hrs
+- CQ Structural | Shed | ProjectType: Shop Drawing | TaskType: New: 40.5 hrs
+- SHA | SHA PANEL COUNT BLOCK TESTING | ProjectType: General | TaskType: New: 40.5 hrs
+- Thermal System | PBS Building 2 - IFT Tender | ProjectType: Drywall Takeoff | TaskType: New: 40.0 hrs
+- SHA | 50 3rd Ave. - Envel | ProjectType: Panel Count | TaskType: New: 40.0 hrs
+- Thermal System | RCU Rosenort Credit Union New Branch Development | ProjectType: TakeOff | TaskType: New: 40.0 hrs
+- Thermal System | Walden Fire Station & Library | ProjectType: TakeOff | TaskType: New: 40.0 hrs
+- Thermal System | Chinook CM-S&I - Chinook Centre South Entrance Canopy - Calgary | ProjectType: TakeOff | TaskType: Revision: 39.5 hrs
+- Thermal System | 1428 St Paul Street- 75% Budget - APril 2026 | ProjectType: TakeOff | TaskType: Revision: 39.5 hrs
+- Thermal System | COE Coronation Eco Station Expansion | ProjectType: TakeOff | TaskType: Revision: 39.0 hrs
+- Thermal System | KW-S&I Falher Ecole Heritage | ProjectType: Shop Drawing | TaskType: Revision: 39.0 hrs
+- SHA | Rourke Office Facade | ProjectType: Panel Count | TaskType: New: 39.0 hrs
+- SHA | Hawthorn Multi Fam Phase 2 - SHApe | ProjectType: Panel Count | TaskType: New: 38.5 hrs
+- Thermal System | CoC CPS Indoor Firing Range | ProjectType: TakeOff | TaskType: New: 38.5 hrs
+- Thermal System | Matt Kelly Elementary | ProjectType: Panel Count | TaskType: New: 38.0 hrs
+- Thermal System | RR - ASTRA - Place 800 - 800 - 6 Ave. SW, Calgary | ProjectType: Shop Drawing | TaskType: Revision: 37.5 hrs
+- Thermal System | Drywall | ProjectType: General | TaskType: New: 37.0 hrs
+- Thermal System | 808 Royal -Douglas College | ProjectType: Shop Drawing | TaskType: Revision: 36.5 hrs
+- Thermal System | 1009 St.Mary's Rd. Winnipeg - NEW 168 Unit Multfamily Residential Building | ProjectType: TakeOff | TaskType: Revision: 36.0 hrs
+- Thermal System | Nihki Sakahikan Goose Lake School | ProjectType: TakeOff | TaskType: Revision: 36.0 hrs
+- TED | Yeppoon Lagoon Chlorinator Replacement | ProjectType: Shop Drawing | TaskType: New: 35.5 hrs
+- Thermal System | YYC DTR Concourse B: TP 4.2 | ProjectType: TakeOff | TaskType: Revision: 35.5 hrs
+- 2BN | Spotloe Design - Renovations/Addition | ProjectType: Rendering | TaskType: New: 35.0 hrs
+- Thermal System | Silex RFQ - 1913 33 St SW - Envelope Restoration | ProjectType: TakeOff | TaskType: New: 35.0 hrs
+- 2BN | Live Nation ΓÇô Music Venue | ProjectType: Bid | TaskType: New: 34.5 hrs
+- CQ Structural | New Dwelling | ProjectType: Shop Drawing | TaskType: New: 34.5 hrs
+- Thermal System | P&H Flour Mill - Kalwall Panels | ProjectType: Shop Drawing | TaskType: Revision: 34.5 hrs
+- Thermal System | KW-S&I Bessborough Hotel | ProjectType: Shop Drawing | TaskType: New: 34.5 hrs
+- Thermal System | 12th & Burrard | ProjectType: TakeOff | TaskType: New: 34.0 hrs
+- Thermal System | CFB Military Fighter Squadron Facility - Cladding | ProjectType: TakeOff | TaskType: Revision: 34.0 hrs
+- Thermal System | BofA Sherman Oaks | ProjectType: Shop Drawing | TaskType: New: 34.0 hrs
+- 2BN | G. Marburger - Addition Design | ProjectType: Invoice | TaskType: Revision: 33.5 hrs
+- Thermal System | USCG | ProjectType: Drywall Takeoff | TaskType: New: 33.5 hrs
+- Thermal System | Silex RFQ - 1913 33 St SW - Envelope Restoration | ProjectType: TakeOff | TaskType: Revision: 33.0 hrs
+- SHA | ORD Global Terminal | ProjectType: Panel Count | TaskType: New: 33.0 hrs
+- Cemrock | No Frills #9819 - Belmont | ProjectType: Flatworks | TaskType: New: 32.5 hrs
+- CQ Structural | DOCUMENTATION | ProjectType: General | TaskType: New: 32.0 hrs
+- Thermal System | U Technology Phase 1 Reno | ProjectType: TakeOff | TaskType: New: 32.0 hrs
+- CQ Structural | House | ProjectType: Shop Drawing | TaskType: Revision: 32.0 hrs
+- Thermal System | Fontana USD New Elementary School #37 | ProjectType: Panel Count | TaskType: New: 32.0 hrs
+- SHA | Meadowbrook ES | ProjectType: Panel Count | TaskType: New: 31.5 hrs
+- SHA | Bon Secours Mercy. | ProjectType: Panel Count | TaskType: New: 31.5 hrs
+- Thermal System | Cal 3 - Data Hall C | ProjectType: Drywall Takeoff | TaskType: New: 31.5 hrs
+- Thermal System | UofM Prairie Biologics Accelerator Bldg | ProjectType: TakeOff | TaskType: Revision: 31.5 hrs
+- Thermal System | Discover Self Storage University District | ProjectType: Unitized Takeoff | TaskType: New: 31.0 hrs
+- Thermal System | Kinngait New Building Nunavut | ProjectType: TakeOff | TaskType: New: 31.0 hrs
+- Thermal System | Piping Training | ProjectType: General | TaskType: New: 30.5 hrs
+- Cemrock | Delton K-6 & Spruce Avenue 7-9 Replacement Schools | ProjectType: TakeOff | TaskType: New: 30.5 hrs
+- Thermal System | PC-S&I Signal Hil | ProjectType: Component Takeoff | TaskType: New: 30.5 hrs
+- Thermal System | Sherwood Long Term Care | ProjectType: Panel Count | TaskType: Revision: 30.0 hrs
+- 2BN | Graham Residence | ProjectType: TakeOff | TaskType: Revision: 29.5 hrs
+- CQ Structural | Proposed Structure | ProjectType: Shop Drawing | TaskType: New: 29.5 hrs
+- Thermal System | Porte 17th - Mixed Use Multi-Residential | ProjectType: TakeOff | TaskType: Revision: 29.5 hrs
+- Thermal System | Cariboo Memorial Hospital | ProjectType: Shop Drawing | TaskType: Revision: 29.0 hrs
+- Thermal System | Panel Count | ProjectType: General | TaskType: New: 29.0 hrs
+- Thermal System | PC - S&I - Kelowna Harvey Ave Refresh and KFC | ProjectType: TakeOff | TaskType: New: 28.5 hrs
+- SHA | Kellogg Credit Union | ProjectType: Panel Count | TaskType: New: 28.5 hrs
+- Thermal System | YMCA Shawnessy Interior Modernization | ProjectType: Drywall Takeoff | TaskType: New: 28.0 hrs
+- Thermal System | Replacement of Red Earth Creek K-12 and Demolition of Existing School | ProjectType: Panel Count | TaskType: New: 28.0 hrs
+- 2BN | G. Marburger - Addition Design | ProjectType: Invoice | TaskType: New: 28.0 hrs
+- Thermal System | Grassy Narrows Mercury Care Home and Treatment Centre | ProjectType: TakeOff | TaskType: Revision: 28.0 hrs
+- Cemrock | Porte 17th - Mixed Use Multi-Residential | ProjectType: Flatworks | TaskType: New: 28.0 hrs
+- Thermal System | Prairie Park Place Early Learning Centre | ProjectType: TakeOff | TaskType: Revision: 27.5 hrs
+- Thermal System | Squadron Facility | ProjectType: TakeOff | TaskType: Revision: 27.5 hrs
+- CQ Structural | New Dwelling | ProjectType: Shop Drawing | TaskType: Revision: 27.5 hrs
+- CQ Structural | Deck | ProjectType: Shop Drawing | TaskType: New: 27.5 hrs
+- Thermal System | Symons Valley Centre | ProjectType: TakeOff | TaskType: Revision: 27.5 hrs
+- Thermal System | NR - LDC Barcelona - 500 Sully Avenue, Yorkton, SK | ProjectType: Shop Drawing | TaskType: Revision: 27.0 hrs
+- SHA | Marian University | ProjectType: Panel Count | TaskType: New: 27.0 hrs
+- Thermal System | U of L Southern Alberta Medical Program (SAMP) | ProjectType: TakeOff | TaskType: Revision: 26.5 hrs
+- Thermal System | HomeSpace Office to Residential Conversion | ProjectType: TakeOff | TaskType: New: 26.0 hrs
+- Thermal System | CRU- S&I Eastlake Spec Build | ProjectType: Shop Drawing | TaskType: Revision: 25.5 hrs
+- Thermal System | 100 Columbus | ProjectType: TakeOff | TaskType: Revision: 25.5 hrs
+- CQ Structural | St. Mary Ltd. Partnership | ProjectType: Shop Drawing | TaskType: Revision: 25.5 hrs
+- 2BN | Spotloe Design - Renovations/Addition | ProjectType: Rendering | TaskType: Revision: 25.5 hrs
+- CQ Structural | Proposed Early Learning Centre | ProjectType: Shop Drawing | TaskType: New: 25.5 hrs
+- CQ Structural | Addition of Details in Template | ProjectType: Shop Drawing | TaskType: New: 25.0 hrs
+- SHA | Cardinal Glass Plant | ProjectType: Panel Count | TaskType: New: 25.0 hrs
+- Thermal System | CBE - Elboya School CTF Wing Development | ProjectType: Drywall Takeoff | TaskType: New: 25.0 hrs
+- CQ Structural | Proposed House Renovations | ProjectType: Shop Drawing | TaskType: New: 24.0 hrs
+- Thermal System | Rundle Phase Two | ProjectType: TakeOff | TaskType: Revision: 24.0 hrs
+- Thermal System | Olympic Plaza Transformation BUDGET | ProjectType: TakeOff | TaskType: Revision: 23.5 hrs
+- 2BN | Lavelle - Design - Deck Overhang | ProjectType: Rendering | TaskType: New: 23.5 hrs
+- Thermal System | Cariboo Memorial Hospital | ProjectType: Cards | TaskType: Revision: 23.0 hrs
+- Thermal System | Prairie Park Place Early Learning Centre | ProjectType: TakeOff | TaskType: New: 23.0 hrs
+- Thermal System | Construction Transit Centre | ProjectType: TakeOff | TaskType: Revision: 23.0 hrs
+- Thermal System | KW-S&I Corra Linn Dam | ProjectType: Shop Drawing | TaskType: New: 23.0 hrs
+- Thermal System | U Technology Phase 1 Reno | ProjectType: TakeOff | TaskType: Revision: 23.0 hrs
+- Thermal System | Petro Canada  Lewiston | ProjectType: Drywall Takeoff | TaskType: New: 23.0 hrs
+- 2BN | Murray Tower Comprehensive Rehabilitation Project | ProjectType: TakeOff | TaskType: New: 23.0 hrs
+- 2BN | Coleman-CFS Bank Layout | ProjectType: Emails | TaskType: Revision: 22.5 hrs
+- 2BN | Posvar GSPIA 3rd Floor Renovation | ProjectType: Bid | TaskType: Revision: 22.5 hrs
+- SHA | UK Chandler - SHApe | ProjectType: Panel Count | TaskType: Revision: 22.5 hrs
+- Thermal System | Hungerford Darby's Request | ProjectType: TakeOff | TaskType: Revision: 22.5 hrs
+- Thermal System | DO-S&I Dollarama and Freshco Hamptons | ProjectType: TakeOff | TaskType: New: 22.5 hrs
+- Thermal System | Tile count Excel run program | ProjectType: General | TaskType: New: 22.5 hrs
+- CQ Structural | Proposed New Shed House | ProjectType: Shop Drawing | TaskType: Revision: 22.0 hrs
+- SHA | Madison ELC | ProjectType: Estimate | TaskType: New: 22.0 hrs
+- Thermal System | SV-S&I - Harmin Holdings Cladding (5920 - 30 Street SE) | ProjectType: Shop Drawing | TaskType: New: 22.0 hrs
+- Thermal System | BUILDING 1 - SETON DAYCARE | ProjectType: Panel Count | TaskType: New: 21.0 hrs
+- 2BN | PWSA - New Operations Center Renovations | ProjectType: Estimate | TaskType: New: 21.0 hrs
+- Thermal System | New Balance Chinook | ProjectType: Drywall Takeoff | TaskType: New: 21.0 hrs
+- 2BN | Rose Residence | ProjectType: TakeOff | TaskType: New: 20.5 hrs
+- Thermal System | McKay Ranch Lift Station | ProjectType: TakeOff | TaskType: New: 20.5 hrs
+- CQ Structural | Reroof | ProjectType: Shop Drawing | TaskType: New: 20.5 hrs
+- 2BN | Posvar GSPIA 3rd Floor Renovation | ProjectType: Bid | TaskType: New: 20.0 hrs
+- 2BN | ASPC/Victory Heights - Wall Protection WP3 | ProjectType: TakeOff | TaskType: Revision: 20.0 hrs
+- Thermal System | KW-S&I Ammo Salvage Building | ProjectType: Others | TaskType: Revision: 20.0 hrs
+- Thermal System | Fish Creek WWTP Upgrade - WP07/08/14A | ProjectType: TakeOff | TaskType: Revision: 20.0 hrs
+- Thermal System | Silver Springs Community Association - Addition | ProjectType: Drywall Takeoff | TaskType: New: 20.0 hrs
+- SHA | Hamilton County Safety Complex | ProjectType: Panel Count | TaskType: New: 20.0 hrs
+- CQ Structural | Deck & Carport | ProjectType: Shop Drawing | TaskType: Revision: 20.0 hrs
+- Thermal System | REVISED ACM TAKEOFF EXCEL | ProjectType: General | TaskType: New: 19.5 hrs
+- Thermal System | Riverside University - Medical Bldg | ProjectType: Panel Count | TaskType: New: 19.0 hrs
+- 2BN | Haynes - Kitchen Remodel | ProjectType: Invoice | TaskType: New: 19.0 hrs
+- 2BN | Thomas - 396 4th St. | ProjectType: Schedule | TaskType: Revision: 19.0 hrs
+- Thermal System | 2D Layout & Cards (Burrard) | ProjectType: General | TaskType: New: 19.0 hrs
+- Thermal System | KW-S&I Corra Linn Dam | ProjectType: Shop Drawing | TaskType: Revision: 19.0 hrs
+- 2BN | BobΓÇÖs Discount Furniture | ProjectType: Others | TaskType: New: 19.0 hrs
+- Thermal System | CoC CPS Indoor Firing Range - TP #2 | ProjectType: Panel Count | TaskType: New: 19.0 hrs
+- CQ Structural | Proposed Early Learning Centre | ProjectType: Shop Drawing | TaskType: Revision: 19.0 hrs
+- TSA | Petro Canada Livingston and Lewiston | ProjectType: Estimate | TaskType: New: 19.0 hrs
+- Thermal System | H.D Cartwright School CTF Foods Lab Renovation | ProjectType: Drywall Takeoff | TaskType: New: 19.0 hrs
+- Thermal System | FLASHING LINES IPRESENTATION USING COMMAND | ProjectType: General | TaskType: New: 18.5 hrs
+- Thermal System | PC-S&I Seton Calgary - Refresh and A&W | ProjectType: Panel Count | TaskType: New: 18.5 hrs
+- Thermal System | KW-S&I Falher Ecole Heritage | ProjectType: Shop Drawing | TaskType: New: 18.5 hrs
+- 2BN | Coleman - Storms Restaurant | ProjectType: Estimate | TaskType: Revision: 18.5 hrs
+- Thermal System | Phenolic Panel count with Flashing block Testing | ProjectType: General | TaskType: New: 18.0 hrs
+- CQ Structural | House Raise | ProjectType: Shop Drawing | TaskType: New: 18.0 hrs
+- Thermal System | Whitefish FN 459 - (CFS) Atikameg Child | ProjectType: TakeOff | TaskType: New: 18.0 hrs
+- Thermal System | S&I Downtown Atriums┬á (Astra) - Calgary | ProjectType: TakeOff | TaskType: Revision: 18.0 hrs
+- 2BN | Pivotal St. Cecilia Job | ProjectType: Estimate | TaskType: New: 18.0 hrs
+- Thermal System | DCFI - CFB Cold Lake - Hangarettes | ProjectType: TakeOff | TaskType: New: 18.0 hrs
+- Thermal System | CHruch Project | ProjectType: TakeOff | TaskType: New: 18.0 hrs
+- Thermal System | Bridgeland Place Redevelopment | ProjectType: TakeOff | TaskType: New: 18.0 hrs
+- Thermal System | Component Takeoff | ProjectType: General | TaskType: New: 17.5 hrs
+- 2BN | UPMC Natrona Heights Outpatient MRI | ProjectType: Estimate | TaskType: Revision: 17.5 hrs
+- 2BN | Coleman - Railing, Porch and Pillar Lights | ProjectType: Invoice | TaskType: Revision: 17.5 hrs
+- Thermal System | Whitefish FN 459 | ProjectType: Panel Count | TaskType: Revision: 17.5 hrs
+- Thermal System | Petro Canada  Livingston | ProjectType: Drywall Takeoff | TaskType: New: 17.5 hrs
+- 2BN | G. Marburger - BUILD Additon | ProjectType: TakeOff | TaskType: New: 17.5 hrs
+- 2BN | Dube Residence - Interior Repairs | ProjectType: Emails | TaskType: New: 17.0 hrs
+- CQ Structural | Proposed Child Care Center Development | ProjectType: Shop Drawing | TaskType: Revision: 17.0 hrs
+- SHA | 3959 N. Lincoln | ProjectType: Panel Count | TaskType: New: 17.0 hrs
+- Thermal System | University Of Manitoba New Bannatyne Building | ProjectType: Shop Drawing | TaskType: New: 17.0 hrs
+- Thermal System | ADM Lloydminster - Cladding | ProjectType: TakeOff | TaskType: New: 17.0 hrs
+- Thermal System | PC- S&I Marine Drive | ProjectType: TakeOff | TaskType: Revision: 17.0 hrs
+- Thermal System | Sturgeon Lake CFS Admin Building | ProjectType: TakeOff | TaskType: Revision: 17.0 hrs
+- Thermal System | Enbridge Reception and Mail Room Relocation - Floors 1 + 2 | ProjectType: Drywall Takeoff | TaskType: New: 17.0 hrs
+- Thermal System | Riverside University Health System | ProjectType: Panel Count | TaskType: New: 17.0 hrs
+- Thermal System | SC-S&I Supportive Living Lodge | ProjectType: Shop Drawing | TaskType: Revision: 16.5 hrs
+- Thermal System | Eastlake Spec Build | ProjectType: TakeOff | TaskType: New: 16.5 hrs
+- Thermal System | Q01182-Mosaic-BP-MRFP 5-Architectural Works | ProjectType: TakeOff | TaskType: Revision: 16.0 hrs
+- Thermal System | SDM 2425 Redstone TI | ProjectType: Drywall Takeoff | TaskType: New: 16.0 hrs
+- TED | Yeppoon Lagoon Chlorinator Replacement | ProjectType: Shop Drawing | TaskType: Revision: 16.0 hrs
+- 2BN | UPMC Natrona Heights Outpatient MRI | ProjectType: Estimate | TaskType: New: 15.5 hrs
+- CQ Structural | Proposed {assenger Lift & Extension over ramp | ProjectType: Shop Drawing | TaskType: New: 15.5 hrs
+- Thermal System | Mainstreet Radisson Place Conversion | ProjectType: Drywall Takeoff | TaskType: New: 15.5 hrs
+- Thermal System | Point Trotter 3 - Condo Project | ProjectType: Drywall Takeoff | TaskType: New: 15.0 hrs
+- CQ Structural | Layouts | ProjectType: Shop Drawing | TaskType: New: 15.0 hrs
+- Thermal System | Chinook CM-S&I - Chinook Centre South Entrance Canopy - Calgary | ProjectType: TakeOff | TaskType: New: 15.0 hrs
+- Cemrock | Southview Phase 1 | ProjectType: TakeOff | TaskType: New: 15.0 hrs
+- 2BN | UPMC Magee Linear Accelerator Repl. Project | ProjectType: TakeOff | TaskType: New: 15.0 hrs
+- Thermal System | PCS Rocanville Headframe | ProjectType: TakeOff | TaskType: New: 15.0 hrs
+- 2BN | Kratz Pool Pavillion with basement | ProjectType: Estimate | TaskType: New: 14.5 hrs
+- 2BN | Coleman - Storms Restaurant | ProjectType: Estimate | TaskType: New: 14.5 hrs
+- Preferred surfaces | VA Clarksburg Nutrition | ProjectType: TakeOff | TaskType: New: 14.5 hrs
+- Thermal System | J.R. HQ & Equipment Centre | ProjectType: Drywall Takeoff | TaskType: New: 14.5 hrs
+- TSA | Eleanot | ProjectType: TakeOff | TaskType: New: 14.5 hrs
+- Cemrock | Bid Email Organizing | ProjectType: Flatworks | TaskType: New: 14.5 hrs
+- Thermal System | KW-S&I Grey Eagle Teepee | ProjectType: Shop Drawing | TaskType: New: 14.5 hrs
+- Thermal System | EDM Atikameg | ProjectType: TakeOff | TaskType: New: 14.0 hrs
+- Thermal System | Grande Cache Rec Centre Renovation | ProjectType: TakeOff | TaskType: Revision: 14.0 hrs
+- Thermal System | Regina Airport | ProjectType: Panel Count | TaskType: New: 14.0 hrs
+- CQ Structural | Proposed New Deck | ProjectType: Shop Drawing | TaskType: New: 14.0 hrs
+- Thermal System | KW-S&I Grey Eagle Teepee | ProjectType: TakeOff | TaskType: New: 14.0 hrs
+- Thermal System | SOL-S&I Grace Drive | ProjectType: Shop Drawing | TaskType: New: 14.0 hrs
+- Thermal System | BMO - Kildonan Place | ProjectType: Panel Count | TaskType: New: 14.0 hrs
+- Thermal System | Silver Springs Community Association | ProjectType: TakeOff | TaskType: New: 14.0 hrs
+- Thermal System | Federation Engineering | ProjectType: Drywall Takeoff | TaskType: New: 14.0 hrs
+- Thermal System | C27-00691 CF 61 | ProjectType: General | TaskType: New: 14.0 hrs
+- Thermal System | Whitehorse Yukon- Downtown Transit Hub | ProjectType: TakeOff | TaskType: Revision: 13.5 hrs
+- Thermal System | GWLRA Sony Tower | ProjectType: TakeOff | TaskType: Revision: 13.5 hrs
+- 2BN | UPMC Presby Tower Levels 2-17 | ProjectType: Invoice | TaskType: Revision: 13.5 hrs
+- 2BN | Daly Residence | ProjectType: TakeOff | TaskType: New: 13.5 hrs
+- CQ Structural | Proposed Shooting Range | ProjectType: Shop Drawing | TaskType: New: 13.5 hrs
+- CQ Structural | Proposed Child Care Center Development | ProjectType: Shop Drawing | TaskType: New: 13.5 hrs
+- CQ Structural | Extension | ProjectType: Shop Drawing | TaskType: New: 13.5 hrs
+- 2BN | Hodgkiss and Sweetbriar Rehabilitation Services | ProjectType: TakeOff | TaskType: New: 13.5 hrs
+- Cemrock | Multidisciplinary Disability Community Art Hub | ProjectType: TakeOff | TaskType: Revision: 13.5 hrs
+- 2BN | Catherine Terrace Development | ProjectType: TakeOff | TaskType: New: 13.5 hrs
+- Thermal System | Surface Aanalysis | ProjectType: General | TaskType: New: 13.5 hrs
+- Thermal System | Area Takeoff & component Takeoff | ProjectType: General | TaskType: New: 13.0 hrs
+- Thermal System | Colborne Student Housing | ProjectType: TakeOff | TaskType: New: 13.0 hrs
+- Thermal System | CBU Film & Broadcast Studio RFQ Platinum Glass | ProjectType: Panel Count | TaskType: New: 13.0 hrs
+- Thermal System | KW - S&I Indoor Turf Facility | ProjectType: Shop Drawing | TaskType: Revision: 13.0 hrs
+- Thermal System | TDI Palliser Renovation | ProjectType: Drywall Takeoff | TaskType: New: 13.0 hrs
+- Cemrock | KFC Development Project, High River, AB | ProjectType: Flatworks | TaskType: Revision: 13.0 hrs
+- CQ Structural | House Renovation | ProjectType: Shop Drawing | TaskType: New: 13.0 hrs
+- Thermal System | ADM Lloydminster - Cladding | ProjectType: TakeOff | TaskType: Revision: 13.0 hrs
+- Thermal System | AOC OTSG 4090A | ProjectType: Cards | TaskType: New: 12.5 hrs
+- CQ Structural | House | ProjectType: Shop Drawing | TaskType: New: 12.5 hrs
+- TED | documentation | ProjectType: General | TaskType: New: 12.5 hrs
+- 2BN | Pitt - OEH Renovate Suite 101 & 201 | ProjectType: TakeOff | TaskType: Revision: 12.5 hrs
+- CQ Structural | New deck | ProjectType: Shop Drawing | TaskType: Revision: 12.5 hrs
+- Thermal System | ERA VET | ProjectType: Drywall Takeoff | TaskType: New: 12.5 hrs
+- Thermal System | CoC CPS Indoor Firing Range | ProjectType: TakeOff | TaskType: Revision: 12.5 hrs
+- CQ Structural | Retaining wall | ProjectType: Shop Drawing | TaskType: New: 12.0 hrs
+- CQ Structural | Office Fit Out | ProjectType: Shop Drawing | TaskType: New: 12.0 hrs
+- Thermal System | Grande Cache Rec Centre Renovation | ProjectType: TakeOff | TaskType: New: 12.0 hrs
+- CQ Structural | Renovation | ProjectType: Shop Drawing | TaskType: Revision: 12.0 hrs
+- Thermal System | UofC Multidisciplinary | ProjectType: Panel Count | TaskType: New: 12.0 hrs
+- CQ Structural | Deck & Carport | ProjectType: Shop Drawing | TaskType: New: 12.0 hrs
+- Preferred surfaces | CFH ADMIN BUILDING | ProjectType: TakeOff | TaskType: New: 12.0 hrs
+- Cemrock | Flatwork software information | ProjectType: General | TaskType: New: 12.0 hrs
+- CQ Structural | Proposed Raise & Restump | ProjectType: Shop Drawing | TaskType: New: 12.0 hrs
+- Thermal System | 4444 - Title Properties_550-6th Ave Flr | ProjectType: Drywall Takeoff | TaskType: New: 12.0 hrs
+- Thermal System | PCS Rocanville Headframe | ProjectType: TakeOff | TaskType: Revision: 12.0 hrs
+- 2BN | UPMC CHP 5th Floor Fit Out | ProjectType: TakeOff | TaskType: New: 11.5 hrs
+- 2BN | Coleman - Prototype | ProjectType: Bid | TaskType: Revision: 11.5 hrs
+- CQ Structural | Floor Plan | ProjectType: Shop Drawing | TaskType: New: 11.5 hrs
+- CQ Structural | Katie Stock EMU Parade | ProjectType: Shop Drawing | TaskType: Revision: 11.5 hrs
+- CQ Structural | Proposed Residence | ProjectType: Shop Drawing | TaskType: Revision: 11.5 hrs
+- CQ Structural | Proposed Kerr Park Amenities Upgrade | ProjectType: Shop Drawing | TaskType: New: 11.5 hrs
+- 2BN | Assigned Task Checking & Review | ProjectType: Others | TaskType: New: 11.5 hrs
+- Cemrock | Discover Self Storage - Univ District | ProjectType: Flatworks | TaskType: New: 11.5 hrs
+- CQ Structural | Proposed Pool Deck | ProjectType: Shop Drawing | TaskType: New: 11.5 hrs
+- Thermal System | BBWWTP WP4 - Bonnybrook Centre (BBC) | ProjectType: TakeOff | TaskType: Revision: 11.0 hrs
+- Thermal System | KW-S&I Winnipeg Square | ProjectType: Shop Drawing | TaskType: Revision: 11.0 hrs
+- CQ Structural | Proposed Renovation | ProjectType: Shop Drawing | TaskType: New: 11.0 hrs
+- Cemrock | Black Birch Heights project at Taza Park | ProjectType: TakeOff | TaskType: New: 11.0 hrs
+- 2BN | 3D Modelling & Visualization | ProjectType: General | TaskType: New: 11.0 hrs
+- Thermal System | Dr. E.P. Scarlett Science Lab Renovation | ProjectType: Panel Count | TaskType: New: 11.0 hrs
+- Cemrock | T7402 - Walmart 3203 - Calgary - RE-tender | ProjectType: Flatworks | TaskType: New: 11.0 hrs
+- CQ Structural | Proposed Renovation | ProjectType: Shop Drawing | TaskType: Revision: 11.0 hrs
+- Thermal System | DCC Transition Centre | ProjectType: TakeOff | TaskType: Revision: 11.0 hrs
+- Thermal System | AOC OTSG 4090A | ProjectType: Cards | TaskType: Revision: 10.5 hrs
+- 2BN | Kratz Pool Pavillion with basement | ProjectType: Estimate | TaskType: Revision: 10.5 hrs
+- CQ Structural | St. Mary Ltd. Partnership | ProjectType: Shop Drawing | TaskType: New: 10.5 hrs
+- CQ Structural | New Multi Purpose Court | ProjectType: Shop Drawing | TaskType: New: 10.5 hrs
+- CQ Structural | Cattleyards | ProjectType: Shop Drawing | TaskType: New: 10.0 hrs
+- CQ Structural | New Modular Dwelling | ProjectType: Shop Drawing | TaskType: New: 10.0 hrs
+- CQ Structural | 18 Units Social Housing | ProjectType: Shop Drawing | TaskType: Revision: 10.0 hrs
+- SHA | Macro update (UHPC, FMX) | ProjectType: General | TaskType: New: 10.0 hrs
+- CQ Structural | Retaining Wall | ProjectType: Shop Drawing | TaskType: New: 10.0 hrs
+- CQ Structural | Restump | ProjectType: Shop Drawing | TaskType: New: 10.0 hrs
+- CQ Structural | Proposed Secondary Dwelling | ProjectType: Shop Drawing | TaskType: New: 9.5 hrs
+- CQ Structural | Proposed New Dwelling | ProjectType: Shop Drawing | TaskType: New: 9.5 hrs
+- CQ Structural | Proposed Stage 1 Building | ProjectType: Shop Drawing | TaskType: New: 9.5 hrs
+- 2BN | Vendor Onboarding | ProjectType: Vendor Onboarding | TaskType: New: 9.5 hrs
+- Preferred surfaces | WVU Medicine-Telemedicine Office Fitout | ProjectType: TakeOff | TaskType: New: 9.5 hrs
+- 2BN | PSU - BR-Necropsy-New Building Construction | ProjectType: TakeOff | TaskType: New: 9.5 hrs
+- CQ Structural | Gunther Village | ProjectType: Shop Drawing | TaskType: New: 9.0 hrs
+- 2BN | Matthews Aurora | ProjectType: Estimate | TaskType: Revision: 9.0 hrs
+- CQ Structural | Proposed New Amenities | ProjectType: Shop Drawing | TaskType: New: 9.0 hrs
+- CQ Structural | Shed/ Workshop | ProjectType: Shop Drawing | TaskType: New: 9.0 hrs
+- Thermal System | SBS Roofing takeoff Documentation | ProjectType: General | TaskType: New: 9.0 hrs
+- Thermal System | REVISED CLADDING TAKEOFF EXCEL | ProjectType: General | TaskType: New: 9.0 hrs
+- Thermal System | BofA Sherman Oaks | ProjectType: Panel Count | TaskType: New: 9.0 hrs
+- 2BN | PWSA - New Operations Center Renovations | ProjectType: Estimate | TaskType: Revision: 9.0 hrs
+- Cemrock | Multidisciplinary Disability Community Art Hub | ProjectType: TakeOff | TaskType: New: 9.0 hrs
+- CQ Structural | Veranda | ProjectType: Shop Drawing | TaskType: New: 9.0 hrs
+- Cemrock | Ecomfy Living - Capitol Hill Multi-Family Pro | ProjectType: Flatworks | TaskType: New: 9.0 hrs
+- Cemrock | KFC Development Project, High River, AB | ProjectType: Flatworks | TaskType: New: 9.0 hrs
+- Cemrock | Movati - WP4 Siteworks | ProjectType: Flatworks | TaskType: New: 9.0 hrs
+- CQ Structural | Shed Footings | ProjectType: Shop Drawing | TaskType: New: 9.0 hrs
+- 2BN | Sunglass Hut | ProjectType: TakeOff | TaskType: New: 9.0 hrs
+- Thermal System | Inplay Oil | ProjectType: Drywall Takeoff | TaskType: New: 9.0 hrs
+- Thermal System | Beedie Crossroads South Lot | ProjectType: Drywall Takeoff | TaskType: New: 9.0 hrs
+- CQ Structural | Garage | ProjectType: Shop Drawing | TaskType: New: 9.0 hrs
+- CQ Structural | Scan to Layout | ProjectType: Shop Drawing | TaskType: New: 8.5 hrs
+- 2BN | Graham Residence | ProjectType: TakeOff | TaskType: New: 8.5 hrs
+- CQ Structural | Layout & Details | ProjectType: Shop Drawing | TaskType: New: 8.5 hrs
+- Thermal System | Movati | ProjectType: Panel Count | TaskType: Revision: 8.5 hrs
+- CQ Structural | Social Housing Construction | ProjectType: Shop Drawing | TaskType: Revision: 8.5 hrs
+- 2BN | Pitt Nordenberg and Litchfield Tower Renovations | ProjectType: Estimate | TaskType: New: 8.5 hrs
+- CQ Structural | Prposed New Dwelling | ProjectType: Shop Drawing | TaskType: New: 8.5 hrs
+- Thermal System | TD -S&I Claims Center  - Nolan Hills - Budget | ProjectType: Panel Count | TaskType: New: 8.5 hrs
+- Thermal System | PC- S&I Edgemont Neighbours | ProjectType: TakeOff | TaskType: Revision: 8.5 hrs
+- Thermal System | REITMANS - CROSSIRON MILLS | ProjectType: Drywall Takeoff | TaskType: New: 8.5 hrs
+- CQ Structural | Proposed Kerr Park Amenities Upgrade | ProjectType: Shop Drawing | TaskType: Revision: 8.5 hrs
+- CQ Structural | Proposed Extension to Existing Dwelling | ProjectType: Shop Drawing | TaskType: New: 8.5 hrs
+- Thermal System | Bro'Kin Yolk - DM | ProjectType: Drywall Takeoff | TaskType: New: 8.5 hrs
+- Thermal System | PC-S&I Signal Hil | ProjectType: Component Takeoff | TaskType: Revision: 8.5 hrs
+- Thermal System | Ampersand Show Suites Renovation | ProjectType: Drywall Takeoff | TaskType: New: 8.5 hrs
+- Thermal System | Whitefish FN 459 | ProjectType: Panel Count | TaskType: New: 8.0 hrs
+- Thermal System | 100 Columbus | ProjectType: TakeOff | TaskType: New: 8.0 hrs
+- CQ Structural | Proposed Carport | ProjectType: Shop Drawing | TaskType: New: 8.0 hrs
+- CQ Structural | Proposed Shed Extension | ProjectType: Shop Drawing | TaskType: New: 8.0 hrs
+- Thermal System | PC-S&I Seton Calgary - Refresh and A&W | ProjectType: Panel Count | TaskType: Revision: 8.0 hrs
+- TED | MEP - Revit | ProjectType: General | TaskType: New: 8.0 hrs
+- Thermal System | Tim Hortons Sunridge | ProjectType: Drywall Takeoff | TaskType: New: 8.0 hrs
+- Thermal System | CGY - Siksika Nation New Post Office | ProjectType: Drywall Takeoff | TaskType: New: 8.0 hrs
+- Thermal System | 6C-0326 - St. Germain Bakery | ProjectType: Drywall Takeoff | TaskType: New: 8.0 hrs
+- Cemrock | Three Sisters Mountain Village | ProjectType: Flatworks | TaskType: New: 8.0 hrs
+- TSA | AI P3 School Bundle #8 Project - Calgary, Cornerstone | ProjectType: TakeOff | TaskType: New: 8.0 hrs
+- CQ Structural | 18 Units Social Housing | ProjectType: Shop Drawing | TaskType: New: 7.5 hrs
+- 2BN | Rose Residence Patio Cover Build | ProjectType: Estimate | TaskType: Revision: 7.5 hrs
+- Thermal System | Neo Oakridge - Louvers & Roof Grilles | ProjectType: Shop Drawing | TaskType: Revision: 7.5 hrs
+- Thermal System | RR - Lafarge Small Pump House | ProjectType: 3D As Built | TaskType: New: 7.5 hrs
+- 2BN | Pivotal St. Cecilia Job | ProjectType: Estimate | TaskType: Revision: 7.5 hrs
+- CQ Structural | Residential Dwelling & Retaining Wall | ProjectType: Shop Drawing | TaskType: New: 7.5 hrs
+- Thermal System | Critical Service Centre | ProjectType: TakeOff | TaskType: New: 7.5 hrs
+- CQ Structural | Proposed House Renovations | ProjectType: Shop Drawing | TaskType: Revision: 7.5 hrs
+- CQ Structural | New Residence | ProjectType: Shop Drawing | TaskType: Revision: 7.5 hrs
+- Thermal System | The Banff Center - JPL Basement Flood Restoration | ProjectType: Drywall Takeoff | TaskType: New: 7.5 hrs
+- Thermal System | Shiplap System | ProjectType: Shop Drawing | TaskType: Revision: 7.0 hrs
+- Thermal System | SFU Childcare Expansion Tender | ProjectType: General | TaskType: Revision: 7.0 hrs
+- Thermal System | CFB Military | ProjectType: Panel Count | TaskType: New: 7.0 hrs
+- 2BN | LAVELLE - EXTERIOR PAINT/REPAIRS | ProjectType: Bid | TaskType: Revision: 7.0 hrs
+- 2BN | Emails & Project Review | ProjectType: Emails | TaskType: Revision: 7.0 hrs
+- CQ Structural | Proposed Alterations | ProjectType: Shop Drawing | TaskType: New: 7.0 hrs
+- CQ Structural | Social Housing Construction | ProjectType: Shop Drawing | TaskType: New: 7.0 hrs
+- 2BN | Harmony Castings - Office Renovation | ProjectType: Change Orders | TaskType: New: 7.0 hrs
+- CQ Structural | New Gym | ProjectType: Shop Drawing | TaskType: New: 7.0 hrs
+- CQ Structural | Alterations to Existing Dwelling | ProjectType: Shop Drawing | TaskType: Revision: 7.0 hrs
+- Thermal System | BofA Sherman Oaks | ProjectType: Shop Drawing | TaskType: Revision: 7.0 hrs
+- CQ Structural | Proposed Stage 1 Building | ProjectType: Shop Drawing | TaskType: Revision: 7.0 hrs
+- Thermal System | McKay Ranch Lift Station | ProjectType: TakeOff | TaskType: Revision: 7.0 hrs
+- Cemrock | Three Sisters Mountain Village | ProjectType: Flatworks | TaskType: Revision: 7.0 hrs
+- Thermal System | 4th Floor Blaza -T.I | ProjectType: Drywall Takeoff | TaskType: New: 7.0 hrs
+- TSA | AI P3 School Bundle #8 Project - Okotoks | ProjectType: TakeOff | TaskType: New: 7.0 hrs
+- Preferred surfaces | Coliseum Counter takeoff | ProjectType: Countertop Takeoff | TaskType: New: 7.0 hrs
+- Thermal System | APMC Renovation ∩┐╜ 29th Floor ∩┐╜ Fifth Avenue Place West | ProjectType: Drywall Takeoff | TaskType: New: 7.0 hrs
+- Thermal System | Stampede Station - Second Floor Lobby Reno | ProjectType: Drywall Takeoff | TaskType: New: 7.0 hrs
+- Thermal System | YYC DTR Concourse B TP 4.2 | ProjectType: Drywall Takeoff | TaskType: Revision: 7.0 hrs
+- Thermal System | RR - CPS North Service Centre Roof Replacements - RFSO 25-2006 | ProjectType: TakeOff | TaskType: New: 7.0 hrs
+- 2BN | Prall/Bennet - List to Sale Home | ProjectType: Bid | TaskType: New: 6.5 hrs
+- CQ Structural | Wall Removal + Truss Modification | ProjectType: Shop Drawing | TaskType: New: 6.5 hrs
+- Thermal System | Cariboo Memorial Hospital | ProjectType: Cards | TaskType: New: 6.5 hrs
+- Thermal System | Burnaby Community Safety Building (BCSB) | ProjectType: TakeOff | TaskType: New: 6.5 hrs
+- CQ Structural | Beam Installation | ProjectType: Shop Drawing | TaskType: New: 6.5 hrs
+- Thermal System | TD-S&I Claims Center | ProjectType: TakeOff | TaskType: New: 6.5 hrs
+- 2BN | Jeffreys - Master Bedroom Addition | ProjectType: Schedule | TaskType: Revision: 6.5 hrs
+- TSA | Lakeside Grove Mahogany Villas | ProjectType: TakeOff | TaskType: New: 6.5 hrs
+- TSA | Study drawings Beedie Crossroads South Lot | ProjectType: Estimate | TaskType: New: 6.5 hrs
+- SHA | 1356 1st Ave. | ProjectType: Estimate | TaskType: Revision: 6.5 hrs
+- 2BN | Catherine Terrace Development | ProjectType: TakeOff | TaskType: Revision: 6.5 hrs
+- Thermal System | KW-S&I Bessborough Hotel | ProjectType: Shop Drawing | TaskType: Revision: 6.5 hrs
+- CQ Structural | Baralaba State School | ProjectType: Shop Drawing | TaskType: Revision: 6.0 hrs
+- Thermal System | PC - S&I - Kelowna Harvey Ave Refresh and KFC | ProjectType: TakeOff | TaskType: Revision: 6.0 hrs
+- 2BN | Charlie Sessa -Melle Plumbing | ProjectType: Estimate | TaskType: New: 6.0 hrs
+- Thermal System | HS S&I Sierra springs | ProjectType: Panel Count | TaskType: New: 6.0 hrs
+- Thermal System | Mosaic K1 - Raw Ore Barn Refurbishment | ProjectType: TakeOff | TaskType: New: 6.0 hrs
+- 2BN | Pindow - closet add | ProjectType: Estimate | TaskType: New: 6.0 hrs
+- Thermal System | Cariboo Memorial Hospital Phase 2 | ProjectType: TakeOff | TaskType: New: 6.0 hrs
+- 2BN | Coleman Deli | ProjectType: TakeOff | TaskType: New: 6.0 hrs
+- 2BN | Coleman Bar/Restaurant | ProjectType: TakeOff | TaskType: New: 6.0 hrs
+- CQ Structural | Proposed New Deck | ProjectType: Shop Drawing | TaskType: Revision: 6.0 hrs
+- Cemrock | Livingston Petro Canada | ProjectType: Flatworks | TaskType: New: 6.0 hrs
+- TSA | 708 Heritage Drive SW | ProjectType: Estimate | TaskType: New: 6.0 hrs
+- Cemrock | Lewiston Petro Canada A&W | ProjectType: Flatworks | TaskType: New: 6.0 hrs
+- TSA | Pilot Flying J 769-21 - Red Deer | ProjectType: TakeOff | TaskType: New: 6.0 hrs
+- Cemrock | Apartment Development (Building C) | ProjectType: Flatworks | TaskType: New: 6.0 hrs
+- Diverse Solution | Railing | ProjectType: Rendering | TaskType: New: 6.0 hrs
+- Thermal System | 3D AS-BUILT | ProjectType: General | TaskType: New: 5.5 hrs
+- Thermal System | Manning Town Building B1 Active Start | ProjectType: TakeOff | TaskType: Revision: 5.5 hrs
+- 2BN | Moslander - laundry rm relo/bath remodel | ProjectType: Estimate | TaskType: Revision: 5.5 hrs
+- 2BN | Drawing Standard Template | ProjectType: General | TaskType: New: 5.5 hrs
+- 2BN | Daly Residence | ProjectType: TakeOff | TaskType: Revision: 5.5 hrs
+- CQ Structural | Biax Suite | ProjectType: General | TaskType: New: 5.5 hrs
+- CQ Structural | Sheds | ProjectType: Shop Drawing | TaskType: New: 5.5 hrs
+- Thermal System | Grey Eagle Resort and Casino Expansion | ProjectType: TakeOff | TaskType: Revision: 5.5 hrs
+- CQ Structural | Proposed New Shed House | ProjectType: Shop Drawing | TaskType: New: 5.5 hrs
+- Thermal System | Fifth Avenue Monument Retrofit | ProjectType: Panel Count | TaskType: New: 5.5 hrs
+- CQ Structural | Proposed Extension | ProjectType: Shop Drawing | TaskType: Revision: 5.5 hrs
+- CQ Structural | Proposed Second Dwelling | ProjectType: Shop Drawing | TaskType: New: 5.0 hrs
+- Thermal System | TD-S&I 6330 Winnipeg | ProjectType: Panel Count | TaskType: New: 5.0 hrs
+- 2BN | Coleman Bar/Restaurant | ProjectType: TakeOff | TaskType: Revision: 5.0 hrs
+- Preferred surfaces | Encompass Health | ProjectType: TakeOff | TaskType: New: 5.0 hrs
+- Thermal System | CHruch Project | ProjectType: TakeOff | TaskType: Revision: 5.0 hrs
+- 2BN | Contracts/PDF of open contracts for bank | ProjectType: Estimate | TaskType: New: 5.0 hrs
+- CQ Structural | Prposed New Dwelling | ProjectType: Shop Drawing | TaskType: Revision: 5.0 hrs
+- TSA | Pilot Flying J 769-21 - Red Deer | ProjectType: TakeOff | TaskType: Revision: 5.0 hrs
+- Thermal System | DCC - Construct Supply Building - Dundurn | ProjectType: Drywall Takeoff | TaskType: Revision: 5.0 hrs
+- Thermal System | Nanaimo Long term Care- Budget | ProjectType: TakeOff | TaskType: Revision: 5.0 hrs
+- 2BN | UPMC Presby Tower Levels 2-17 | ProjectType: Invoice | TaskType: New: 4.5 hrs
+- Thermal System | 2D Layout (Place 800) | ProjectType: General | TaskType: New: 4.5 hrs
+- 2BN | Carson Square Apartments Project | ProjectType: Emails | TaskType: New: 4.5 hrs
+- 2BN | Rose Residence | ProjectType: TakeOff | TaskType: Revision: 4.5 hrs
+- 2BN | Hellbender Office Fit out at Bakery Square | ProjectType: Estimate | TaskType: Revision: 4.5 hrs
+- CQ Structural | Proposed Extension | ProjectType: Shop Drawing | TaskType: New: 4.5 hrs
+- CQ Structural | Mirani SS Tuckshop | ProjectType: Shop Drawing | TaskType: New: 4.5 hrs
+- 2BN | BobΓÇÖs Discount Furniture | ProjectType: Others | TaskType: Revision: 4.5 hrs
+- TSA | AI P3 School Bundle #8 Project - Airdrie | ProjectType: TakeOff | TaskType: New: 4.5 hrs
+- SHA | Sparrow Health | ProjectType: Panel Count | TaskType: New: 4.5 hrs
+- Cemrock | RFQ - CN-045 JACKSONPORT | ProjectType: Flatworks | TaskType: New: 4.5 hrs
+- CQ Structural | Proposed Relocation | ProjectType: Shop Drawing | TaskType: New: 4.5 hrs
+- Cemrock | Beiseker Project | ProjectType: Flatworks | TaskType: New: 4.5 hrs
+- CQ Structural | Proposed Patio Addition | ProjectType: Shop Drawing | TaskType: New: 4.5 hrs
+- Cemrock | Walden Fire Station and Library | ProjectType: Flatworks | TaskType: New: 4.5 hrs
+- Cemrock | Silverton Townhomes | ProjectType: Flatworks | TaskType: New: 4.5 hrs
+- Cemrock | Sage Hill BMO | ProjectType: Flatworks | TaskType: New: 4.5 hrs
+- CQ Structural | Proposed Warehouse | ProjectType: Shop Drawing | TaskType: Revision: 4.0 hrs
+- 2BN | Pitt - OEH Renovate Suite 101 & 201 | ProjectType: TakeOff | TaskType: New: 4.0 hrs
+- Thermal System | Flashing takeoff PPT | ProjectType: General | TaskType: New: 4.0 hrs
+- 2BN | 101 N. Main St. - 2bn | ProjectType: Bid | TaskType: Revision: 4.0 hrs
+- CQ Structural | Carport | ProjectType: Shop Drawing | TaskType: New: 4.0 hrs
+- 2BN | LAVELLE - EXTERIOR PAINT/REPAIRS | ProjectType: Bid | TaskType: New: 4.0 hrs
+- 2BN | Estimate, Change Order, Bids, Schedule | ProjectType: General | TaskType: Revision: 4.0 hrs
+- Thermal System | BUILDING 1 - SETON DAYCARE | ProjectType: Panel Count | TaskType: Revision: 4.0 hrs
+- CQ Structural | Proposed Shed Extension | ProjectType: Shop Drawing | TaskType: Revision: 4.0 hrs
+- Thermal System | RCU Rosenort Credit Union New Branch Development | ProjectType: TakeOff | TaskType: Revision: 4.0 hrs
+- 2BN | Charlie Sessa -Melle Plumbing | ProjectType: Estimate | TaskType: Revision: 4.0 hrs
+- Thermal System | 6C-0326 - St. Germain Bakery | ProjectType: Drywall Takeoff | TaskType: Revision: 4.0 hrs
+- Preferred surfaces | Coopers rock | ProjectType: Estimate | TaskType: New: 4.0 hrs
+- Thermal System | Epic Investment Services | ProjectType: Drywall Takeoff | TaskType: New: 4.0 hrs
+- Thermal System | RR - Crossroads Community Association (1803 - 14 Ave. NE, Calgary) | ProjectType: Shop Drawing | TaskType: Revision: 4.0 hrs
+- 2BN | Marquardt - Privacy Fence Install | ProjectType: Estimate | TaskType: Revision: 4.0 hrs
+- Preferred surfaces | FSU | ProjectType: TakeOff | TaskType: New: 4.0 hrs
+- 2BN | UPMC Presby - Appliance Install | ProjectType: Change Orders | TaskType: New: 3.5 hrs
+- CQ Structural | Reroof | ProjectType: Shop Drawing | TaskType: Revision: 3.5 hrs
+- 2BN | Marsico - Hidden Valley Condo Updates | ProjectType: Estimate | TaskType: New: 3.5 hrs
+- 2BN | Pitt OEH 5th Floor Alvarez Lab DFH | ProjectType: TakeOff | TaskType: Revision: 3.5 hrs
+- Thermal System | AUTO PANEL LABEL FOR TS BLOCKS | ProjectType: General | TaskType: New: 3.5 hrs
+- 2BN | Coleman-CFS Bank Layout | ProjectType: Emails | TaskType: New: 3.5 hrs
+- 2BN | Rose Residence Patio Cover Build | ProjectType: Estimate | TaskType: New: 3.5 hrs
+- CQ Structural | Proposed Roof Extension | ProjectType: Shop Drawing | TaskType: New: 3.5 hrs
+- 2BN | Mazzie - Design - Basement Walk Out | ProjectType: Change Orders | TaskType: Revision: 3.5 hrs
+- 2BN | Hellbender Office Fit out at Bakery Square | ProjectType: Estimate | TaskType: New: 3.5 hrs
+- CQ Structural | Proposed Shooting Range | ProjectType: Shop Drawing | TaskType: Revision: 3.5 hrs
+- 2BN | 90 Lintel Dr Pillar Replacement | ProjectType: Rendering | TaskType: New: 3.5 hrs
+- 2BN | Pitt Nordenberg and Litchfield Tower Renovations | ProjectType: Estimate | TaskType: Revision: 3.5 hrs
+- Thermal System | Vantage AZ21 | ProjectType: Cards | TaskType: Revision: 3.5 hrs
+- Cemrock | Documentation Cemrock | ProjectType: General | TaskType: New: 3.5 hrs
+- Cemrock | IGA 2349 Diamond Valley | ProjectType: Flatworks | TaskType: New: 3.5 hrs
+- Cemrock | Beedie Crossroads South Lot | ProjectType: Flatworks | TaskType: New: 3.5 hrs
+- Thermal System | PBS Building 2 - IFT Tender | ProjectType: Drywall Takeoff | TaskType: Revision: 3.0 hrs
+- 2BN | UPMC CHP 5th Floor Fit Out | ProjectType: TakeOff | TaskType: Revision: 3.0 hrs
+- 2BN | Stephanie's Home | ProjectType: Change Orders | TaskType: New: 3.0 hrs
+- CQ Structural | Layouts & Details | ProjectType: Shop Drawing | TaskType: Revision: 3.0 hrs
+- 2BN | ALCOSAN - Ohio River Tunnel | ProjectType: TakeOff | TaskType: Revision: 3.0 hrs
+- 2BN | Pitt OEH 5th Floor Alvarez Lab DFH | ProjectType: TakeOff | TaskType: New: 3.0 hrs
+- 2BN | Contracts | ProjectType: Emails | TaskType: Revision: 3.0 hrs
+- 2BN | Ladles Restaurant Water Damage | ProjectType: Estimate | TaskType: New: 3.0 hrs
+- 2BN | Prall/Bennet - List to Sale Home | ProjectType: Bid | TaskType: Revision: 3.0 hrs
+- CQ Structural | Proposed Amenities Block Refurbishment | ProjectType: Shop Drawing | TaskType: New: 3.0 hrs
+- 2BN | Loggans Deck | ProjectType: TakeOff | TaskType: New: 3.0 hrs
+- 2BN | Hodgkiss and Sweetbriar Rehabilitation Services | ProjectType: TakeOff | TaskType: Revision: 3.0 hrs
+- 2BN | Coleman Deli | ProjectType: TakeOff | TaskType: Revision: 3.0 hrs
+- Cemrock | Delton K-6 & Spruce Avenue 7-9 Replacement Schools | ProjectType: TakeOff | TaskType: Revision: 3.0 hrs
+- 2BN | Briggs - porch pillar replacement | ProjectType: Bid | TaskType: New: 3.0 hrs
+- Thermal System | Petro site #36531 | ProjectType: Cards | TaskType: New: 3.0 hrs
+- 2BN | Marquardt - Privacy Fence Install | ProjectType: Estimate | TaskType: New: 3.0 hrs
+- 2BN | Walker - Fencing | ProjectType: Estimate | TaskType: New: 3.0 hrs
+- CQ Structural | Deck | ProjectType: Shop Drawing | TaskType: Revision: 3.0 hrs
+- 2BN | UPMC Magee Linear Accelerator Repl. Project | ProjectType: TakeOff | TaskType: Revision: 3.0 hrs
+- Cemrock | Silver Springs Community Association | ProjectType: Flatworks | TaskType: New: 3.0 hrs
+- Cemrock | Oakridge Condo Request for Budget Pricing for Bldgs A & B | ProjectType: Flatworks | TaskType: New: 3.0 hrs
+- 2BN | Brickworks Building A | ProjectType: Estimate | TaskType: New: 3.0 hrs
+- CQ Structural | Barcaldine State School | ProjectType: Shop Drawing | TaskType: New: 3.0 hrs
+- 2BN | ALCOSAN - Ohio River Tunnel | ProjectType: TakeOff | TaskType: New: 2.5 hrs
+- CQ Structural | Proposed Alterations to Dwelling | ProjectType: Shop Drawing | TaskType: New: 2.5 hrs
+- 2BN | Matthews Aurora | ProjectType: Estimate | TaskType: New: 2.5 hrs
+- 2BN | Invoice checking on BT | ProjectType: Invoice | TaskType: New: 2.5 hrs
+- 2BN | Alatorre - Deck & Backsplash | ProjectType: Change Orders | TaskType: New: 2.5 hrs
+- 2BN | Zallow - upstairs room finishing | ProjectType: Estimate | TaskType: New: 2.5 hrs
+- 2BN | Haynes - Kitchen Remodel | ProjectType: Invoice | TaskType: Revision: 2.5 hrs
+- 2BN | Daly - Porch remodel / GC services' | ProjectType: Estimate | TaskType: Revision: 2.5 hrs
+- CQ Structural | Baralaba State School | ProjectType: Shop Drawing | TaskType: New: 2.5 hrs
+- 2BN | UPMC Presby - Appliance Install | ProjectType: Change Orders | TaskType: Revision: 2.5 hrs
+- 2BN | Harmony Castings - Locker Room | ProjectType: Estimate | TaskType: Revision: 2.5 hrs
+- CQ Structural | New Deck | ProjectType: Shop Drawing | TaskType: New: 2.5 hrs
+- CQ Structural | Proposed Mezzanine | ProjectType: Shop Drawing | TaskType: New: 2.5 hrs
+- CQ Structural | Bridge Replacement | ProjectType: Shop Drawing | TaskType: New: 2.5 hrs
+- 2BN | Lombard - Roof Repair | ProjectType: Invoice | TaskType: Revision: 2.5 hrs
+- Thermal System | Winter Club Renovation | ProjectType: TakeOff | TaskType: Revision: 2.5 hrs
+- Cemrock | Template Work Testing | ProjectType: General | TaskType: New: 2.5 hrs
+- 2BN | Harmony Castings - Office Renovation | ProjectType: Change Orders | TaskType: Revision: 2.5 hrs
+- CQ Structural | House Raise | ProjectType: Shop Drawing | TaskType: Revision: 2.5 hrs
+- 2BN | Railings | ProjectType: Shop Drawing | TaskType: New: 2.5 hrs
+- 2BN | Haynes BUILD Kitchen Remodel | ProjectType: Schedule | TaskType: New: 2.5 hrs
+- TSA | 708 Heritage Drive SW | ProjectType: Estimate | TaskType: Revision: 2.5 hrs
+- 2BN | Bennett Door Replacement | ProjectType: Estimate | TaskType: New: 2.0 hrs
+- 2BN | Viducich - New Roof | ProjectType: Estimate | TaskType: Revision: 2.0 hrs
+- CQ Structural | Wall Removal + Truss Modification | ProjectType: Shop Drawing | TaskType: Revision: 2.0 hrs
+- 2BN | Melle Plumbing | ProjectType: Bid | TaskType: New: 2.0 hrs
+- CQ Structural | Proposed Additions | ProjectType: Shop Drawing | TaskType: Revision: 2.0 hrs
+- TED | TEMPLATE | ProjectType: General | TaskType: New: 2.0 hrs
+- 2BN | Bevington FALL Trip 2026 | ProjectType: Estimate | TaskType: Revision: 2.0 hrs
+- CQ Structural | Gunther Village | ProjectType: Shop Drawing | TaskType: Revision: 2.0 hrs
+- 2BN | Miranda Crossing - Painting/Drywall | ProjectType: Estimate | TaskType: New: 2.0 hrs
+- 2BN | Documentation | ProjectType: General | TaskType: Revision: 2.0 hrs
+- CQ Structural | New Residence | ProjectType: Shop Drawing | TaskType: New: 2.0 hrs
+- 2BN | McGhee Water Issues | ProjectType: Estimate | TaskType: New: 2.0 hrs
+- 2BN | Vendor Onboarding | ProjectType: Vendor Onboarding | TaskType: Revision: 2.0 hrs
+- 2BN | Tylak Residence - Basement | ProjectType: TakeOff | TaskType: Revision: 2.0 hrs
+- CQ Structural | House Relocation | ProjectType: Shop Drawing | TaskType: New: 2.0 hrs
+- 2BN | Householder - Railings | ProjectType: Bid | TaskType: New: 2.0 hrs
+- 2BN | CBUSA Reporting | ProjectType: CBUSA Reporting | TaskType: New: 2.0 hrs
+- Thermal System | CPL Quarry Park Library Internal Renovation | ProjectType: Drywall Takeoff | TaskType: New: 2.0 hrs
+- 2BN | Zallow - Bonus Room Finishing | ProjectType: Schedule | TaskType: New: 2.0 hrs
+- 2BN | Counselman Residence - Kitchen & Deck | ProjectType: Bid | TaskType: Revision: 1.5 hrs
+- 2BN | Bennett Kitchen Refresh | ProjectType: Estimate | TaskType: New: 1.5 hrs
+- 2BN | ASPC/Victory Heights - Wall Protection WP3 | ProjectType: TakeOff | TaskType: New: 1.5 hrs
+- 2BN | Construction English | ProjectType: Schedule | TaskType: New: 1.5 hrs
+- 2BN | SPO Cell & Gene Therapy C/S | ProjectType: Change Orders | TaskType: New: 1.5 hrs
+- CQ Structural | Proposed Deck | ProjectType: Shop Drawing | TaskType: New: 1.5 hrs
+- 2BN | Contracts | ProjectType: Emails | TaskType: New: 1.5 hrs
+- 2BN | Faber Residence - bathroom remodel | ProjectType: Invoice | TaskType: New: 1.5 hrs
+- 2BN | Good Residence- Exterior Repairs | ProjectType: Invoice | TaskType: New: 1.5 hrs
+- Thermal System | SH-SO-R 1440 Plessis Rd | ProjectType: Cards | TaskType: New: 1.5 hrs
+- 2BN | Pindow - closet add | ProjectType: Estimate | TaskType: Revision: 1.5 hrs
+- 2BN | MVR Siding | ProjectType: Component Takeoff | TaskType: New: 1.5 hrs
+- CQ Structural | Proposed Shed | ProjectType: Shop Drawing | TaskType: New: 1.5 hrs
+- 2BN | Stephanie's Home | ProjectType: Change Orders | TaskType: Revision: 1.5 hrs
+- 2BN | Tylak Residence - Basement | ProjectType: TakeOff | TaskType: New: 1.5 hrs
+- 2BN | Ladles Restaurant Water Damage | ProjectType: Estimate | TaskType: Revision: 1.5 hrs
+- 2BN | Harmony Castings - Locker Room | ProjectType: Estimate | TaskType: New: 1.5 hrs
+- CQ Structural | Mirani SS Tuckshop | ProjectType: Shop Drawing | TaskType: Revision: 1.5 hrs
+- 2BN | McGhee Water Issues | ProjectType: Estimate | TaskType: Revision: 1.5 hrs
+- Thermal System | SV-SO 38 Ave NW | ProjectType: Shop Drawing | TaskType: New: 1.5 hrs
+- 2BN | Fourcade Deck | ProjectType: Estimate | TaskType: New: 1.5 hrs
+- 2BN | Counselman Residence - Kitchen & Deck | ProjectType: Bid | TaskType: New: 1.5 hrs
+- Thermal System | J.R. HQ & Equipment Centre | ProjectType: Drywall Takeoff | TaskType: Revision: 1.5 hrs
+- 2BN | Henley Lofts | ProjectType: Estimate | TaskType: New: 1.5 hrs
+- Thermal System | Cornerstone 10-12 High School | ProjectType: TakeOff | TaskType: Revision: 1.5 hrs
+- 2BN | Cox Hanek - Addition/Renovation/Structural | ProjectType: TakeOff | TaskType: New: 1.5 hrs
+- Thermal System | Inplay Oil | ProjectType: Drywall Takeoff | TaskType: Revision: 1.5 hrs
+- 2BN | Peters Post/rail porch refresh into the system | ProjectType: Estimate | TaskType: New: 1.5 hrs
+- 2BN | Melle Plumbing | ProjectType: Bid | TaskType: Revision: 1.0 hrs
+- 2BN | Bobby D's Pizzeria - Const/Permit Drawings | ProjectType: Change Orders | TaskType: New: 1.0 hrs
+- CQ Structural | Condenser Gaurds and Condenser Stands | ProjectType: Shop Drawing | TaskType: New: 1.0 hrs
+- 2BN | Spataro Fireplace Electric | ProjectType: Invoice | TaskType: New: 1.0 hrs
+- 2BN | Jarvis Design Work | ProjectType: Invoice | TaskType: New: 1.0 hrs
+- 2BN | 1564R-1 - Graham Addition - BUILD | ProjectType: Change Orders | TaskType: New: 1.0 hrs
+- 2BN | Good Residence- Exterior Repairs | ProjectType: Invoice | TaskType: Revision: 1.0 hrs
+- Thermal System | RR - Lafarge Small Pump House | ProjectType: 3D As Built | TaskType: Revision: 1.0 hrs
+- 2BN | 2bn one drive | ProjectType: Emails | TaskType: Revision: 1.0 hrs
+- 2BN | Ranalli - DESIGN kitchen reno/addition | ProjectType: Estimate | TaskType: New: 1.0 hrs
+- Thermal System | Westwind Fit 4 Less | ProjectType: Panel Count | TaskType: Revision: 1.0 hrs
+- 2BN | Thomas - 396 4th St. | ProjectType: Schedule | TaskType: New: 1.0 hrs
+- 2BN | Mazzie - Design - Basement Walk Out | ProjectType: Change Orders | TaskType: New: 1.0 hrs
+- SHA | SEP 7 | ProjectType: Optimization | TaskType: New: 1.0 hrs
+- 2BN | Zallow - upstairs room finishing | ProjectType: Estimate | TaskType: Revision: 1.0 hrs
+- 2BN | MRV siding supply | ProjectType: TakeOff | TaskType: Revision: 1.0 hrs
+- 2BN | Haynes kitchen remodel | ProjectType: TakeOff | TaskType: New: 1.0 hrs
+- 2BN | Smith Electric Service, Inc | ProjectType: TakeOff | TaskType: New: 1.0 hrs
+- SHA | BHFS Envel | ProjectType: Optimization | TaskType: New: 1.0 hrs
+- 2BN | PM Computing -Turks & Caicos #1 DESIGN | ProjectType: Estimate | TaskType: New: 1.0 hrs
+- 2BN | Muluk Basement Design | ProjectType: Invoice | TaskType: New: 1.0 hrs
+- TSA | Lakeside Grove Mahogany Villas | ProjectType: TakeOff | TaskType: Revision: 1.0 hrs
+- Thermal System | SV-SO Osborne Street | ProjectType: Covert CAD to PDF | TaskType: New: 1.0 hrs
+- 2BN | Henley Lofts | ProjectType: Estimate | TaskType: Revision: 1.0 hrs
+- 2BN | Householder - Railings | ProjectType: Bid | TaskType: Revision: 1.0 hrs
+- 2BN | Kerchersky - Addition over garage | ProjectType: Invoice | TaskType: New: 1.0 hrs
+- 2BN | Troyan - Attic Finishing | ProjectType: Estimate | TaskType: New: 1.0 hrs
+- Cemrock | BID EMAIL CALENDAR | ProjectType: General | TaskType: New: 1.0 hrs
+- 2BN | Haynes BUILD Kitchen Remodel | ProjectType: Schedule | TaskType: Revision: 1.0 hrs
+- 2BN | 101 N. Main St. - 2bn | ProjectType: Bid | TaskType: New: 0.5 hrs
+- SHA | SO NV Forensics Envel | ProjectType: Panel Count | TaskType: New: 0.5 hrs
+- 2BN | Coleman - Prototype | ProjectType: Bid | TaskType: New: 0.5 hrs
+- 2BN | Faber Residence - bathroom remodel | ProjectType: Invoice | TaskType: Revision: 0.5 hrs
+- 2BN | Jeffreys - Master Bedroom Addition | ProjectType: Schedule | TaskType: New: 0.5 hrs
+- 2BN | 2bn Birthday | ProjectType: Schedule | TaskType: New: 0.5 hrs
+- TSA | Sage hill. Phase 2 | ProjectType: Shop Drawing | TaskType: New: 0.5 hrs
+- CQ Structural | Proposed Deck | ProjectType: Shop Drawing | TaskType: Revision: 0.5 hrs
+- Thermal System | KW - S&I Indoor Turf Facility | ProjectType: Shop Drawing | TaskType: New: 0.5 hrs
+- 2BN | Bennett - TM Ceiling Tile replacement | ProjectType: Invoice | TaskType: New: 0.5 hrs
+- CQ Structural | Beam Installation | ProjectType: Shop Drawing | TaskType: Revision: 0.5 hrs
+- SHA | Mosaic | ProjectType: Panel Count | TaskType: Revision: 0.5 hrs
+- 2BN | Pennsylvania Soil and Rock Inc | ProjectType: Vendor Onboarding | TaskType: New: 0.5 hrs
+- CQ Structural | Footing Detail | ProjectType: Shop Drawing | TaskType: New: 0.5 hrs
+- 2BN | Heyne Residence | ProjectType: Schedule | TaskType: New: 0.5 hrs
+- 2BN | Lombard - Roof Repair | ProjectType: Invoice | TaskType: New: 0.5 hrs
+- TSA | Eleanot | ProjectType: TakeOff | TaskType: Revision: 0.5 hrs
+- 2BN | Cox Hanek - Addition/Renovation/Structural | ProjectType: TakeOff | TaskType: Revision: 0.5 hrs
+- Thermal System | AI P3 School Bundle #8 Project - Airdire | ProjectType: TakeOff | TaskType: Revision: 0.5 hrs
+- Thermal System | Bro'Kin Yolk - DM | ProjectType: Drywall Takeoff | TaskType: Revision: 0.5 hrs
+- CQ Structural | Layouts and Details | ProjectType: Shop Drawing | TaskType: Revision: 0.5 hrs
+- CQ Structural | Bridge Replacement | ProjectType: Shop Drawing | TaskType: Revision: 0.5 hrs

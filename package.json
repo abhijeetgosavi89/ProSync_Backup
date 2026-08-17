@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "xlsx": "^0.18.5",
+    "zk-attendance-sdk": "^2.1.0"
+  }
+}

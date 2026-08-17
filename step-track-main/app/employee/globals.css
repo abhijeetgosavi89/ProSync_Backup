@@ -1,0 +1,81 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ========================================
+   PROSync Employee Dashboard Styles
+   Inherits from main globals.css
+======================================== */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: "Lexend", "Inter", sans-serif;
+}
+
+/* Page container */
+.page {
+  padding: 16px;
+  background-color: hsl(var(--card));
+  border-radius: var(--radius-lg, 0.75rem);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Table utilities */
+th, td {
+  white-space: nowrap;
+}
+
+/* Hide scrollbar */
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Table height constraints */
+.table-height {
+  min-height: calc(100vh - 160px) !important;
+  max-height: calc(100vh - 160px) !important;
+}
+
+/* Chart variables */
+@layer base {
+  :root {
+    --radius: 0.5rem;
+    --chart-1: 217 91% 60%;
+    --chart-2: 160 84% 39%;
+    --chart-3: 38 92% 50%;
+    --chart-4: 280 68% 60%;
+    --chart-5: 340 75% 55%;
+  }
+
+  .dark {
+    --chart-1: 217 91% 65%;
+    --chart-2: 160 84% 45%;
+    --chart-3: 38 92% 55%;
+    --chart-4: 280 68% 65%;
+    --chart-5: 340 75% 60%;
+  }
+}
+
+/* Employee dashboard specific styles */
+.employee-dashboard {
+  min-height: 100vh;
+}
+
+/* Task card animations */
+.task-card-enter {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.task-card-enter-active {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 200ms ease-out, transform 200ms ease-out;
+}

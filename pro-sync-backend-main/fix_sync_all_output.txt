@@ -1,0 +1,12 @@
+﻿Connected to DB
+Connecting to device 192.168.10.4...
+ok tcp
+Fetching logs...
+Total records on device: 62118
+Found 309 records in fix range on device.
+Sync recovery complete: 90 new, 219 existing.
+Triggering recalculation for affected dates: 2026-03-09
+Recalculating 2026-03-09...
+≡ƒôè [ATTENDANCE] Calculating attendance for 43 employees on Mon Mar 09 2026
+Γ£à [ATTENDANCE] Processed 43 employees for Mon Mar 09 2026
+DONE READY TO CHECK AGAIN

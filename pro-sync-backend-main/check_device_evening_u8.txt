@@ -1,0 +1,6 @@
+﻿Connecting to device 192.168.10.4...
+ok tcp
+Fetching all attendance logs...
+Total records on device: 60561
+
+--- PUNTS FOR ANYONE ON MARCH 9TH AFTER 6 PM IST (0 found) ---

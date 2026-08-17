@@ -1,0 +1,170 @@
+import express from "express";
+import { authMiddleware } from "../middleware/authMiddleware";
+import requestLoggerMiddleware from "../middleware/requestLogger";
+
+// Routers
+import ReportRouter from "./Report.Router";
+import WorkTypeRouter from "../routes/workType.routes";
+import UserRouter from "./user.routes";
+import ProjectRouter from "./project.routes";
+import ClientRouter from "./client.routes";
+import ErrorRouter from "./error.routes";
+import ErrorCategoryRouter from "./errorCategory.routes";
+import NotificationRouter from "./notification.routes";
+import TaskRouter from "./task.routes";
+import DevelopmentTaskRouter from "./developmentTask.routes";
+import TrainingTaskRouter from "./trainingTask.routes";
+import ITProjectRouter from "./itProject.routes";
+import ITTaskRouter from "./itTask.routes";
+import AIRouter from "./ai.routes";
+import AuditLogRouter from "./auditLog.routes";
+import TimesheetRouter from "./timesheet.routes";
+import TaskFlowRouter from "./taskFlow.routes";
+import TaskLifecycleRouter from "./taskLifecycle.routes";
+import PushRouter from "./push.routes";
+import TaskTypeRouter from "./taskType.routes";
+import AnalyticsRouter from "./analytics.routes";
+import SpecialHolidayRouter from "./specialHolidayV2.routes";
+import CoordinatorRouter from "./Coordinator.routes";
+import SystemRouter from "./systemRoutes";
+import TeamRouter from "./team.routes";
+import OrderTypeRouter from "./orderType.routes";
+import AppSettingsRouter from "./appSettings.routes";
+import EmailDigestRouter from "./emailDigest.routes";
+import RoleRouter from "./role.routes";
+import DesignationRouter from "./designation.routes";
+import PresenceRouter from "./presenceRouter/presence.route";
+import ManagementProjectRouter from "./managementProject.routes";
+import CalculationSettingsRouter from "./calculationSettings.routes";
+import AIBotRouter from "./aiBot.routes";
+import { TicketRouter } from "./ticket.routes";
+import SessionRouter from "./session.routes";
+import ForumRouter from "./forum.routes";
+import BiometricRouter from "./biometric.routes";
+import AttendanceRouter from "./attendance.routes";
+import DepartmentRouter from "./department.routes";
+
+/**
+ * 🛣️ Route Registry
+ * Central place to register all application routes.
+ * Makes server.ts clean and routes easy to find/add/remove.
+ */
+export function registerRoutes(app: express.Application) {
+  // ─── User & Auth ───
+  app.use(UserRouter);
+
+  // ─── Real-time Presence ───
+  app.use('/presence', PresenceRouter);
+  app.use('/api/presence', PresenceRouter);
+
+
+
+
+  // ─── Work Types (dual mount for proxy/non-proxy) ───
+  app.use("/api", WorkTypeRouter);
+  app.use("/", WorkTypeRouter);
+
+  // ─── Projects ───
+  app.use(ProjectRouter);
+  app.use('/management-project', ManagementProjectRouter);
+  app.use('/it-project', ITProjectRouter);
+
+  // ─── Calculation Settings ───
+  app.use("/calculation-settings", CalculationSettingsRouter);
+
+  // ─── AI Bot & Chat ───
+  // Dual-mount: /api/ai-bot for direct calls, /ai-bot for Next.js proxied calls
+  // (Next.js proxy strips /api prefix: /api/ai-bot/settings → /ai-bot/settings)
+  app.use("/api/ai-bot", AIBotRouter);
+  app.use("/ai-bot", AIBotRouter);
+  app.use("/api", AIRouter);
+
+  // ─── Tickets ───
+  app.use("/api/tickets", TicketRouter);
+  app.use("/tickets", TicketRouter);
+
+  // ─── Session Management ───
+  app.use("/api/sessions", SessionRouter);
+  app.use("/sessions", SessionRouter);
+
+  // ─── Forum ───
+  app.use("/api/forum", ForumRouter);
+  app.use("/forum", ForumRouter);
+
+
+  // ─── Biometric & Attendance ───
+  app.use("/api/biometric", BiometricRouter);
+  app.use("/api/attendance", AttendanceRouter);
+
+  // ─── Clients ───
+  app.use(ClientRouter);
+
+  // ─── Errors ───
+  app.use(ErrorRouter);
+  app.use(ErrorCategoryRouter);
+
+  // ─── Reports ───
+  app.use(ReportRouter);
+
+  // ─── Roles ───
+  app.use("/role", RoleRouter);
+
+  // ─── Tasks ───
+  app.use(TaskRouter);
+  app.use(DevelopmentTaskRouter);
+  app.use(TrainingTaskRouter);
+  app.use(ITTaskRouter);
+
+  // ─── Task Flow & Lifecycle ───
+  app.use(TaskFlowRouter);
+  app.use(TaskLifecycleRouter);
+
+  // ─── Audit Logs ───
+  app.use('/audit-logs', AuditLogRouter);
+
+  // ─── Timesheets ───
+  app.use('/timesheet', TimesheetRouter);
+
+  // ─── Push Notifications ───
+  app.use('/push', PushRouter);
+
+  // ─── Task Types ───
+  app.use('/task-types', TaskTypeRouter);
+
+  // ─── Analytics ───
+  app.use('/analytics', AnalyticsRouter);
+
+  // ─── Special Holidays ───
+  app.use(SpecialHolidayRouter);
+
+  // ─── Email Digest ───
+  app.use("/email-digest", EmailDigestRouter);
+
+  // ─── Coordinators ───
+  app.use(CoordinatorRouter);
+
+  // ─── System ───
+  app.use(SystemRouter);
+  app.use("/system", SystemRouter);
+
+  // ─── Notifications ───
+  app.use(NotificationRouter);
+
+  // ─── Teams & Order Types (v1 prefix) ───
+  app.use("/v1", TeamRouter);
+  app.use("/v1", OrderTypeRouter);
+
+  // ─── Designations & Departments ───
+  app.use("/designation", DesignationRouter);
+  app.use("/department", DepartmentRouter);
+  app.use("/api/department", DepartmentRouter);
+
+  // ─── App Settings ───
+  app.use(AppSettingsRouter);
+
+  // ─── Duplicate mount for non-API prefix (backward compat) ───
+  app.use("/biometric", BiometricRouter);
+  app.use("/attendance", AttendanceRouter);
+
+  console.log("✅ [ROUTES] All routes registered successfully");
+}

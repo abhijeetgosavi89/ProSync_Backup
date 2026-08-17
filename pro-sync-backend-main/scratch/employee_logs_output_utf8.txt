@@ -1,0 +1,173 @@
+﻿=== Employees Logged Hours on 2026-05-18 ===
+
+Total resources with logs on this day: 41
+
+1. Employee: Nayana Wankhade (Task Leader) | Total Logged: 9 hrs
+   - Client: 2BN | Proj: Murray Tower Comprehensive Rehabilitation Project (1666CP) | Type: TakeOff/New/live | Hours: 2
+   - Client: 2BN | Proj: Carson Square Apartments Project (1531CP) | Type: Emails/Revision/live | Hours: 4
+   - Client: 2BN | Proj: Vendor Onboarding (03042026) | Type: Vendor Onboarding/New/live | Hours: 1
+   - Client: 2BN | Proj: 1564R-1 - Graham Addition - BUILD (1564R-1) | Type: Change Orders/Revision/live | Hours: 1
+   - Client: 2BN | Proj: Dube Residence - Interior Repairs (1548R) | Type: Emails/Revision/live | Hours: 1
+
+2. Employee: Anurag Geed (Designer) | Total Logged: 9 hrs
+   - Client: 2BN | Proj: Murray Tower Comprehensive Rehabilitation Project (1666CP) | Type: TakeOff/New/live | Hours: 2
+   - Client: 2BN | Proj: G. Marburger - BUILD Additon (1615R-1) | Type: TakeOff/New/live | Hours: 2.5
+   - Client: TSA | Proj: TSA Training (TRAIN-C5C986) | Type: General/New/live | Hours: 2.5
+   - Client: Thermal System | Proj: DCC - Construct Supply Building - Dundurn (2507627) | Type: Drywall Takeoff/New/live | Hours: 2
+
+3. Employee: Rajesh Rawat (QC Member) | Total Logged: 9 hrs
+   - Client: 2BN | Proj: Murray Tower Comprehensive Rehabilitation Project (1666CP) | Type: TakeOff/New/live | Hours: 2
+   - Client: 2BN | Proj: Carson Square Apartments Project (1531CP) | Type: Emails/Revision/live | Hours: 2
+   - Client: 2BN | Proj: G. Marburger - BUILD Additon (1615R-1) | Type: TakeOff/New/live | Hours: 2.5
+   - Client: 2BN | Proj: 1564R-1 - Graham Addition - BUILD (1564R-1) | Type: Change Orders/Revision/live | Hours: 0.5
+   - Client: 2BN | Proj: Emails & Project Review (2-10-2026) | Type: Emails/New/live | Hours: 2
+
+4. Employee: Pratiksha Gaikwad (Designer) | Total Logged: 9 hrs
+   - Client: SHA | Proj: Prairie Central ES (SHA26-0514-02) | Type: Panel Count/New/live | Hours: 9
+
+5. Employee: Kshitija Yarmal (Designer) | Total Logged: 9 hrs
+   - Client: SHA | Proj: Prairie Central ES (SHA26-0514-02) | Type: Panel Count/New/live | Hours: 6
+   - Client: Thermal System | Proj: DRYWALL (TRAIN-EF0458) | Type: General/New/live | Hours: 3
+
+6. Employee: Suraj Patil (QC+Task Leader) | Total Logged: 9 hrs
+   - Client: SHA | Proj: Prairie Central ES (SHA26-0514-02) | Type: Panel Count/New/live | Hours: 9
+
+7. Employee: Vedika Thorat (Designer) | Total Logged: 9 hrs
+   - Client: SHA | Proj: Prairie Central ES (SHA26-0514-02) | Type: Panel Count/New/live | Hours: 9
+
+8. Employee: Pankaj Zanke (Record Owner) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: Tile count Excel run program (TRAIN-5ECB16) | Type: General/New/live | Hours: 6.5
+   - Client: Thermal System | Proj: University Of Manitoba New Bannatyne Building (C25-00621) | Type: Shop Drawing/Revision/live | Hours: 1.5
+   - Client: Thermal System | Proj: KW-S&I Bessborough Hotel (CD27-00011) | Type: Shop Drawing/New/live | Hours: 1
+
+9. Employee: Rushabh Bhiwapurkar (Designer) | Total Logged: 9 hrs
+   - Client: CQ Structural | Proj: Proposed Pool Deck (26-0319) | Type: Shop Drawing/New/live | Hours: 2.5
+   - Client: CQ Structural | Proj: Layouts & Details (26-0445) | Type: Shop Drawing/New/live | Hours: 0.5
+   - Client: CQ Structural | Proj: Shop Drawing (TRAIN-23BCBA) | Type: General/New/live | Hours: 6
+
+10. Employee: Vedant Sakore (Designer) | Total Logged: 9 hrs
+   - Client: CQ Structural | Proj: Proposed Pool Deck (26-0319) | Type: Shop Drawing/New/live | Hours: 0.5
+   - Client: CQ Structural | Proj: Deck & Carport (25-1101) | Type: Shop Drawing/Revision/live | Hours: 2.5
+   - Client: CQ Structural | Proj: Shop Drawing (TRAIN-23BCBA) | Type: General/New/live | Hours: 6
+
+11. Employee: Sandeep Bhuse (Designer) | Total Logged: 9 hrs
+   - Client: General | Proj: PM (MGMT-83F5F8) | Type: General/New/live | Hours: 9
+
+12. Employee: Umesh Dabhade (Designer) | Total Logged: 9 hrs
+   - Client: General | Proj: PM (MGMT-83F5F8) | Type: General/New/live | Hours: 9
+
+13. Employee: Sunil Chimate (Designer) | Total Logged: 9 hrs
+   - Client: General | Proj: PM (MGMT-83F5F8) | Type: General/New/live | Hours: 9
+
+14. Employee: Shubham Bhagwat (Designer) | Total Logged: 9 hrs
+   - Client: CQ Structural | Proj: Layouts & Details (26-0445) | Type: Shop Drawing/New/live | Hours: 4.5
+   - Client: CQ Structural | Proj: Shop Drawing (TRAIN-23BCBA) | Type: General/New/live | Hours: 3
+   - Client: CQ Structural | Proj: Proposed Alterations/ Refurbishment of Hopkins House (25-1006) | Type: Shop Drawing/Revision/live | Hours: 1.5
+
+15. Employee: Pooja Kondhalkar (QC+Task Leader) | Total Logged: 9 hrs
+   - Client: CQ Structural | Proj: Layouts & Details (26-0445) | Type: Shop Drawing/New/live | Hours: 1.5
+   - Client: CQ Structural | Proj: Barcaldine State School (25-369) | Type: Shop Drawing/New/live | Hours: 0.5
+   - Client: CQ Structural | Proj: Deck & Carport (25-1101) | Type: Shop Drawing/Revision/live | Hours: 2.5
+   - Client: CQ Structural | Proj: Proposed Dwelling (25-648) | Type: Shop Drawing/Revision/live | Hours: 2
+   - Client: CQ Structural | Proj: Shop Drawing (TRAIN-23BCBA) | Type: General/New/live | Hours: 1.5
+   - Client: CQ Structural | Proj: Proposed Alterations/ Refurbishment of Hopkins House (25-1006) | Type: Shop Drawing/Revision/live | Hours: 1
+
+16. Employee: Hrushikesh Bhadane (Record Owner+Task Leader) | Total Logged: 9 hrs
+   - Client: 2BN | Proj: UPMC Presby - Appliance Install (1388C) | Type: Change Orders/New/live | Hours: 0.5
+   - Client: 2BN | Proj: Live Nation ΓÇô Music Venue (1349CP) | Type: Bid/New/live | Hours: 4
+   - Client: 2BN | Proj: 1564R-1 - Graham Addition - BUILD (1564R-1) | Type: Change Orders/Revision/live | Hours: 1
+   - Client: 2BN | Proj: Casa San Jose Phase 2 - Bear IC (1545C) | Type: TakeOff/Revision/live | Hours: 3.5
+
+17. Employee: Arati Hadawale (Task Leader) | Total Logged: 9 hrs
+   - Client: CQ Structural | Proj: Deck & Carport (25-1101) | Type: Shop Drawing/Revision/live | Hours: 5
+   - Client: CQ Structural | Proj: Shop Drawing (TRAIN-23BCBA) | Type: General/New/live | Hours: 1
+   - Client: 2BN | Proj: Vukmir Pergola Build (1586R) | Type: Invoice/Revision/live | Hours: 3
+
+18. Employee: Aishwarya Shejal (Designer) | Total Logged: 9 hrs
+   - Client: TSA | Proj: TSA Training (TRAIN-C5C986) | Type: General/New/live | Hours: 9
+
+19. Employee: Rahul Kumbhar (Designer) | Total Logged: 9 hrs
+   - Client: TSA | Proj: TSA Training (TRAIN-C5C986) | Type: General/New/live | Hours: 9
+
+20. Employee: Kshitija Ingale (Designer) | Total Logged: 9 hrs
+   - Client: TSA | Proj: TSA Training (TRAIN-C5C986) | Type: General/New/live | Hours: 9
+
+21. Employee: Jagruti Kondvilkar (Designer) | Total Logged: 9 hrs
+   - Client: TSA | Proj: TSA Training (TRAIN-C5C986) | Type: General/New/live | Hours: 9
+
+22. Employee: Yash Kanawade (QC+Record Owner) | Total Logged: 9 hrs
+   - Client: CQ Structural | Proj: Proposed Dwelling (25-648) | Type: Shop Drawing/Revision/live | Hours: 0.5
+   - Client: CQ Structural | Proj: Shop Drawing (TRAIN-23BCBA) | Type: General/New/live | Hours: 7.5
+   - Client: 2BN | Proj: Vukmir Pergola Build (1586R) | Type: Invoice/Revision/live | Hours: 1
+
+23. Employee: Nitin Chalke (QC+Record Owner) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: DCC - Construct Supply Building - Dundurn (2507627) | Type: Drywall Takeoff/New/live | Hours: 4.5
+   - Client: Thermal System | Proj: UofM Prairie Biologics Accelerator Bldg (2503527) | Type: TakeOff/Revision/live | Hours: 0.5
+   - Client: Thermal System | Proj: Estimate Template (Estimation standard and guide Documentation) (TRAIN-A75358) | Type: General/New/live | Hours: 4
+
+24. Employee: Akash Khose (QC+Task Leader) | Total Logged: 9 hrs
+   - Client: Cemrock | Proj: Bid Email Organizing (CCCL26-0511-01) | Type: Flatworks/New/live | Hours: 2
+   - Client: Cemrock | Proj: Silverton Townhomes (26-391) | Type: Flatworks/New/live | Hours: 4.5
+   - Client: Thermal System | Proj: Estimate Template (Estimation standard and guide Documentation) (TRAIN-A75358) | Type: General/New/live | Hours: 2.5
+
+25. Employee: Mayur Shirude (Task Leader) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: RR - CPS North Service Centre Roof Replacements - RFSO 25-2006 (2507427) | Type: TakeOff/New/live | Hours: 5
+   - Client: Thermal System | Proj: C27-00691 CF 61 (TRAIN-065074) | Type: General/New/live | Hours: 4
+
+26. Employee: Mangesh Thopate (QC+Record Owner) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: RR - CPS North Service Centre Roof Replacements - RFSO 25-2006 (2507427) | Type: TakeOff/New/live | Hours: 2
+   - Client: Thermal System | Proj: Estimate Template (Estimation standard and guide Documentation) (TRAIN-A75358) | Type: General/New/live | Hours: 3
+   - Client: Thermal System | Proj: DRYWALL (TRAIN-EF0458) | Type: General/New/live | Hours: 4
+
+27. Employee: Sagar Chavan (Task Leader) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: Riverside University Health System (9990359) | Type: Panel Count/New/live | Hours: 9
+
+28. Employee: Abhishek Doiphode (QC Member) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: Riverside University Health System (9990359) | Type: Panel Count/New/live | Hours: 8
+   - Client: Thermal System | Proj: C27-00691 CF 61 (TRAIN-065074) | Type: General/New/live | Hours: 1
+
+29. Employee: Nishant Iratkar (Designer) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: KW-S&I Grey Eagle Teepee (2505626) | Type: Shop Drawing/New/live | Hours: 7.5
+   - Client: Thermal System | Proj: Rundle Academy Expansion Phase 1 (C26-00655) | Type: Shop Drawing/Revision/live | Hours: 1.5
+
+30. Employee: Swapnil Jadhav (Designer) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: KW-S&I Grey Eagle Teepee (2505626) | Type: Shop Drawing/New/live | Hours: 7
+   - Client: Thermal System | Proj: Estimate Template (Estimation standard and guide Documentation) (TRAIN-A75358) | Type: General/New/live | Hours: 2
+
+31. Employee: Rahul Powar (QC+Task Leader) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: Bridgeland Place Redevelopment (2509426) | Type: TakeOff/New/live | Hours: 9
+
+32. Employee: Omkar Jamdade (Designer) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: Bridgeland Place Redevelopment (2509426) | Type: TakeOff/New/live | Hours: 4.5
+   - Client: Thermal System | Proj: DRYWALL (TRAIN-EF0458) | Type: General/New/live | Hours: 4.5
+
+33. Employee: Onkar Waghirkar (Designer) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: Bridgeland Place Redevelopment (2509426) | Type: TakeOff/New/live | Hours: 4.5
+   - Client: Thermal System | Proj: UofM Prairie Biologics Accelerator Bldg (2503527) | Type: TakeOff/Revision/live | Hours: 1
+   - Client: Thermal System | Proj: Estimate Template (Estimation standard and guide Documentation) (TRAIN-A75358) | Type: General/New/live | Hours: 3.5
+
+34. Employee: Sanket Saste (Task Leader) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: University Of Manitoba New Bannatyne Building (C25-00621) | Type: Shop Drawing/Revision/live | Hours: 2.5
+   - Client: Thermal System | Proj: KW-S&I Bessborough Hotel (CD27-00011) | Type: Shop Drawing/New/live | Hours: 6.5
+
+35. Employee: Rahul Dhage (Designer) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: Rundle Academy Expansion Phase 1 (C26-00655) | Type: Shop Drawing/Revision/live | Hours: 6
+   - Client: Thermal System | Proj: C27-00691 CF 61 (TRAIN-065074) | Type: General/New/live | Hours: 3
+
+36. Employee: Prathmesh Unde (Task Leader) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: KW-S&I Bessborough Hotel (CD27-00011) | Type: Shop Drawing/New/live | Hours: 9
+
+37. Employee: Paresh Londhe (Designer) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: KW-S&I Bessborough Hotel (CD27-00011) | Type: Shop Drawing/New/live | Hours: 9
+
+38. Employee: Vijay Padwal (QC Member) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: KW-S&I Bessborough Hotel (CD27-00011) | Type: Shop Drawing/New/live | Hours: 9
+
+39. Employee: Vijaysinh Machale (Designer) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: Area Take-off & Component Take-off (TRAIN-09B1A7) | Type: General/New/live | Hours: 9
+
+40. Employee: Siddhi Waghmare (Designer) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: Area Take-off & Component Take-off (TRAIN-09B1A7) | Type: General/New/live | Hours: 9
+
+41. Employee: Aishwarya Popalgat (Designer) | Total Logged: 9 hrs
+   - Client: Thermal System | Proj: DRYWALL (TRAIN-EF0458) | Type: General/New/live | Hours: 9

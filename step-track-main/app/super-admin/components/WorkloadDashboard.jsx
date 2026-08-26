@@ -21,7 +21,7 @@ const WorkloadDashboard = () => {
     const fetchWorkloadSummary = async () => {
         setIsLoading(true);
         try {
-            const response = await GetCall("ai/workload-summary", {}, user?.token);
+            const response = await GetCall("api/ai/workload-summary", {}, user?.token);
             if (response?.status === 200) {
                 setSummary(response.data.data);
             }

@@ -360,3 +360,20 @@ export const getPermissionSummary = (user) => {
     permissions
   };
 };
+
+/**
+ * Roles permitted to use the AI assistant.
+ *
+ * Mirrors AI_ALLOWED_ROLES in the backend's middleware/requireSuperRole.ts.
+ * Deliberately excludes "Admin": the assistant reads across employees,
+ * worklogs, attendance and leave, so its audience is narrower than the admin
+ * area generally.
+ *
+ * This is a PRESENTATION check only — it stops the mascot mounting and stops
+ * pointless /ai/* polling for other roles. The actual access control is
+ * requireSuperRole on the backend routes; anyone can call those directly.
+ */
+export const AI_ALLOWED_ROLES = ["super", "super developer"];
+
+export const canUseAiAssistant = (user) =>
+  AI_ALLOWED_ROLES.includes(String(user?.userRole || "").toLowerCase());

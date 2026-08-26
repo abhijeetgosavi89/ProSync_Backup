@@ -189,7 +189,7 @@ const AddEmployeeModal = ({
         setLoadingColors(false);
       }
     };
-    
+
     if (isOpen) {
       fetchRecommendedColors();
       if (For === "add") {
@@ -490,7 +490,7 @@ const AddEmployeeModal = ({
                   <label className="text-sm font-medium text-default-600">Avatar Color Choice</label>
                   <div className="flex items-start gap-4">
                     {/* Circular Preview */}
-                    <div 
+                    <div
                       className="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-md transition-all duration-300 flex-shrink-0 animate-fade-in"
                       style={{
                         background: `linear-gradient(135deg, ${userDetails.color || '#3B82F6'}, ${userDetails.color ? `${userDetails.color}cc` : '#06B6D4'})`
@@ -498,7 +498,7 @@ const AddEmployeeModal = ({
                     >
                       {getInitials()}
                     </div>
-                    
+
                     {/* Color Controls */}
                     <div className="flex flex-col gap-2 flex-grow">
                       {/* Recommendations */}
@@ -512,9 +512,8 @@ const AddEmployeeModal = ({
                               <button
                                 key={color}
                                 type="button"
-                                className={`w-8 h-8 rounded-full border-2 transition-all hover:scale-110 flex items-center justify-center ${
-                                  userDetails.color === color ? "border-default-850 scale-105 shadow-md" : "border-transparent"
-                                }`}
+                                className={`w-8 h-8 rounded-full border-2 transition-all hover:scale-110 flex items-center justify-center ${userDetails.color === color ? "border-default-850 scale-105 shadow-md" : "border-transparent"
+                                  }`}
                                 style={{ backgroundColor: color }}
                                 onClick={() => handleInputChange("color", color)}
                                 title="Unique recommended color"

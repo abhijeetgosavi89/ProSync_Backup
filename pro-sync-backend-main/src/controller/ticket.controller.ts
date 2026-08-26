@@ -29,7 +29,7 @@ class TicketController {
     async list(req: Request, res: Response): Promise<void> {
         try {
             const userId = (req as any).user?._id;
-            const userRole = (req as any).user?._userRole?.toLowerCase();
+            const userRole = (req as any).user?.userRole?.toLowerCase();
 
             const tickets = await ticketService.getTickets(req.query, userRole, userId);
 

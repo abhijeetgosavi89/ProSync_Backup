@@ -10,8 +10,12 @@ import AIBotSettings from '../models/aiBotSettingsModel/aiBotSettings.model';
 import Ticket from '../models/ticketModel/ticket.model';
 import aiBotSettingsService from './aiBotSettingsService';
 import moment from 'moment';
+import logger from '../utils/logger';
+import llmGateway, { QuotaError } from './llm/llmGateway';
 
-// Initialize Gemini (only used for complex queries)
+// Legacy Gemini client. Retained only so any remaining direct callers keep
+// compiling; the assistant now routes through llmGateway, which resolves the
+// model from AI Bot settings and applies quotas, timeouts and fallbacks.
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
 // Conversation memory - stores last 5 exchanges per user
@@ -61,6 +65,16 @@ interface AIResponse {
     usedGemini: boolean;
     tokensUsed?: number;
     action?: string;
+    /** Which model actually answered — may differ from primary after a fallback. */
+    modelUsed?: string;
+    /** Org budget snapshot, so the UI can show a warning banner before the wall. */
+    usageBudget?: { orgUsed: number; orgLimit: number; percentUsed: number; warn: boolean };
+    /** True when a quota stopped the request rather than an error. */
+    quotaBlocked?: boolean;
+    /** True when a Super could retry with an explicit override. */
+    overridable?: boolean;
+    /** Which data tools the model called to build this answer. */
+    toolsUsed?: string[];
 }
 
 /**
@@ -108,7 +122,7 @@ export async function processQuery(query: string, userId?: string, userRole?: st
     if (LOCAL_PATTERNS.EMPLOYEE_LIST.test(normalizedQuery)) topic = 'Salary Info';
 
     if (topic && userRole) {
-        const hasAccess = await aiBotSettingsService.checkDataAccess(topic, userRole as any);
+        const hasAccess = await aiBotSettingsService.checkDataAccess(topic, userRole);
         if (!hasAccess.hasAccess) {
             const response = { answer: `🔒 Sorry, you don't have permission to access ${topic}.`, usedGemini: false };
             addToMemory(uid, 'assistant', response.answer);
@@ -116,8 +130,22 @@ export async function processQuery(query: string, userId?: string, userRole?: st
         }
     }
 
-    // 3. Try local patterns first (no Gemini tokens used)
-    const localResult = await tryLocalQuery(normalizedQuery, userId, userRole);
+    // 3. Try local patterns first (zero tokens, single round trip).
+    //
+    // Contained deliberately: these are hand-written Mongo queries whose field
+    // assumptions can drift from the schema, and one of them (the leave
+    // populate) turned every matching question into a 500. A broken fast path
+    // should cost speed, not the answer — so on failure we fall through to the
+    // tool-calling model, which resolves fields through the registry instead.
+    let localResult: Awaited<ReturnType<typeof tryLocalQuery>> = null;
+    try {
+        localResult = await tryLocalQuery(normalizedQuery, userId, userRole);
+    } catch (error: any) {
+        logger.error(
+            `[aiService] Local pattern failed for "${query}" — falling back to the model: ${error?.message}`
+        );
+    }
+
     if (localResult) {
         addToMemory(uid, 'assistant', localResult.answer);
         return { ...localResult, usedGemini: false };
@@ -277,20 +305,22 @@ ${taskCount >= 10 ? '🌟 Great productivity!' : 'Keep up the good work!'}`,
     // Who's on leave today?
     if (LOCAL_PATTERNS.WHO_ON_LEAVE.test(query)) {
         const today = moment().startOf('day').toDate();
+        // The Leave schema has `employeeId` / `employeeName` — there is no
+        // `employee` path, so `.populate('employee')` threw StrictPopulateError
+        // and every "who is on leave" question returned a 500. The name is
+        // already denormalised onto the document, so no populate is needed.
         const leaves = await Leave.find({
             from: { $lte: today },
             to: { $gte: today },
             status: 'Approved',
             isDeleted: false
-        }).populate('employee', 'firstName lastName');
+        }).select('employeeName from to durationType').lean();
 
         if (leaves.length === 0) {
             return { answer: '✅ No one is on leave today.', data: [] };
         }
 
-        const names = leaves.map((l: any) =>
-            `${l.employee?.firstName || 'Unknown'} ${l.employee?.lastName || ''}`
-        ).join(', ');
+        const names = leaves.map((l: any) => l.employeeName || 'Unknown').join(', ');
 
         return {
             answer: `📅 ${leaves.length} employee(s) on leave today: ${names}`,
@@ -437,7 +467,10 @@ ${taskCount >= 10 ? '🌟 Great productivity!' : 'Keep up the good work!'}`,
  */
 async function processWithGemini(query: string, userId?: string, userRole?: string): Promise<AIResponse> {
     try {
-        const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+        // Model selection now lives in AI Bot settings and is resolved by the
+        // gateway, which also applies quotas, timeouts and the fallback chain.
+        // This used to hardcode `gemini-1.5-flash`, so the model could not be
+        // changed without a deploy — and it is several generations behind.
 
         // Get minimal context for the query
         const context = await getMinimalContext(query);
@@ -463,11 +496,16 @@ CAPABILITIES:
 
 RULES:
 1. Always respond in first person as the assistant
-2. Keep responses under 150 words unless detailed analysis is needed
+2. Be as brief as the question allows. A factual lookup deserves one line; an
+   analysis deserves the space to be useful. Do not pad, and do not truncate a
+   genuine analysis to hit a length target.
 3. Use markdown formatting for lists and emphasis
 4. If you don't know something, say so honestly
 5. Reference conversation history for context when relevant
-6. Provide actionable suggestions when appropriate`;
+6. Provide actionable suggestions when appropriate
+7. NEVER invent a number. Every figure you state must come from the DATA CONTEXT
+   below. If the data needed to answer isn't there, say what is missing rather
+   than estimating — a confident wrong number is worse than "I don't have that".`;
 
         const prompt = `${systemPrompt}
 
@@ -486,34 +524,89 @@ CURRENT QUESTION: ${query}
 
 Respond naturally and helpfully:`;
 
-        const result = await model.generateContent(prompt);
-        const response = result.response;
+        // Tool calling rather than a pre-stuffed context blob.
+        //
+        // `getMinimalContext` keyword-matches a handful of terms and hands over a
+        // fixed snapshot, which cannot answer questions it wasn't anticipated —
+        // "which coordinator has the most overdue tasks this quarter" has no
+        // keyword to match. With the tool registry the model picks the queries it
+        // needs (bounded, allowlisted, role-scoped) and can chain them.
+        const result = await llmGateway.completeWithTools({
+            messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: prompt },
+            ],
+            userId: userId || 'anonymous',
+            // Only Supers can reach the assistant (requireSuperRole on the routes),
+            // so anyone arriving here is eligible for the override affordance.
+            isSuper: true,
+            kind: 'chat',
+            queryText: query,
+            toolContext: { userId: userId || 'anonymous', userRole: userRole || 'employee' },
+        });
 
-        // Get actual token usage from response metadata
-        const usageMetadata = response.usageMetadata;
-        const inputTokens = usageMetadata?.promptTokenCount || Math.ceil(prompt.length / 4);
-        const outputTokens = usageMetadata?.candidatesTokenCount || 0;
-        const totalTokens = inputTokens + outputTokens;
+        const totalTokens =
+            (result.usage?.promptTokens || 0) + (result.usage?.completionTokens || 0);
 
-        console.log(`🤖 Gemini API used - Input: ${inputTokens}, Output: ${outputTokens}, Total: ${totalTokens}`);
+        logger.info(
+            `[aiService] ${result.model} answered — ${totalTokens} tokens` +
+            (result.toolsUsed.length ? `, tools: ${result.toolsUsed.join(', ')}` : '') +
+            (result.usedFallback ? ' (via fallback)' : '')
+        );
+
+        // Cite the queries behind the answer. Someone acting on a figure needs to
+        // be able to check where it came from — an uncited number from an LLM is
+        // indistinguishable from a hallucinated one.
+        const citation = result.sources.length
+            ? `\n\n_Sources: ${[...new Set(result.sources)].join(' · ')}_`
+            : '';
 
         return {
-            answer: response.text(),
+            answer:
+                result.content +
+                citation +
+                (result.usedFallback ? `\n\n_${result.fallbackNotice}_` : ''),
             usedGemini: true,
-            tokensUsed: totalTokens
+            tokensUsed: totalTokens,
+            modelUsed: result.model,
+            usageBudget: result.usage_budget,
+            toolsUsed: result.toolsUsed,
         };
     } catch (error: any) {
-        console.error('Gemini API error:', error.message);
+        // Quota blocks are not failures — they are an expected, explainable state,
+        // and the user needs to know WHY and WHEN it clears. Returning a vague
+        // "I had trouble processing that" for a rate limit is the kind of
+        // uninformative error this codebase had too much of.
+        if (error instanceof QuotaError) {
+            if (error.cachedResponse?.content) {
+                return {
+                    answer: `${error.cachedResponse.content}\n\n_${error.message || 'Repeated question — showing the previous answer.'}_`,
+                    usedGemini: true,
+                };
+            }
+            return {
+                answer: `⏳ ${error.message}`,
+                usedGemini: true,
+                quotaBlocked: true,
+                overridable: error.overridable,
+            };
+        }
 
+        logger.error(`[aiService] Model call failed: ${error?.message}`);
+
+        // Surface the actual reason rather than a generic apology.
+        const kind = error?.kind;
         let errorMessage: string;
-        if (error.message.includes('API key')) {
-            errorMessage = 'Gemini API key is missing or invalid. Please check your .env configuration.';
-        } else if (error.message.includes('quota')) {
-            errorMessage = 'API quota exceeded. Falling back to local responses only.';
-        } else if (error.message.includes('network') || error.message.includes('fetch')) {
-            errorMessage = 'Network error connecting to AI service.';
+        if (kind === 'auth') {
+            errorMessage = 'The AI provider rejected our API key. An administrator needs to check OPENROUTER_API_KEY.';
+        } else if (kind === 'timeout') {
+            errorMessage = error.message + ' Try a narrower question.';
+        } else if (kind === 'rate_limited') {
+            errorMessage = 'The AI provider is rate limiting us right now. Try again shortly.';
+        } else if (kind === 'model_unavailable') {
+            errorMessage = 'The configured AI model is no longer available. An administrator should pick a new one in AI Bot settings.';
         } else {
-            errorMessage = 'I had trouble processing that. Try asking about tasks, leaves, or deadlines.';
+            errorMessage = error?.message || 'I had trouble processing that. Try asking about tasks, leaves, or deadlines.';
         }
 
         return {

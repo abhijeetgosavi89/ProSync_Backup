@@ -7,6 +7,7 @@ import WebSocketService from "../utils/webSocket";
 import { canManageCompletedTasks } from "../utils/completedTaskAccess";
 import { updateEmployeeWorkLogs } from "./developmentTaskServices";
 import { getOrSetCache, delCache, delCachePattern } from "../models/cacheModel/cache.model";
+import { isTaskOverdue, daysUntilDue, getTaskDueState, isTerminalStatus } from "../utils/taskStatus";
 // Removed Firebase-related imports - using WebSocket notifications now
 
 /**
@@ -405,7 +406,7 @@ export const editTask = async (taskId: string, taskData: any, user?: any) => {
     // If marked as completed/delivered and doesn't explicitly have a delivery date, lock it in so subsequent edits don't bump it!
     const isNowCompleted = updates.draftingStatus === "Completed" || updates.draftingStatus === "Delivered" || updates.isTaskDelivered === true;
     const wasCompleted = previousTask.draftingStatus === "Completed" || previousTask.draftingStatus === "Delivered" || previousTask.isTaskDelivered === true;
-    
+
     if (isNowCompleted && !wasCompleted && !updates.taskDeliveryDate && !previousTask.taskDeliveryDate) {
       updates.taskDeliveryDate = new Date();
     }
@@ -427,37 +428,54 @@ export const editTask = async (taskId: string, taskData: any, user?: any) => {
       return "Task not found";
     }
 
-    // ✅ OPTIMIZED: Fire-and-forget audit logging (non-blocking)
-    import('./auditLogService').then(({ logTaskUpdate }) => {
+    // ✅ OPTIMIZED: Audit logging and detailed notifications
+    const taskAny = updatedTask as any;
+    const updaterName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Someone' : 'System';
+    const taskName = taskAny.projectName || taskAny.name || taskAny.project?.projectName || 'Task';
+    const projectNumber = taskAny.project?.projectNumber || taskAny.projectNumber || '';
+
+    import('./auditLogService').then(({ logTaskUpdate, detectChanges, TASK_FIELD_LABELS, buildChangeSummary }) => {
+      // 1. Audit log
       logTaskUpdate(
         previousTask,
         updatedTask,
         user || { _id: undefined, firstName: 'System', lastName: '', email: 'system@prosync.com' }
       ).catch(err => console.error('Audit log error (non-fatal):', err));
+
+      // 2. Compute human-readable change summary
+      const changes = detectChanges(previousTask, updatedTask, TASK_FIELD_LABELS);
+      const changeSummary = buildChangeSummary(changes, previousTask, updatedTask, 6);
+
+      const notificationTitle = projectNumber 
+        ? `📝 Task Updated: ${projectNumber}`
+        : '📝 Task Updated';
+
+      const notificationMessage = changeSummary
+        ? `"${taskName}" was updated by ${updaterName}\n\n${changeSummary}`
+        : `"${taskName}" was updated by ${updaterName}`;
+
+      import('./notificationService').then(({ notifyAllTaskEmployees }) => {
+        notifyAllTaskEmployees(
+          {
+            _id: taskId,
+            projectName: taskName,
+            employee: taskAny.employee,
+          },
+          'task_updated',
+          notificationTitle,
+          notificationMessage,
+          user?._id?.toString(),
+          {
+            updatedBy: updaterName,
+            updateType: 'general',
+            projectNumber,
+            changes: changes.slice(0, 10),
+            taskId: taskId,
+            actionUrl: `/employee/task/${taskId}`,
+          }
+        ).catch(err => console.error('Notification error (non-fatal):', err));
+      }).catch(err => console.error('Notification import error:', err));
     }).catch(err => console.error('Audit import error:', err));
-
-    // ✅ OPTIMIZED: Fire-and-forget notifications (non-blocking)
-    const taskAny = updatedTask as any;
-    const updaterName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Someone' : 'System';
-    const taskName = taskAny.projectName || taskAny.name || 'Task';
-
-    import('./notificationService').then(({ notifyAllTaskEmployees }) => {
-      notifyAllTaskEmployees(
-        {
-          _id: taskId,
-          projectName: taskName,
-          employee: taskAny.employee,
-        },
-        'task_updated',
-        '📝 Task Updated',
-        `"${taskName}" was updated by ${updaterName}`,
-        user?._id?.toString(),
-        {
-          updatedBy: updaterName,
-          updateType: 'general',
-        }
-      ).catch(err => console.error('Notification error (non-fatal):', err));
-    }).catch(err => console.error('Notification import error:', err));
 
     // ✅ Push full updated task data for live UI updates
     await invalidateTaskCountCaches();
@@ -511,19 +529,19 @@ async function getExpandedProjectNumbers(search: string): Promise<string[]> {
   try {
     const searchRegex = new RegExp(search.trim(), "i");
     const Project = (await import('../models/projectModel/project.model')).default;
-    
+
     // Find projects matching search term
     const matchingProjects = await Project.find({
       $or: [{ projectName: searchRegex }, { projectNumber: searchRegex }]
     }).select('_id projectNumber linkedProjectIds');
-    
+
     const linkedProjectIds = new Set<string>();
     matchingProjects.forEach(p => {
       if (p.linkedProjectIds && p.linkedProjectIds.length > 0) {
         p.linkedProjectIds.forEach((id: any) => linkedProjectIds.add(String(id)));
       }
     });
-    
+
     if (linkedProjectIds.size > 0) {
       const linkedProjects = await Project.find({ _id: { $in: Array.from(linkedProjectIds) as any } }).select('projectNumber');
       return linkedProjects.map(p => p.projectNumber).filter(Boolean) as string[];
@@ -557,7 +575,7 @@ export const getAllTasks = async (page: number = 1, limit: number = 100, search:
 
     if (search) {
       const searchRegex = new RegExp(search.trim(), "i");
-      
+
       const orConditions: any[] = [
         { "project.projectName": searchRegex },
         { "project.projectNumber": searchRegex },
@@ -600,7 +618,7 @@ export const getAllTasks = async (page: number = 1, limit: number = 100, search:
         case "dueToday":
           matchStage.$expr = {
             $and: [
-              { $eq: [ { $type: dueDateNormalizedExpr }, "date" ] },
+              { $eq: [{ $type: dueDateNormalizedExpr }, "date"] },
               { $gte: [dueDateNormalizedExpr, todayStart] },
               { $lte: [dueDateNormalizedExpr, todayEnd] }
             ]
@@ -609,7 +627,7 @@ export const getAllTasks = async (page: number = 1, limit: number = 100, search:
         case "overdue":
           matchStage.$expr = {
             $and: [
-              { $eq: [ { $type: dueDateNormalizedExpr }, "date" ] },
+              { $eq: [{ $type: dueDateNormalizedExpr }, "date"] },
               { $lt: [dueDateNormalizedExpr, todayStart] }
             ]
           };
@@ -617,7 +635,7 @@ export const getAllTasks = async (page: number = 1, limit: number = 100, search:
         case "extended":
           matchStage.$expr = {
             $and: [
-              { $eq: [ { $type: dueDateNormalizedExpr }, "date" ] },
+              { $eq: [{ $type: dueDateNormalizedExpr }, "date"] },
               {
                 $gt: [
                   {
@@ -1092,7 +1110,7 @@ export const getCompletedTask = async (
     const searchMatchStages: PipelineStage[] = [];
     if (search && search.trim()) {
       const searchRegex = new RegExp(search.trim(), "i");
-      
+
       const searchOrArray = [
         { "project.projectName": searchRegex },
         { "project.projectNumber": searchRegex },
@@ -1100,7 +1118,7 @@ export const getCompletedTask = async (
         { "taskType": searchRegex },
         { "employee.name": searchRegex },
       ];
-      
+
       // Expand search for linked projects
       const expandedNumbers = await getExpandedProjectNumbers(search);
       expandedNumbers.forEach(num => {
@@ -1285,12 +1303,14 @@ export const getTaskScheduleMetricsForRange = async (
     const role = user?.userRole || user?.role;
     const isAdminRole = role === 'Admin' || role === 'admin';
     const clientMatchStage = (isAdminRole && user?.assignedClients?.length > 0)
-      ? { $match: { 
+      ? {
+        $match: {
           $or: [
             { "project.clientName": { $in: user.assignedClients } },
             { "employee._id": new mongoose.Types.ObjectId(user._id) }
-          ] 
-        } }
+          ]
+        }
+      }
       : null;
 
     const activePipeline: any[] = [
@@ -1437,11 +1457,11 @@ export const getTaskScheduleMetricsForRange = async (
     }
 
     completedPipeline.push({
-        $group: {
-          _id: null,
-          completedCount: { $sum: 1 },
-        },
-      });
+      $group: {
+        _id: null,
+        completedCount: { $sum: 1 },
+      },
+    });
 
     const [activeAggResult, completedAggResult] = await Promise.all([
       Task.aggregate(activePipeline),
@@ -1581,13 +1601,11 @@ export const getUserTasks = async (userId: string) => {
         workType: emp.workType,
         workLogs: emp.workLogs,
       })),
-      isOverdue:
-        new Date(task.dueDateByClient) < new Date() &&
-        task.draftingStatus !== "Completed",
-      daysUntilDue: Math.ceil(
-        (new Date(task.dueDateByClient).getTime() - new Date().getTime()) /
-        (1000 * 60 * 60 * 24)
-      ),
+      isOverdue: isTaskOverdue(task.dueDateByClient, task.draftingStatus),
+      // null (not NaN) when the task has no due date, so the UI can say
+      // "no deadline" instead of rendering "NaN days".
+      daysUntilDue: daysUntilDue(task.dueDateByClient),
+      dueState: getTaskDueState(task.dueDateByClient, task.draftingStatus),
       completionPercentage: (() => {
         // Dynamic completion % from lifecycle stage
         const stagePercent: Record<number, number> = { 1: 0, 2: 15, 3: 40, 4: 60, 5: 75, 6: 95, 7: 100 };
@@ -1795,13 +1813,9 @@ export const getUserTaskStats = async (
         task.draftingStatus === "Not Started"
     ).length;
 
-    const overdueTasks = userTasks.filter((task) => {
-      if (!task.dueDateByClient) return false;
-      const dueDate = new Date(task.dueDateByClient);
-      if (Number.isNaN(dueDate.getTime())) return false;
-      const today = new Date();
-      return dueDate < today && task.draftingStatus !== "Completed";
-    }).length;
+    const overdueTasks = userTasks.filter((task) =>
+      isTaskOverdue(task.dueDateByClient, task.draftingStatus)
+    ).length;
 
     const highPriorityTasks = userTasks.filter(
       (task) => task.priority === "High"
@@ -2096,177 +2110,174 @@ export const getUserRecentTasks = async (userId: string, limit: number = 5) => {
 
     const processedRecentTasks = [
       ...recentTasks.map((task: any) => {
-      const currentDate = new Date();
+        const currentDate = new Date();
 
-      // Safely handle due date - check for null/undefined
-      const hasDueDate = task.dueDateByClient != null; // Checks both null and undefined
-      const dueDate = hasDueDate ? new Date(task.dueDateByClient) : null;
+        const assignedDate = new Date(task.assignedDate);
 
-      const assignedDate = new Date(task.assignedDate);
+        // Both null-safe: no due date yields null days and never "overdue".
+        const daysUntilDueValue = daysUntilDue(task.dueDateByClient);
+        const isOverdue = isTaskOverdue(task.dueDateByClient, task.draftingStatus);
+        const dueState = getTaskDueState(task.dueDateByClient, task.draftingStatus);
 
-      // Calculate days until due only if dueDate exists and is valid
-      const daysUntilDue = hasDueDate && dueDate
-        ? Math.ceil((dueDate.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24))
-        : null;
+        const taskAge = Math.ceil(
+          (currentDate.getTime() - assignedDate.getTime()) / (1000 * 60 * 60 * 24)
+        );
 
-      const isOverdue = hasDueDate && dueDate
-        ? dueDate < currentDate && task.draftingStatus !== "Completed"
-        : false;
+        const currentUserEmployee = task.employee.find(
+          (emp: any) => emp._id.toString() === userId
+        );
+        const userWorkType = currentUserEmployee?.workType || "Unknown";
+        const userErrors = currentUserEmployee?.employeeErrors || [];
+        const userHours =
+          currentUserEmployee?.workLogs?.reduce(
+            (total: number, log: any) => total + (log.hours || 0),
+            0
+          ) || 0;
+        const userQcHours =
+          currentUserEmployee?.workLogs?.reduce(
+            (total: number, log: any) => total + (log.qcHours || 0),
+            0
+          ) || 0;
 
-      const taskAge = Math.ceil(
-        (currentDate.getTime() - assignedDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
+        // Automatically set qCStatus to "Completed" if draftingStatus is "Completed"
+        const finalQcStatus = task.draftingStatus === "Completed"
+          ? "Completed"
+          : task.qCStatus;
 
-      const currentUserEmployee = task.employee.find(
-        (emp: any) => emp._id.toString() === userId
-      );
-      const userWorkType = currentUserEmployee?.workType || "Unknown";
-      const userErrors = currentUserEmployee?.employeeErrors || [];
-      const userHours =
-        currentUserEmployee?.workLogs?.reduce(
-          (total: number, log: any) => total + (log.hours || 0),
-          0
-        ) || 0;
-      const userQcHours =
-        currentUserEmployee?.workLogs?.reduce(
-          (total: number, log: any) => total + (log.qcHours || 0),
-          0
-        ) || 0;
-
-      // Automatically set qCStatus to "Completed" if draftingStatus is "Completed"
-      const finalQcStatus = task.draftingStatus === "Completed"
-        ? "Completed"
-        : task.qCStatus;
-
-      return {
-        _id: task._id,
-        taskType: task.taskType,
-        scheduleType: task.scheduleType,
-        priority: task.priority,
-        orderType: task.orderType,
-        draftingStatus: task.draftingStatus,
-        qCStatus: finalQcStatus,
-        difficultyLevel: task.difficultyLevel,
-        project: {
-          _id: task.project._id,
-          projectName: task.project.projectName,
-          projectNumber: task.project.projectNumber,
-          clientName: task.project.clientName,
-          clientDepartment: task.project.clientDepartment,
-          clientId: task.project.clientId,
-          projectType: task.project.projectType,
-          taskOwnerName: task.project.taskOwnerName,
-          taskOwnerId: task.project.taskOwnerId,
-          projectDate: task.project.projectDate,
-        },
-        assignedDate: task.assignedDate,
-        dueDateByClient: task.dueDateByClient,
-        taskDeliveryDate: task.taskDeliveryDate,
-        createdAt: task.createdAt,
-        modifiedAt: task.modifiedAt,
-        modifiedBy: task.modifiedBy,
-        isTaskDelivered: task.isTaskDelivered,
-        queryRfi: task.queryRfi,
-        projectLogSheet: task.projectLogSheet,
-        logSheetLink: task.logSheetLink,
-        networkSharePath: task.networkSharePath,
-        draftingHours: task.draftingHours,
-        qcHours: task.qcHours,
-        totalErrorCount: task.totalErrorCount,
-        totalTeamMembers: task.employee?.length || 0,
-        teamMembers:
-          task.employee?.map((emp: any) => ({
-            _id: emp._id,
-            name: emp.name,
-            initial: emp.initial,
-            color: emp.color,
-            workType: emp.workType,
-            errorCount: emp.employeeErrors?.length || 0,
-            totalHours:
-              emp.workLogs?.reduce(
-                (total: number, log: any) => total + (log.hours || 0),
-                0
-              ) || 0,
-            totalQcHours:
-              emp.workLogs?.reduce(
-                (total: number, log: any) => total + (log.qcHours || 0),
-                0
-              ) || 0,
-            workLogs: emp.workLogs, // ✅ NEW: Include workLogs for daily breakdown
-            errors: emp.employeeErrors?.map((err: any) => ({
-              _id: err._id,
-              errorTypeId: err.errorTypeId,
-              errorColor: err.errorColor,
-              description: err.description || null,
-              addedBy: err.addedBy ? {
-                _id: err.addedBy._id,
-                firstName: err.addedBy.firstName,
-                lastName: err.addedBy.lastName
-              } : null,
-              addedAt: err.addedAt || null,
-              rectified: err.rectified || false,
-              rectifiedAt: err.rectifiedAt || null,
+        return {
+          _id: task._id,
+          taskType: task.taskType,
+          scheduleType: task.scheduleType,
+          priority: task.priority,
+          orderType: task.orderType,
+          draftingStatus: task.draftingStatus,
+          qCStatus: finalQcStatus,
+          difficultyLevel: task.difficultyLevel,
+          project: {
+            _id: task.project._id,
+            projectName: task.project.projectName,
+            projectNumber: task.project.projectNumber,
+            clientName: task.project.clientName,
+            clientDepartment: task.project.clientDepartment,
+            clientId: task.project.clientId,
+            projectType: task.project.projectType,
+            taskOwnerName: task.project.taskOwnerName,
+            taskOwnerId: task.project.taskOwnerId,
+            projectDate: task.project.projectDate,
+          },
+          assignedDate: task.assignedDate,
+          dueDateByClient: task.dueDateByClient,
+          taskDeliveryDate: task.taskDeliveryDate,
+          createdAt: task.createdAt,
+          modifiedAt: task.modifiedAt,
+          modifiedBy: task.modifiedBy,
+          isTaskDelivered: task.isTaskDelivered,
+          queryRfi: task.queryRfi,
+          projectLogSheet: task.projectLogSheet,
+          logSheetLink: task.logSheetLink,
+          networkSharePath: task.networkSharePath,
+          draftingHours: task.draftingHours,
+          qcHours: task.qcHours,
+          totalErrorCount: task.totalErrorCount,
+          totalTeamMembers: task.employee?.length || 0,
+          teamMembers:
+            task.employee?.map((emp: any) => ({
+              _id: emp._id,
+              name: emp.name,
+              initial: emp.initial,
+              color: emp.color,
+              workType: emp.workType,
+              errorCount: emp.employeeErrors?.length || 0,
+              totalHours:
+                emp.workLogs?.reduce(
+                  (total: number, log: any) => total + (log.hours || 0),
+                  0
+                ) || 0,
+              totalQcHours:
+                emp.workLogs?.reduce(
+                  (total: number, log: any) => total + (log.qcHours || 0),
+                  0
+                ) || 0,
+              workLogs: emp.workLogs, // ✅ NEW: Include workLogs for daily breakdown
+              errors: emp.employeeErrors?.map((err: any) => ({
+                _id: err._id,
+                errorTypeId: err.errorTypeId,
+                errorColor: err.errorColor,
+                description: err.description || null,
+                addedBy: err.addedBy ? {
+                  _id: err.addedBy._id,
+                  firstName: err.addedBy.firstName,
+                  lastName: err.addedBy.lastName
+                } : null,
+                addedAt: err.addedAt || null,
+                rectified: err.rectified || false,
+                rectifiedAt: err.rectifiedAt || null,
+              })) || [],
             })) || [],
-          })) || [],
-        userRole: userWorkType,
-        userErrors: userErrors.map((err: any) => ({
-          _id: err._id,
-          errorTypeId: err.errorTypeId,
-          errorColor: err.errorColor,
-          description: err.description || null,
-          addedBy: err.addedBy ? {
-            _id: err.addedBy._id,
-            firstName: err.addedBy.firstName,
-            lastName: err.addedBy.lastName
-          } : null,
-          addedAt: err.addedAt || null,
-          rectified: err.rectified || false,
-          rectifiedAt: err.rectifiedAt || null,
-        })),
-        userErrorCount: userErrors.length,
-        userHours: userHours,
-        userQcHours: userQcHours,
-        isOverdue,
-        daysUntilDue,
-        taskAge,
-        isUrgent: daysUntilDue !== null
-          ? daysUntilDue <= 1 && !isOverdue && task.draftingStatus !== "Completed"
-          : false,
-        completionPercentage: (() => {
-          // Dynamic completion % from lifecycle stage
-          const stagePercent: Record<number, number> = { 1: 0, 2: 15, 3: 40, 4: 60, 5: 75, 6: 95, 7: 100 };
-          const stage = task.taskLifecycleStage?.stage || (task.draftingStatus === "Completed" ? 7 : 1);
-          return stagePercent[stage] ?? 0;
-        })(),
-        errorRate:
-          task.draftingHours > 0
-            ? (task.totalErrorCount / task.draftingHours) * 100
-            : 0,
-        qualityScore:
-          task.totalErrorCount === 0
-            ? "Excellent"
-            : task.totalErrorCount <= 2
-              ? "Good"
-              : task.totalErrorCount <= 5
-                ? "Fair"
-                : "Needs Improvement",
-        priorityScore:
-          task.priority === "High" ? 3 : task.priority === "Medium" ? 2 : 1,
-        workflowStage: task.isTaskDelivered
-          ? "Delivered"
-          : task.draftingStatus === "Completed"
-            ? "Ready for Delivery"
-            : task.draftingStatus === "In Progress"
-              ? "In Development"
-              : "Pending Start",
-        qcWorkflow: task.qcWorkflow, // ✅ Include QC Workflow data
-        // ✅ Include raw employee array for lifecycle panel identity matching
-        employee: task.employee || [],
-        // ✅ Include lifecycle stage and acknowledgments for advance/acknowledge features
-        taskLifecycleStage: task.taskLifecycleStage || { stage: 1 },
-        acknowledgments: task.acknowledgments || [],
-        stageHistory: task.stageHistory || [],
-      };
+          userRole: userWorkType,
+          userErrors: userErrors.map((err: any) => ({
+            _id: err._id,
+            errorTypeId: err.errorTypeId,
+            errorColor: err.errorColor,
+            description: err.description || null,
+            addedBy: err.addedBy ? {
+              _id: err.addedBy._id,
+              firstName: err.addedBy.firstName,
+              lastName: err.addedBy.lastName
+            } : null,
+            addedAt: err.addedAt || null,
+            rectified: err.rectified || false,
+            rectifiedAt: err.rectifiedAt || null,
+          })),
+          userErrorCount: userErrors.length,
+          userHours: userHours,
+          userQcHours: userQcHours,
+          isOverdue,
+          daysUntilDue: daysUntilDueValue,
+          dueState,
+          taskAge,
+          // "Urgent" means due today or tomorrow and still open — a task with no
+          // deadline is never urgent, and an overdue one is labelled overdue.
+          isUrgent:
+            daysUntilDueValue !== null &&
+            daysUntilDueValue <= 1 &&
+            !isOverdue &&
+            !isTerminalStatus(task.draftingStatus),
+          completionPercentage: (() => {
+            // Dynamic completion % from lifecycle stage
+            const stagePercent: Record<number, number> = { 1: 0, 2: 15, 3: 40, 4: 60, 5: 75, 6: 95, 7: 100 };
+            const stage = task.taskLifecycleStage?.stage || (task.draftingStatus === "Completed" ? 7 : 1);
+            return stagePercent[stage] ?? 0;
+          })(),
+          errorRate:
+            task.draftingHours > 0
+              ? (task.totalErrorCount / task.draftingHours) * 100
+              : 0,
+          qualityScore:
+            task.totalErrorCount === 0
+              ? "Excellent"
+              : task.totalErrorCount <= 2
+                ? "Good"
+                : task.totalErrorCount <= 5
+                  ? "Fair"
+                  : "Needs Improvement",
+          priorityScore:
+            task.priority === "High" ? 3 : task.priority === "Medium" ? 2 : 1,
+          workflowStage: task.isTaskDelivered
+            ? "Delivered"
+            : task.draftingStatus === "Completed"
+              ? "Ready for Delivery"
+              : task.draftingStatus === "In Progress"
+                ? "In Development"
+                : "Pending Start",
+          qcWorkflow: task.qcWorkflow, // ✅ Include QC Workflow data
+          // ✅ Include raw employee array for lifecycle panel identity matching
+          employee: task.employee || [],
+          // ✅ Include lifecycle stage and acknowledgments for advance/acknowledge features
+          taskLifecycleStage: task.taskLifecycleStage || { stage: 1 },
+          acknowledgments: task.acknowledgments || [],
+          stageHistory: task.stageHistory || [],
+        };
       }),
       ...recentITTasks.map((itTask: any) => mapITTaskToRecentTaskEntry(itTask, userId)),
     ]
@@ -2669,6 +2680,12 @@ export const getEmployeeErrorSynopsis = async (
           projectName: "$project.projectName",
           projectNumber: "$project.projectNumber",
           clientName: "$project.clientName",
+          taskCompletedAt: {
+            $ifNull: [
+              "$completedAt",
+              { $ifNull: ["$taskDeliveryDate", "$employee.employeeErrors.addedAt"] }
+            ]
+          },
           error: "$employee.employeeErrors",
           addedAt: "$employee.employeeErrors.addedAt",
           errorName: "$employee.employeeErrors.errorName",
@@ -2682,14 +2699,24 @@ export const getEmployeeErrorSynopsis = async (
 
     const allErrors = await Task.aggregate(pipeline);
 
-    // Filter by period
+    // Helper to get the date used for period mapping (maps by task completion date, falling back to error addedAt)
+    const getStatsDate = (e: any): Date => {
+      const taskDate = e.taskCompletedAt;
+      if (taskDate) {
+        const d = new Date(taskDate);
+        if (!isNaN(d.getTime())) return d;
+      }
+      return new Date(e.addedAt || e.error?.addedAt || 0);
+    };
+
+    // Filter by period (mapped by task completion date)
     const currentPeriodErrors = allErrors.filter((e: any) => {
-      const errorDate = new Date(e.addedAt || e.error?.addedAt);
+      const errorDate = getStatsDate(e);
       return errorDate >= startDate && errorDate <= now;
     });
 
     const previousPeriodErrors = allErrors.filter((e: any) => {
-      const errorDate = new Date(e.addedAt || e.error?.addedAt);
+      const errorDate = getStatsDate(e);
       return errorDate >= previousStartDate && errorDate < previousEndDate;
     });
 
@@ -2711,7 +2738,7 @@ export const getEmployeeErrorSynopsis = async (
 
     // Group current errors by Category for Category Breakdown
     const categoryGroups = new Map<string, { name: string, color: string, count: number }>();
-    
+
     // Group current errors by individual errorTypeId for Most Frequent Errors (Top 5)
     const errorTypeIdGroups = new Map<string, { count: number, color: string, description: string }>();
 
@@ -2803,7 +2830,7 @@ export const getEmployeeErrorSynopsis = async (
         dayEnd.setHours(23, 59, 59, 999);
 
         const count = allErrors.filter((e: any) => {
-          const errorDate = new Date(e.addedAt || e.error?.addedAt);
+          const errorDate = getStatsDate(e);
           return errorDate >= dayStart && errorDate <= dayEnd;
         }).length;
 
@@ -2826,7 +2853,7 @@ export const getEmployeeErrorSynopsis = async (
         if (weekStart > now) break;
 
         const count = allErrors.filter((e: any) => {
-          const errorDate = new Date(e.addedAt || e.error?.addedAt);
+          const errorDate = getStatsDate(e);
           return errorDate >= weekStart && errorDate <= weekEnd;
         }).length;
 
@@ -2848,7 +2875,7 @@ export const getEmployeeErrorSynopsis = async (
         if (monthStart > now) break;
 
         const count = allErrors.filter((e: any) => {
-          const errorDate = new Date(e.addedAt || e.error?.addedAt);
+          const errorDate = getStatsDate(e);
           return errorDate >= monthStart && errorDate <= monthEnd;
         }).length;
 

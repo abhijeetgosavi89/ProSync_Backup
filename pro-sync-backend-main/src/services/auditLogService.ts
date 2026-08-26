@@ -116,12 +116,175 @@ export const detectChanges = (
 /**
  * Format field name to human-readable label
  */
-const formatFieldLabel = (field: string): string => {
+export const formatFieldLabel = (field: string): string => {
     return field
         .replace(/([A-Z])/g, ' $1')
         .replace(/^./, str => str.toUpperCase())
         .replace(/_/g, ' ')
         .trim();
+};
+
+export const TASK_FIELD_LABELS: Record<string, string> = {
+    draftingStatus: 'Status',
+    priority: 'Priority',
+    dueDateByClient: 'Client Due Date',
+    taskDeliveryDate: 'Delivery Date',
+    difficultyLevel: 'Difficulty',
+    qCStatus: 'QC Status',
+    taskType: 'Task Type',
+    scheduleType: 'Schedule Type',
+    draftingHours: 'Drafting Hours',
+    qcHours: 'QC Hours',
+    logSheetLink: 'Log Sheet Link',
+    networkSharePath: 'Network Share Path',
+    queryRfi: 'Query RFI',
+    projectLogSheet: 'Project Log Sheet',
+    status: 'Task Status',
+    errorConfirmed: 'Error Confirmed',
+};
+
+export const formatChangeValue = (val: any): string => {
+    if (val === null || val === undefined) return 'None';
+    if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+    if (typeof val === 'number') return `${val}`;
+    if (typeof val === 'string') {
+        if (/^\d{4}-\d{2}-\d{2}T/.test(val)) {
+            const d = new Date(val);
+            if (!isNaN(d.getTime())) {
+                return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+            }
+        }
+        return val.length > 40 ? val.substring(0, 37) + '...' : val;
+    }
+    if (val instanceof Date) {
+        return val.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+    if (typeof val === 'object') {
+        if (val.projectName) return val.projectName;
+        if (val.name) return val.name;
+        if (Array.isArray(val)) return `${val.length} item(s)`;
+        return '[Object]';
+    }
+    return String(val);
+};
+
+const getEmpTotalHours = (emp: any) => {
+    let drafting = 0;
+    let qc = 0;
+    if (Array.isArray(emp?.workLogs)) {
+        emp.workLogs.forEach((log: any) => {
+            drafting += Number(log?.hours) || 0;
+            qc += Number(log?.qcHours) || 0;
+        });
+    }
+    drafting = Math.round(drafting * 100) / 100;
+    qc = Math.round(qc * 100) / 100;
+    return { drafting, qc };
+};
+
+export const buildEmployeeChangeSummary = (prevEmployees: any[], newEmployees: any[]): string[] => {
+    const prevList = Array.isArray(prevEmployees) ? prevEmployees : [];
+    const newList = Array.isArray(newEmployees) ? newEmployees : [];
+    const prevMap = new Map(prevList.map((e: any) => [e._id?.toString() || e.employeeId?.toString() || e.name, e]));
+    const newMap = new Map(newList.map((e: any) => [e._id?.toString() || e.employeeId?.toString() || e.name, e]));
+
+    const lines: string[] = [];
+    const addedNames: string[] = [];
+    const removedNames: string[] = [];
+
+    newMap.forEach((newEmp, id) => {
+        const prevEmp = prevMap.get(id);
+        const empName = newEmp.name || `${newEmp.firstName || ''} ${newEmp.lastName || ''}`.trim() || 'Employee';
+
+        if (!prevEmp) {
+            addedNames.push(empName);
+            const { drafting, qc } = getEmpTotalHours(newEmp);
+            if (drafting > 0 || qc > 0) {
+                const parts: string[] = [];
+                if (drafting > 0) parts.push(`${drafting}h drafting`);
+                if (qc > 0) parts.push(`${qc}h QC`);
+                lines.push(`• ${empName}: Added (${parts.join(', ')})`);
+            }
+        } else {
+            // Check hours changes for this employee
+            const prevHours = getEmpTotalHours(prevEmp);
+            const newHours = getEmpTotalHours(newEmp);
+
+            const draftingDiff = Math.round((newHours.drafting - prevHours.drafting) * 100) / 100;
+            const qcDiff = Math.round((newHours.qc - prevHours.qc) * 100) / 100;
+
+            if (draftingDiff !== 0) {
+                const diffStr = draftingDiff > 0 ? `+${draftingDiff}h` : `${draftingDiff}h`;
+                lines.push(`• ${empName}: Drafting hours: ${prevHours.drafting}h → ${newHours.drafting}h (${diffStr})`);
+            }
+
+            if (qcDiff !== 0) {
+                const diffStr = qcDiff > 0 ? `+${qcDiff}h` : `${qcDiff}h`;
+                lines.push(`• ${empName}: QC hours: ${prevHours.qc}h → ${newHours.qc}h (${diffStr})`);
+            }
+        }
+    });
+
+    prevMap.forEach((prevEmp, id) => {
+        if (!newMap.has(id)) {
+            const empName = prevEmp.name || `${prevEmp.firstName || ''} ${prevEmp.lastName || ''}`.trim() || 'Employee';
+            removedNames.push(empName);
+        }
+    });
+
+    if (addedNames.length > 0 && lines.filter(l => l.includes('Added')).length === 0) {
+        lines.push(`• Team added: ${addedNames.join(', ')}`);
+    }
+    if (removedNames.length > 0) {
+        lines.push(`• Team removed: ${removedNames.join(', ')}`);
+    }
+
+    return lines;
+};
+
+export const buildChangeSummary = (
+    changes: IFieldChange[],
+    previousState?: Record<string, any>,
+    newState?: Record<string, any>,
+    maxFields: number = 5
+): string => {
+    const summaryLines: string[] = [];
+
+    // Check employee and employee hours changes specifically
+    if (previousState?.employee || newState?.employee) {
+        const empSummaries = buildEmployeeChangeSummary(previousState?.employee, newState?.employee);
+        if (empSummaries.length > 0) {
+            summaryLines.push(...empSummaries);
+        }
+    }
+
+    // Ignore generic task-level draftingHours and qcHours because we are displaying specific employee hours above!
+    const IGNORED_FIELDS = [
+        'modifiedAt', 'modifiedBy', 'updatedAt', 'createdAt', '__v',
+        'employee', '_id', 'workLogs', 'employeeErrors', 'comments', 'history',
+        'draftingHours', 'qcHours', 'totalHours', 'actualHours'
+    ];
+
+    const filtered = (changes || []).filter(c => !IGNORED_FIELDS.includes(c.field));
+
+    filtered.slice(0, maxFields).forEach(c => {
+        const label = c.fieldLabel || formatFieldLabel(c.field);
+        if (c.changeType === 'added') {
+            summaryLines.push(`• ${label}: Set to ${formatChangeValue(c.newValue)}`);
+        } else if (c.changeType === 'removed') {
+            summaryLines.push(`• ${label}: Cleared (was ${formatChangeValue(c.previousValue)})`);
+        } else {
+            const prev = formatChangeValue(c.previousValue);
+            const next = formatChangeValue(c.newValue);
+            summaryLines.push(`• ${label}: ${prev} → ${next}`);
+        }
+    });
+
+    if (filtered.length > maxFields) {
+        summaryLines.push(`• ...and ${filtered.length - maxFields} more change(s)`);
+    }
+
+    return summaryLines.join('\n');
 };
 
 /**

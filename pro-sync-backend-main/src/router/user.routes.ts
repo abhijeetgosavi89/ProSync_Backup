@@ -21,6 +21,8 @@ import { afterAuditMiddleware, beforeAuditMiddleware } from "../middleware/audit
 const UserRouter = Router();
 
 // Employee Stats (Availability)
+// MUST stay above the `/user/:id/:viewId?` wildcard below, which would otherwise
+// swallow this path as id="stats", viewId="availability".
 UserRouter.get("/user/stats/availability", authMiddleware, requestLoggerMiddleware, getUserStatsController);
 
 // ✅ User Routes
@@ -43,7 +45,8 @@ UserRouter.post("/user/bulk", authMiddleware, requestLoggerMiddleware, beforeAud
 // Log Sheet
 UserRouter.post("/user/log-sheet", authMiddleware, requestLoggerMiddleware, beforeAuditMiddleware('User'), getEmployeeLogSheetController, afterAuditMiddleware);
 
-// Employee Stats (Availability)
-UserRouter.get("/user/stats/availability", authMiddleware, requestLoggerMiddleware, getUserStatsController);
+// (The availability route is registered once, near the top of this file, before
+// the /user/:id wildcard. A second identical registration used to sit here and
+// was unreachable dead config.)
 
 export default UserRouter;

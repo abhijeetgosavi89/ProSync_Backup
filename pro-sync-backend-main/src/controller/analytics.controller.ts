@@ -742,7 +742,7 @@ export const getAdvancedInsights = async (req: Request, res: Response): Promise<
 export const getAIQuickStats = async (req: Request, res: Response): Promise<void> => {
     try {
         const userId = (req as any).user?._id;
-        const userRole = (req as any).user?._userRole || 'employee';
+        const userRole = (req as any).user?.userRole || 'employee';
 
         const today = new Date();
         const startOfToday = moment().startOf('day').toDate();
@@ -824,7 +824,7 @@ export const getAIQuickStats = async (req: Request, res: Response): Promise<void
 export const getAIInsights = async (req: Request, res: Response): Promise<void> => {
     try {
         const userId = (req as any).user?._id;
-        const userRole = (req as any).user?._userRole || 'employee';
+        const userRole = (req as any).user?.userRole || 'employee';
 
         const startOfMonth = moment().startOf('month').toDate();
         const endOfMonth = moment().endOf('month').toDate();

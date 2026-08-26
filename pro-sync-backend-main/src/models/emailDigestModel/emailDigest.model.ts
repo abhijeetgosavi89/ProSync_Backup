@@ -12,6 +12,8 @@ export interface IDailyDigestConfig {
     includeTaskSummary: boolean;
     includeDeadlines: boolean;
     includeTeamUpdates: boolean;
+    /** Concurrency claim + audit. See the schema comment. */
+    lastSentAt?: Date | null;
 }
 
 export interface IWeeklyDigestConfig {
@@ -21,6 +23,7 @@ export interface IWeeklyDigestConfig {
     includeProductivityStats: boolean;
     includeTeamPerformance: boolean;
     includeGoalProgress: boolean;
+    lastSentAt?: Date | null;
 }
 
 export interface IMonthlyDigestConfig {
@@ -30,6 +33,7 @@ export interface IMonthlyDigestConfig {
     includeMonthlyReport: boolean;
     includeLeaveBalance: boolean;
     includeAchievements: boolean;
+    lastSentAt?: Date | null;
 }
 
 export interface IInstantAlerts {
@@ -57,31 +61,46 @@ export interface IEmailDigestConfig extends Document {
     updatedAt: Date;
 }
 
+/**
+ * `lastSentAt` is the concurrency claim, not just an audit field.
+ *
+ * PM2 runs the API with `instances: 2` in cluster mode, so BOTH workers execute
+ * the digest cron on the same tick. Without an atomic claim every user receives
+ * two copies of every digest. The processors use a conditional
+ * findOneAndUpdate on this field to ensure exactly one worker wins per period.
+ */
 const DailyDigestConfigSchema = new Schema({
     enabled: { type: Boolean, default: true },
     time: { type: String, default: '08:00' },
     timezone: { type: String, default: 'Asia/Kolkata' },
     includeTaskSummary: { type: Boolean, default: true },
     includeDeadlines: { type: Boolean, default: true },
-    includeTeamUpdates: { type: Boolean, default: false }
+    includeTeamUpdates: { type: Boolean, default: false },
+    lastSentAt: { type: Date, default: null }
 }, { _id: false });
 
 const WeeklyDigestConfigSchema = new Schema({
     enabled: { type: Boolean, default: true },
+    // 0 = Sunday … 6 = Saturday (JavaScript convention, matches moment().day()).
+    // NOTE: the processor previously compared this against moment().isoWeekday(),
+    // which is 1 = Monday … 7 = Sunday — so a Sunday digest (0) could never fire.
     dayOfWeek: { type: Number, default: 1, min: 0, max: 6 }, // Monday
     time: { type: String, default: '09:00' },
     includeProductivityStats: { type: Boolean, default: true },
     includeTeamPerformance: { type: Boolean, default: true },
-    includeGoalProgress: { type: Boolean, default: true }
+    includeGoalProgress: { type: Boolean, default: true },
+    lastSentAt: { type: Date, default: null }
 }, { _id: false });
 
 const MonthlyDigestConfigSchema = new Schema({
     enabled: { type: Boolean, default: true },
+    // Capped at 28 so every month has the day — avoids skipping February.
     dayOfMonth: { type: Number, default: 1, min: 1, max: 28 },
     time: { type: String, default: '10:00' },
     includeMonthlyReport: { type: Boolean, default: true },
     includeLeaveBalance: { type: Boolean, default: true },
-    includeAchievements: { type: Boolean, default: true }
+    includeAchievements: { type: Boolean, default: true },
+    lastSentAt: { type: Date, default: null }
 }, { _id: false });
 
 const InstantAlertsSchema = new Schema({

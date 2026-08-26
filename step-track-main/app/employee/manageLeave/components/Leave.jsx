@@ -15,6 +15,7 @@ import {
 import { useSelector } from "react-redux";
 import { tableCss } from "@/app/utilities/css";
 import moment from "moment";
+import { formatDateFull } from "@/app/utilities/dateUtils";
 import { PostCall } from "@/app/assets/apicall";
 import { getPermissions } from "@/app/utilities/permissions";
 import { addToast } from "@heroui/toast";
@@ -144,9 +145,9 @@ function MyLeavesTable({ userId, token, refreshTrigger }) {
           {leaveHistory.map((item, index) => (
             <TableRow key={index}>
               <TableCell className="font-light">
-                {moment(item.from).format("MMMM DD, YYYY")}
+                {formatDateFull(item.from)}
               </TableCell>
-              <TableCell>{moment(item.to).format("MMMM DD, YYYY")}</TableCell>
+              <TableCell>{formatDateFull(item.to)}</TableCell>
               <TableCell>{item.type}</TableCell>
               <TableCell className="max-w-xs truncate">{item.description}</TableCell>
               <TableCell>

@@ -19,6 +19,7 @@ import QuickActionMenu from "../super-admin/components/QuickActionMenu";
 import AnimatedBackground from "./backgrounds/AnimatedBackground";
 import { useTheme } from "./ThemeProvider";
 import AIMascot from "@/components/AIMascot";
+import { canUseAiAssistant } from "../utilities/permissions";
 
 
 export default function MiddleWare({ children }) {
@@ -599,8 +600,12 @@ export default function MiddleWare({ children }) {
       {/* Quick Action Menu - Floating FAB */}
       <QuickActionMenu />
 
-      {/* AI Mascot - Draggable Assistant */}
-      <AIMascot />
+      {/* AI Mascot — Super admins only.
+          The assistant can read across employees, worklogs, attendance and
+          leave, so its audience is narrower than the admin area generally.
+          This keeps it from mounting (and from polling /ai/*) for other roles;
+          the real enforcement is requireSuperRole on the backend routes. */}
+      {canUseAiAssistant(user) && <AIMascot />}
     </main>
   );
 }

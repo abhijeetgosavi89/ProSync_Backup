@@ -274,22 +274,50 @@ export const updateDataAccessRule = async (
     }
 };
 
+export type DataAccessTier = 'employee' | 'admin' | 'superAdmin';
+
 /**
- * Check if user has access to a specific topic
+ * Map an application role onto a data-access tier.
+ *
+ * The matrix stores three columns (employee / admin / superAdmin) but the app
+ * has six roles. Callers used to pass the raw role through `as any`, so
+ * `rule["super developer"]` evaluated to undefined and a Super Developer was
+ * denied every gated topic — the strictest possible answer, silently.
+ */
+export const toDataAccessTier = (userRole?: string): DataAccessTier => {
+    const role = String(userRole || '').toLowerCase().trim();
+    if (role === 'super' || role === 'super developer' || role === 'super-admin') {
+        return 'superAdmin';
+    }
+    if (role === 'admin' || role === 'coordinator') return 'admin';
+    return 'employee';
+};
+
+/**
+ * Check if user has access to a specific topic.
+ *
+ * Accepts a raw application role and normalises it. Unknown roles fall to the
+ * `employee` tier — least privilege, and never an accidental grant.
  */
 export const checkDataAccess = async (
     topic: string,
-    userRole: 'employee' | 'admin' | 'superAdmin'
+    userRole: string
 ): Promise<{ hasAccess: boolean; scope?: 'own' | 'team' | 'all' }> => {
     try {
         const settings = await AIBotSettings.findOne();
         if (!settings) return { hasAccess: false };
 
         const rule = settings.dataAccessMatrix.find(r => r.topic === topic);
-        if (!rule) return { hasAccess: false };
 
-        const hasAccess = rule[userRole] || false;
-        return { hasAccess, scope: rule.scope };
+        // No rule for this topic means it was never configured. Denying is the
+        // safe default, but say so distinctly from an explicit deny so an admin
+        // can tell "not configured" from "switched off".
+        if (!rule) {
+            console.warn(`[aiBotSettings] No data-access rule configured for topic "${topic}" — denying.`);
+            return { hasAccess: false };
+        }
+
+        return { hasAccess: rule[toDataAccessTier(userRole)] || false, scope: rule.scope };
     } catch (error) {
         console.error('Error checking data access:', error);
         return { hasAccess: false };

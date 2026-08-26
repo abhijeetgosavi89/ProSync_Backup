@@ -2,6 +2,7 @@
 import { PostCall, PutCall } from "@/app/assets/apicall";
 import { Button, Chip, Spinner } from "@heroui/react";
 import moment from "moment";
+import { formatDateFull } from "@/app/utilities/dateUtils";
 import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import CustomTable from "@/app/components/CustomTable";
@@ -178,8 +179,8 @@ export default function PendingApproval() {
   }).map((item) => ({
     id: item._id,
     employeeName: item?.employeeName || "N/A",
-    from: moment(item.from).format("MMMM DD, YYYY"),
-    to: moment(item.to).format("MMMM DD, YYYY"),
+    from: formatDateFull(item.from),
+    to: formatDateFull(item.to),
     type: item.type,
     description: item.description,
     status: item.status,

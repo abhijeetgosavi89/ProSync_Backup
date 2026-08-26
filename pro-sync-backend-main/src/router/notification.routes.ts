@@ -25,6 +25,7 @@ import {
     searchNotifications,
     sendNotificationController,
     sendBatchNotificationController,
+    snoozeNotification,
 } from "../controller/notification.controller";
 import { authMiddleware } from "../middleware/authMiddleware";
 import requestLoggerMiddleware from "../middleware/requestLogger";
@@ -54,6 +55,14 @@ NotificationRouter.post(
     beforeAuditMiddleware('Notification'),
     markAsViewed,
     afterAuditMiddleware
+);
+
+// Snooze a notification. Distinct from delete — it comes back later.
+NotificationRouter.post(
+    "/notification/snooze/:notificationId",
+    requestLoggerMiddleware,
+    authMiddleware,
+    snoozeNotification
 );
 
 // Mark all notifications as read for a user

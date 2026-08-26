@@ -27,6 +27,7 @@ import {
 import { MdFilterList, MdCalendarToday, MdPerson, MdAccessTime } from "react-icons/md";
 import { FiClock, FiUser, FiCalendar, FiGift } from "react-icons/fi";
 import moment from "moment";
+import { formatDate, formatDateForCSV, istDateKey } from "@/app/utilities/dateUtils";
 
 function CalendarPage() {
   const user = useSelector((state) => state.user.user);
@@ -101,19 +102,23 @@ function CalendarPage() {
             borderColor = "#c2410c";
           }
 
-          // ✅ FIXED: Use the backend dates directly with timezone offset consideration
-          const startDate = moment(d.start).utcOffset(330); // Asia/Kolkata offset
-          const endDate = moment(d.end).utcOffset(330);
+          // ✅ FIXED: Use IST date key directly to avoid any browser timezone offset shifts
+          const startDateKey = istDateKey(d.start);
+          const endDateKey = istDateKey(d.end);
 
           // Only add one day if it's a multi-day event
           const isMultiDay = d.title.includes("Sick") || d.title.includes("Personal") || d.title.includes("Emergency");
 
+          let calendarEnd = endDateKey;
+          if (isMultiDay && endDateKey) {
+            calendarEnd = moment(endDateKey, 'YYYY-MM-DD').add(1, 'day').format('YYYY-MM-DD');
+          }
+
           return {
             id: d.id || Math.random().toString(),
             title: d.title,
-            // ✅ FIXED: Use moment with timezone offset for consistent date display
-            start: startDate.format('YYYY-MM-DD'),
-            end: isMultiDay ? endDate.add(1, 'day').format('YYYY-MM-DD') : endDate.format('YYYY-MM-DD'),
+            start: startDateKey,
+            end: calendarEnd,
             backgroundColor,
             borderColor,
             textColor,
@@ -126,9 +131,8 @@ function CalendarPage() {
               duration: d.title.includes("Half Day") ? "4.5 hours" :
                 d.title.includes("Short Leave") ? "1-2 hours" : "Full Day",
               isTimeBased: d.title.includes("Half Day") || d.title.includes("Short Leave"),
-              // ✅ FIXED: Use timezone-aware local dates from backend
-              localFromDate: d.extendedProps?.localFromDate || startDate.format('YYYY-MM-DD'),
-              localToDate: d.extendedProps?.localToDate || endDate.format('YYYY-MM-DD'),
+              localFromDate: d.extendedProps?.localFromDate || startDateKey,
+              localToDate: d.extendedProps?.localToDate || endDateKey,
               originalData: d
             }
           };
@@ -164,8 +168,7 @@ function CalendarPage() {
     return holidays.map((h) => ({
       id: `holiday-${h._id}`,
       title: `🎉 ${h.name}`,
-      start: moment(h.date).format("YYYY-MM-DD"),
-      // end: moment(h.date).format("YYYY-MM-DD"), // End is exclusive, removing fixes 0-duration visibility
+      start: formatDateForCSV(h.date),
       backgroundColor: "#dc2626",
       borderColor: "#b91c1c",
       textColor: "#ffffff",

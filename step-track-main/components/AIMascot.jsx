@@ -167,7 +167,7 @@ export default function AIMascot() {
 
         try {
             const response = await Promise.race([
-                PostCall("ai/chat", { query }, user?.token),
+                PostCall("api/ai/chat", { query }, user?.token),
                 timeoutPromise
             ]);
 
@@ -224,7 +224,7 @@ export default function AIMascot() {
         // If Google Cloud or Unreal Speech, try backend TTS API first
         if (voiceEngine === 'google-cloud' || voiceEngine === 'unreal-speech' || voiceEngine === 'gemini-live') {
             try {
-                const response = await PostCall("ai/tts/synthesize", {
+                const response = await PostCall("api/ai/tts/synthesize", {
                     text,
                     engine: voiceEngine === 'gemini-live' ? 'google-cloud' : voiceEngine,
                     voice: selectedVoice

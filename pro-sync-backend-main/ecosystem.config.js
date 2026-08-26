@@ -11,13 +11,18 @@ module.exports = {
         watch: false,
         max_memory_restart: '500M',
         node_args: '--max-old-space-size=2048',
+        // TZ is also set defensively at the top of src/server.ts, but setting it
+        // here means the PM2 log timestamps and any pre-bootstrap code agree with
+        // the application's IST-only date model.
         env_development: {
             NODE_ENV: 'development',
             PORT: 8080,
+            TZ: 'Asia/Kolkata',
         },
         env_production: {
             NODE_ENV: 'production',
             PORT: 8080,
+            TZ: 'Asia/Kolkata',
         },
         // Graceful shutdown
         kill_timeout: 5000,

@@ -4,6 +4,7 @@ import {
     Search,
     AlertTriangle,
     Plus,
+    Minus,
     CheckCircle,
     AlertCircle,
     Trash2,
@@ -180,7 +181,7 @@ export default function AddErrorModal({
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="sm:max-w-[700px] flex flex-col h-[85vh] p-0 gap-0">
+            <DialogContent className="max-w-[960px] w-[92vw] sm:max-w-[960px] flex flex-col h-[85vh] max-h-[90vh] p-0 gap-0 shadow-2xl">
                 <DialogHeader className="px-6 py-4 border-b shrink-0 bg-muted/10">
                     <div className="flex items-center gap-3">
                         <div
@@ -293,7 +294,7 @@ export default function AddErrorModal({
                             </TabsList>
 
                             <ScrollArea className="flex-1 border rounded-md bg-muted/5">
-                                <div className="p-2 space-y-1">
+                                <div className="p-2 space-y-1.5">
                                     {filteredErrors.length === 0 ? (
                                         <div className="text-center py-12 text-muted-foreground flex flex-col items-center">
                                             <Info size={32} className="mb-2 opacity-50" />
@@ -309,54 +310,82 @@ export default function AddErrorModal({
                                             return (
                                                 <div
                                                     key={error._id}
+                                                    onClick={() => handleClickError(error)}
                                                     className={cn(
-                                                        "flex items-center gap-3 p-3 rounded-lg transition-all duration-150 border-2",
+                                                        "flex items-center gap-3 p-3 rounded-lg transition-all duration-150 border-2 cursor-pointer select-none",
                                                         isSelected
-                                                            ? "bg-primary/5 border-primary"
-                                                            : "bg-background hover:bg-muted border-transparent"
+                                                            ? "bg-primary/5 border-primary shadow-xs"
+                                                            : "bg-background hover:bg-muted/70 border-transparent hover:border-border/50"
                                                     )}
                                                 >
                                                     {/* Color Indicator */}
                                                     <div
-                                                        className="w-3 h-3 rounded-full flex-shrink-0"
+                                                        className="w-3 h-3 rounded-full shrink-0 shadow-xs"
                                                         style={{ backgroundColor: error.textColor || "#EF4444" }}
                                                     />
 
                                                     {/* Error Code */}
                                                     <div
-                                                        className="font-mono font-bold text-sm min-w-[50px]"
+                                                        className="font-mono font-bold text-sm min-w-[54px] shrink-0"
                                                         style={{ color: error.textColor || "#EF4444" }}
                                                     >
                                                         {error.errorTypeId}
                                                     </div>
 
-                                                    {/* Description */}
-                                                    <div className="flex-1 text-sm text-foreground truncate">
+                                                    {/* Description with 2-line description wrapping (line-clamp-2) */}
+                                                    <div className="flex-1 text-sm text-foreground line-clamp-2 break-words leading-snug min-w-0 pr-2">
                                                         {error.description}
                                                     </div>
 
-                                                    {/* Count & Controls */}
-                                                    <div className="flex items-center gap-1 flex-shrink-0">
-                                                        {isSelected && (
-                                                            <button
-                                                                onClick={(e) => { e.stopPropagation(); handleRemoveOneInstance(error._id); }}
-                                                                className="w-6 h-6 rounded-full bg-red-100 hover:bg-red-200 text-red-600 flex items-center justify-center transition-colors"
+                                                    {/* Responsive Right-Side Stepper / + Add Button */}
+                                                    <div className="flex items-center shrink-0">
+                                                        {isSelected ? (
+                                                            <div className="flex items-center gap-1.5 bg-muted/80 p-0.5 rounded-lg border border-border/60">
+                                                                <Button
+                                                                    type="button"
+                                                                    size="icon"
+                                                                    variant="ghost"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleRemoveOneInstance(error._id);
+                                                                    }}
+                                                                    className="h-7 w-7 rounded-md bg-red-100/90 hover:bg-red-200 text-red-600 dark:bg-red-950/60 dark:hover:bg-red-900/80 dark:text-red-400 p-0 transition-colors"
+                                                                    title="Remove instance"
+                                                                >
+                                                                    <Minus size={14} className="stroke-[2.5]" />
+                                                                </Button>
+                                                                <span className="min-w-[24px] text-center text-xs font-bold text-foreground px-1">
+                                                                    {count}
+                                                                </span>
+                                                                <Button
+                                                                    type="button"
+                                                                    size="icon"
+                                                                    variant="ghost"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleClickError(error);
+                                                                    }}
+                                                                    className="h-7 w-7 rounded-md bg-emerald-100/90 hover:bg-emerald-200 text-emerald-700 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/80 dark:text-emerald-400 p-0 transition-colors"
+                                                                    title="Add another instance"
+                                                                >
+                                                                    <Plus size={14} className="stroke-[2.5]" />
+                                                                </Button>
+                                                            </div>
+                                                        ) : (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    handleClickError(error);
+                                                                }}
+                                                                className="h-8 px-2.5 sm:px-3 text-xs font-semibold gap-1.5 border-emerald-300/80 text-emerald-700 bg-emerald-50/70 hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400 dark:hover:bg-emerald-900/60 transition-all shadow-xs"
                                                             >
-                                                                <span className="text-lg font-bold leading-none">−</span>
-                                                            </button>
+                                                                <Plus size={14} className="stroke-[2.5]" />
+                                                                <span className="font-medium">Add</span>
+                                                            </Button>
                                                         )}
-                                                        <span className={cn(
-                                                            "w-7 text-center text-sm font-bold",
-                                                            count > 0 ? "text-primary" : "text-muted-foreground/50"
-                                                        )}>
-                                                            {count}
-                                                        </span>
-                                                        <button
-                                                            onClick={(e) => { e.stopPropagation(); handleClickError(error); }}
-                                                            className="w-6 h-6 rounded-full bg-green-100 hover:bg-green-200 text-green-600 flex items-center justify-center transition-colors"
-                                                        >
-                                                            <Plus size={14} />
-                                                        </button>
                                                     </div>
                                                 </div>
                                             );

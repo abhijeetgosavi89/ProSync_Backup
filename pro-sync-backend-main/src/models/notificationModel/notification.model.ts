@@ -14,6 +14,8 @@ export interface INotification extends Document {
     taskId?: mongoose.Types.ObjectId;
     errorId?: mongoose.Types.ObjectId;
     metadata?: Record<string, any>;
+    /** Hidden from the list until this moment passes. Null/absent = visible. */
+    snoozedUntil?: Date | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -78,6 +80,13 @@ const notificationSchema = new Schema<INotification>(
         metadata: {
             type: Schema.Types.Mixed,
         },
+        // Snooze rather than dismiss: an unread notification a user isn't ready
+        // to act on should come back, not vanish. Storing the moment (not a
+        // duration) means it survives restarts and is comparable in a query.
+        snoozedUntil: {
+            type: Date,
+            default: null,
+        },
     },
     {
         timestamps: true,
@@ -86,6 +95,8 @@ const notificationSchema = new Schema<INotification>(
 
 // Compound index for efficient queries
 notificationSchema.index({ userId: 1, read: 1, createdAt: -1 });
+// The list query filters on snoozedUntil, so it belongs in an index.
+notificationSchema.index({ userId: 1, snoozedUntil: 1, createdAt: -1 });
 
 // Auto-delete old notifications (keep last 100 per user)
 notificationSchema.pre("save", async function (next) {

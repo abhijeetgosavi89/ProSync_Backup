@@ -27,6 +27,8 @@ import AdminMyDashboard from "./AdminMyDashboard";
 import EmployeeContributionCard from "./widgets/EmployeeContributionCard";
 import LeaderboardWidget from "./widgets/LeaderboardWidget";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEmployees } from "@/app/hooks/useEmployees";
+import { istTodayKey } from "@/app/utilities/globalFunctions";
 
 import dynamic from "next/dynamic";
 
@@ -75,12 +77,35 @@ function DashBoard() {
 
   // Calculate Start/End Dates based on filter
   const dateRange = useMemo(() => {
-    const today = moment();
+    // Anchor to the IST calendar day (moment-timezone isn't a frontend dep, and
+    // istTodayKey already resolves IST via Intl). Parsing that "YYYY-MM-DD" gives
+    // the right day, so startOf("month"|"quarter"|"year") lands on IST boundaries
+    // instead of the viewer's local ones.
+    const today = moment(istTodayKey());
     if (dateFilter === "month") {
       return { start: today.clone().startOf("month").toDate(), end: today.clone().endOf("month").toDate() };
     }
+    // NOTE: the picker historically labelled `quarter` as "Last Quarter", and
+    // the range subtracted one to match. Both are now explicit values so the
+    // label and the data can't drift apart again.
     if (dateFilter === "quarter") {
-      return { start: today.clone().subtract(1, "quarter").startOf("quarter").toDate(), end: today.clone().subtract(1, "quarter").endOf("quarter").toDate() };
+      return { start: today.clone().startOf("quarter").toDate(), end: today.clone().endOf("quarter").toDate() };
+    }
+    if (dateFilter === "lastQuarter") {
+      const ref = today.clone().subtract(1, "quarter");
+      return { start: ref.clone().startOf("quarter").toDate(), end: ref.clone().endOf("quarter").toDate() };
+    }
+    if (dateFilter === "lastMonth") {
+      const ref = today.clone().subtract(1, "month");
+      return { start: ref.clone().startOf("month").toDate(), end: ref.clone().endOf("month").toDate() };
+    }
+    if (dateFilter === "week") {
+      return { start: today.clone().startOf("week").toDate(), end: today.clone().endOf("week").toDate() };
+    }
+    // "Today" had no branch at all, so it fell through to the All Time default —
+    // selecting Today silently showed every task ever recorded.
+    if (dateFilter === "day") {
+      return { start: today.clone().startOf("day").toDate(), end: today.clone().endOf("day").toDate() };
     }
     if (dateFilter === "year") {
       return { start: today.clone().startOf("year").toDate(), end: today.clone().endOf("year").toDate() };
@@ -105,16 +130,31 @@ function DashBoard() {
     return res?.data?.data || { totalWorkHours: 0 };
   };
 
+  /**
+   * Returns a SHAPED object, not a bare array.
+   *
+   * This used to return the chart series directly, while the Team tab read
+   * `employeeReport.employees.length` and `employeeReport.chartData` — neither
+   * of which existed on an array. That is why "Active Team Members" was
+   * permanently 0 and Department Distribution permanently empty, regardless of
+   * any filter.
+   */
   const fetchEmployeeReport = async () => {
     const res = await GetCall("/report/employee/progress", "", user.token);
-    if (res?.data?.report) {
-      return res.data.report.map((item) => ({
-        name: item._id,
+    const report = res?.data?.report;
+    if (!Array.isArray(report)) return { chartData: [], departments: [], totalEmployees: 0 };
+
+    return {
+      chartData: report.map((item) => ({
+        name: item._id || "Unassigned",
         Male: item.maleCount || 0,
-        Female: item?.femaleCount || 0,
-      }));
-    }
-    return [];
+        Female: item.femaleCount || 0,
+      })),
+      departments: report,
+      totalEmployees:
+        res?.data?.totalEmployees ??
+        report.reduce((sum, d) => sum + (d.totalEmployees || 0), 0),
+    };
   };
 
   const fetchHiringReport = async () => {
@@ -128,23 +168,17 @@ function DashBoard() {
     return [];
   };
 
+  /**
+   * Genuinely today, in IST.
+   *
+   * The previous version queried /report/leave for the whole CURRENT MONTH and
+   * displayed the month's total under an "On Leave Today" label — which is how
+   * a ~40-person team showed 31 people on leave.
+   */
   const fetchTodayLeave = async () => {
-    const obj = {
-      startMonth: new Date().getMonth() + 1,
-      endMonth: new Date().getMonth() + 1,
-      startYear: new Date().getFullYear(),
-      endYear: new Date().getFullYear(),
-    };
-    const res = await PostCall("/report/leave", obj, user.token);
-    const leaveData = res?.data?.report;
-    if (leaveData) {
-      return [{
-        name: "Today's Leave",
-        value: leaveData[0]?.totalLeaves || 0,
-        todaysLeave: leaveData[0]?.totalLeaves || 0
-      }];
-    }
-    return [];
+    const res = await GetCall("/report/leave/today", "", user.token);
+    const count = res?.data?.count || 0;
+    return [{ name: "Today's Leave", value: count, todaysLeave: count, employees: res?.data?.employees || [] }];
   };
 
   const fetchTaskStats = async () => {
@@ -345,12 +379,22 @@ function DashBoard() {
   };
 
   // --- Queries ---
-  const { data: employeeReport = [], isFetching: isFetchingEmployee } = useQuery({
+  const { data: employeeReport = { chartData: [], departments: [], totalEmployees: 0 }, isFetching: isFetchingEmployee } = useQuery({
     queryKey: ['employeeReport'],
     queryFn: fetchEmployeeReport,
     refetchInterval: autoRefresh ? refreshInterval * 1000 : false,
     staleTime: 60000,
   });
+
+  /**
+   * The real employee directory.
+   *
+   * The contribution and leaderboard widgets need a LIST of employees, but they
+   * were being handed `employeeReport.employees`, which never existed — so every
+   * one of them silently rendered an empty leaderboard. This is the same shared,
+   * cached hook the attendance screens use.
+   */
+  const { data: employeeDirectory = [] } = useEmployees({ includeArchived: false });
 
   const { data: hiringReport = [], isFetching: isFetchingHiring } = useQuery({
     queryKey: ['hiringReport'],
@@ -583,8 +627,12 @@ function DashBoard() {
                       <Users2 className="h-6 w-6 text-blue-500" />
                     </div>
                     <div>
-                      <p className="text-2xl font-bold text-foreground">{employeeReport?.employees?.length || 0}</p>
+                      <p className="text-2xl font-bold text-foreground">{employeeReport?.totalEmployees || employeeDirectory.length || 0}</p>
                       <p className="text-sm text-default-500">Active Team Members</p>
+                      {/* Headcount is a point-in-time fact — there is no
+                          historical employment record to scope it to a range,
+                          so say so rather than let it look filtered. */}
+                      <p className="text-[10px] text-default-400">Current headcount · not date-filtered</p>
                     </div>
                   </div>
                 </div>
@@ -596,6 +644,7 @@ function DashBoard() {
                     <div>
                       <p className="text-2xl font-bold text-foreground">{todayLeave[0]?.todaysLeave || 0}</p>
                       <p className="text-sm text-default-500">On Leave Today</p>
+                      <p className="text-[10px] text-default-400">Today only · not date-filtered</p>
                     </div>
                   </div>
                 </div>
@@ -607,6 +656,7 @@ function DashBoard() {
                     <div>
                       <p className="text-2xl font-bold text-foreground">{todayTaskStats.completionRate}%</p>
                       <p className="text-sm text-default-500">Team Efficiency</p>
+                      <p className="text-[10px] text-default-400">Completion rate in selected period</p>
                     </div>
                   </div>
                 </div>
@@ -622,8 +672,8 @@ function DashBoard() {
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <EmployeeContributionCard tasks={tasks} employees={employeeReport?.employees || []} showTopN={5} />
-                <LeaderboardWidget tasks={tasks} employees={employeeReport?.employees || []} period="week" />
+                <EmployeeContributionCard tasks={tasks} employees={employeeDirectory} showTopN={5} />
+                <LeaderboardWidget tasks={tasks} employees={employeeDirectory} period="week" />
               </div>
             </div>
           </Tab>
@@ -644,8 +694,8 @@ function DashBoard() {
                 </div>
               </div>
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <EmployeeContributionCard tasks={tasks} employees={employeeReport?.employees || []} showTopN={10} />
-                <LeaderboardWidget tasks={tasks} employees={employeeReport?.employees || []} period="week" showMetricTabs={true} />
+                <EmployeeContributionCard tasks={tasks} employees={employeeDirectory} showTopN={10} />
+                <LeaderboardWidget tasks={tasks} employees={employeeDirectory} period="week" showMetricTabs={true} />
               </div>
             </div>
           </Tab>

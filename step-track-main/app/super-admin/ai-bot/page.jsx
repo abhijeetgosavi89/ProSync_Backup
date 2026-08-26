@@ -21,9 +21,10 @@ import { toast } from "sonner";
 import {
     Bot, Mic, MessageSquare, HelpCircle, Shield, Settings2, Volume2,
     Plus, Trash2, Edit2, Save, RefreshCw, Play, Eye, EyeOff,
-    Sparkles, Brain, Clock, AlertTriangle
+    Sparkles, Brain, Clock, AlertTriangle, Cpu
 } from "lucide-react";
 import isAuth from "@/components/hooksandhoc/IsAuth";
+import AiModelSettings from "./components/AiModelSettings";
 
 function AIBotSettingsPage() {
     const user = useSelector((state) => state.user.user);
@@ -140,7 +141,7 @@ function AIBotSettingsPage() {
             const text = "Hello! This is a test of the voice system.";
             toast.info(`Testing ${engine} voice...`);
 
-            const response = await PostCall("ai/tts/synthesize", {
+            const response = await PostCall("api/ai/tts/synthesize", {
                 text,
                 engine,
                 speed: 1.0,
@@ -274,9 +275,12 @@ function AIBotSettingsPage() {
             </div>
 
             <Tabs defaultValue="general" className="w-full">
-                <TabsList className="grid w-full grid-cols-5 lg:w-[600px]">
+                <TabsList className="grid w-full grid-cols-6 lg:w-[720px]">
                     <TabsTrigger value="general" className="flex items-center gap-2">
                         <Settings2 size={16} /> General
+                    </TabsTrigger>
+                    <TabsTrigger value="models" className="flex items-center gap-2">
+                        <Cpu size={16} /> Models
                     </TabsTrigger>
                     <TabsTrigger value="voice" className="flex items-center gap-2">
                         <Mic size={16} /> Voice
@@ -291,6 +295,13 @@ function AIBotSettingsPage() {
                         <Shield size={16} /> Access
                     </TabsTrigger>
                 </TabsList>
+
+                {/* Models, limits and image settings. Extracted into its own
+                    component because it owns its data (the live OpenRouter
+                    catalogue) rather than reading from the settings blob. */}
+                <TabsContent value="models" className="space-y-6 mt-6">
+                    <AiModelSettings settings={settings} setSettings={setSettings} token={user?.token} />
+                </TabsContent>
 
                 {/* General Tab */}
                 <TabsContent value="general" className="space-y-6 mt-6">
@@ -793,4 +804,8 @@ function AIBotSettingsPage() {
     );
 }
 
-export default isAuth(AIBotSettingsPage);
+// Super admins only. `isAuth` defaults to ["admin","super","super developer",
+// "user","employee"] when no roles are passed — i.e. everyone — so omitting the
+// array left AI configuration (model selection, spend limits, the data-access
+// matrix) open to every authenticated user.
+export default isAuth(AIBotSettingsPage, ["super", "super developer"]);

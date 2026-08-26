@@ -24,6 +24,7 @@ import {
 import { MdCalendarToday } from "react-icons/md";
 import { FiClock, FiUser, FiCalendar, FiGift } from "react-icons/fi";
 import moment from "moment";
+import { istDateKey, formatDateForCSV, formatDateFull } from "@/app/utilities/dateUtils";
 
 /**
  * EmployeeLeaveCalendar - Read-only calendar for employees
@@ -100,14 +101,14 @@ function EmployeeLeaveCalendar() {
                 borderColor = "#0891b2";
             }
 
-            const startDate = moment(d.start).utcOffset(330);
-            const endDate = moment(d.end).utcOffset(330);
+            const startKey = istDateKey(d.start);
+            const endKey = istDateKey(d.end);
 
             return {
                 id: d.id || Math.random().toString(),
                 title: d.title,
-                start: startDate.format("YYYY-MM-DD"),
-                end: endDate.format("YYYY-MM-DD"),
+                start: startKey,
+                end: endKey,
                 backgroundColor,
                 borderColor,
                 textColor: "#ffffff",

@@ -30,6 +30,7 @@ import { addToast } from "@heroui/toast";
 import { MdAdd, MdEdit, MdDelete, MdCalendarToday } from "react-icons/md";
 import { FiGift, FiCalendar } from "react-icons/fi";
 import moment from "moment";
+import { formatDateFull, formatDateForCSV } from "@/app/utilities/dateUtils";
 import { heroUiDateFormatter } from "@/app/utilities/globalFunctions";
 import { parseDate } from "@internationalized/date";
 
@@ -89,7 +90,7 @@ export default function SpecialHolidays() {
         if (holiday) {
             setEditingHoliday(holiday);
             // Parse date string to DatePicker format
-            const dateStr = moment(holiday.date).format("YYYY-MM-DD");
+            const dateStr = formatDateForCSV(holiday.date);
             setFormData({
                 name: holiday.name,
                 date: parseDate(dateStr),
@@ -321,7 +322,7 @@ Immediate Count: ${res.data.debug.immediateCount}`);
                                         </div>
                                     </TableCell>
                                     <TableCell>
-                                        {moment(holiday.date).format("MMMM DD, YYYY")}
+                                        {formatDateFull(holiday.date)}
                                     </TableCell>
                                     <TableCell className="max-w-xs truncate">
                                         {holiday.description || "-"}

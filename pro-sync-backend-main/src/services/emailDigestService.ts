@@ -7,6 +7,7 @@ import Leave from '../models/leaveModel/leaveModel';
 import nodemailer from 'nodemailer';
 import moment from 'moment-timezone';
 import logger from '../utils/logger';
+import { istStartOfDay } from '../utils/istTime';
 
 // ... (existing code helpers)
 
@@ -208,17 +209,28 @@ export const gatherDailyDigestData = async (
  */
 export const gatherWeeklyDigestData = async (
     userId: string,
-    config: IEmailDigestConfig
+    config: IEmailDigestConfig,
+    /**
+     * Reporting window. Monthly digests reuse this gatherer over a month-long
+     * range rather than duplicating every aggregation below — the shape of the
+     * data is identical, only the boundaries differ.
+     */
+    period: 'week' | 'month' = 'week'
 ): Promise<WeeklyDigestData> => {
     const employee = await Employee.findById(userId);
     if (!employee) {
         throw new Error('Employee not found');
     }
 
-    const weekStart = moment().startOf('isoWeek');
-    const weekEnd = moment().endOf('isoWeek');
-    const lastWeekStart = moment().subtract(1, 'week').startOf('isoWeek');
-    const lastWeekEnd = moment().subtract(1, 'week').endOf('isoWeek');
+    // Variable names say "week" for historical reasons; they hold the selected
+    // period and the equivalent previous period used for the trend comparison.
+    const unit = period === 'month' ? 'month' : 'isoWeek';
+    const step = period === 'month' ? 'month' : 'week';
+
+    const weekStart = moment().startOf(unit as any);
+    const weekEnd = moment().endOf(unit as any);
+    const lastWeekStart = moment().subtract(1, step as any).startOf(unit as any);
+    const lastWeekEnd = moment().subtract(1, step as any).endOf(unit as any);
 
     // Get user's tasks for this week
     const currentWeekTasks = await Task.find({
@@ -508,6 +520,173 @@ export const sendDailyDigest = async (config: IEmailDigestConfig, sharedTranspor
 /**
  * Send weekly digest email
  */
+/**
+ * Monthly digest.
+ *
+ * Reuses the weekly gatherer and template over a month-long window. Previously
+ * there was no monthly sender at all: `processDigestTrigger` routed monthly to
+ * `sendWeeklyDigest`, so a digest labelled "monthly" contained one week of data.
+ */
+export const sendMonthlyDigest = async (
+    config: IEmailDigestConfig,
+    sharedTransporter?: any
+): Promise<boolean> => {
+    try {
+        if (!config.monthlyDigest?.enabled || config.globalUnsubscribe) {
+            return false;
+        }
+
+        const data = await gatherWeeklyDigestData(config.userId.toString(), config, 'month');
+        const monthLabel = moment().format('MMMM YYYY');
+
+        const transporter = sharedTransporter || createTransporter();
+        const mailOptions = {
+            from: `"PROSync" <${process.env.EMAIL_USER}>`,
+            to: config.email,
+            subject: `📈 Monthly Report - ${monthLabel} | ${data.tasksCompleted} Tasks Completed`,
+            html: generateWeeklyDigestEmail({
+                ...data,
+                // The template shows this range in its header, so label it as the
+                // month rather than leaving week-shaped copy on a monthly email.
+                weekStart: moment().startOf('month').format('MMM D'),
+                weekEnd: moment().endOf('month').format('MMM D, YYYY'),
+            }),
+        };
+
+        await transporter.sendMail(mailOptions);
+
+        await EmailDigestLog.create({
+            userId: config.userId,
+            email: config.email,
+            digestType: 'monthly',
+            subject: mailOptions.subject,
+            templateUsed: 'monthly_digest_v1',
+            delivered: true,
+            deliveredAt: new Date(),
+        });
+
+        logger.info(`Monthly digest sent to ${config.email}`);
+        return true;
+    } catch (error) {
+        logger.error(`Failed to send monthly digest to ${config.email}:`, error);
+        return false;
+    }
+};
+
+/**
+ * Weekly digest template.
+ *
+ * `gatherWeeklyDigestData` has always collected trends, hours, team efficiency,
+ * alerts and recommendations — but the sender discarded all of it and mailed a
+ * two-line placeholder. This renders the data that was already being computed.
+ *
+ * Table-based layout with inline CSS: Outlook's rendering engine ignores
+ * `display: flex`, which is what the daily template uses for its stat row.
+ */
+export const generateWeeklyDigestEmail = (data: WeeklyDigestData): string => {
+    const trendArrow = data.completedTrend > 0 ? '▲' : data.completedTrend < 0 ? '▼' : '■';
+    const trendColour = data.completedTrend > 0 ? '#22c55e' : data.completedTrend < 0 ? '#ef4444' : '#64748b';
+
+    const statCell = (value: string | number, label: string, colour: string) => `
+        <td align="center" style="padding:16px 8px;border-right:1px solid #e2e8f0;">
+            <div style="font-size:26px;font-weight:bold;color:${colour};line-height:1.2;">${value}</div>
+            <div style="color:#64748b;font-size:12px;margin-top:4px;">${label}</div>
+        </td>`;
+
+    return `
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weekly Report - PROSync</title>
+</head>
+<body style="margin:0;padding:20px;background-color:#f1f5f9;font-family:'Inter',-apple-system,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:auto;background:#ffffff;border-radius:16px;overflow:hidden;">
+        <tr>
+            <td style="background:linear-gradient(135deg,#0ea5e9 0%,#6366f1 100%);padding:28px;text-align:center;">
+                <h1 style="color:#ffffff;margin:0;font-size:22px;">📊 Your Week in Review</h1>
+                <p style="color:rgba(255,255,255,0.9);margin:8px 0 0;font-size:14px;">
+                    ${data.userName} &middot; ${data.weekStart} – ${data.weekEnd}
+                </p>
+            </td>
+        </tr>
+
+        <tr>
+            <td style="background:#f8fafc;border-bottom:1px solid #e2e8f0;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                    <tr>
+                        ${statCell(data.tasksCompleted, 'Completed', '#22c55e')}
+                        ${statCell(`${data.totalHoursLogged}h`, 'Hours Logged', '#3b82f6')}
+                        ${statCell(data.overdueCount, 'Overdue', data.overdueCount > 0 ? '#ef4444' : '#94a3b8')}
+                        <td align="center" style="padding:16px 8px;">
+                            <div style="font-size:26px;font-weight:bold;color:${trendColour};line-height:1.2;">
+                                ${trendArrow} ${Math.abs(data.completedTrend)}%
+                            </div>
+                            <div style="color:#64748b;font-size:12px;margin-top:4px;">vs Last Week</div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+
+        ${data.alerts.length > 0 ? `
+        <tr><td style="padding:20px 20px 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fef3c7;border-radius:12px;">
+                <tr><td style="padding:16px;">
+                    <h2 style="color:#92400e;font-size:15px;margin:0 0 8px;">⚠️ Needs Attention</h2>
+                    <ul style="margin:0;padding-left:18px;color:#92400e;font-size:13px;">
+                        ${data.alerts.map(a => `<li style="margin-bottom:4px;">${a}</li>`).join('')}
+                    </ul>
+                </td></tr>
+            </table>
+        </td></tr>` : ''}
+
+        ${data.teamMembers && data.teamMembers.length > 0 ? `
+        <tr><td style="padding:20px;">
+            <h2 style="color:#1e293b;font-size:17px;margin:0 0 12px;">👥 Team Performance</h2>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px;">
+                <tr style="background:#f8fafc;">
+                    <th align="left"  style="padding:8px;color:#64748b;font-weight:600;">Member</th>
+                    <th align="right" style="padding:8px;color:#64748b;font-weight:600;">Tasks</th>
+                    <th align="right" style="padding:8px;color:#64748b;font-weight:600;">Hours</th>
+                    <th align="right" style="padding:8px;color:#64748b;font-weight:600;">Efficiency</th>
+                </tr>
+                ${data.teamMembers.map(m => `
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                    <td style="padding:8px;color:#1e293b;">${m.name} <span style="color:#94a3b8;">&middot; ${m.role}</span></td>
+                    <td align="right" style="padding:8px;color:#1e293b;">${m.tasksDone}</td>
+                    <td align="right" style="padding:8px;color:#1e293b;">${m.hoursLogged}h</td>
+                    <td align="right" style="padding:8px;color:${m.efficiencyColor};font-weight:600;">${m.efficiency}% ${m.trendEmoji}</td>
+                </tr>`).join('')}
+            </table>
+        </td></tr>` : ''}
+
+        ${data.recommendations.length > 0 ? `
+        <tr><td style="padding:0 20px 20px;">
+            <h2 style="color:#1e293b;font-size:15px;margin:0 0 8px;">💡 Suggestions</h2>
+            <ul style="margin:0;padding-left:18px;color:#475569;font-size:13px;">
+                ${data.recommendations.map(r => `<li style="margin-bottom:4px;">${r}</li>`).join('')}
+            </ul>
+        </td></tr>` : ''}
+
+        <tr><td align="center" style="padding:0 20px 24px;">
+            <a href="${data.dashboardUrl}" style="display:inline-block;background:#6366f1;color:#ffffff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">
+                Open Dashboard
+            </a>
+        </td></tr>
+
+        <tr><td style="background:#f8fafc;padding:16px;text-align:center;border-top:1px solid #e2e8f0;">
+            <p style="margin:0;color:#94a3b8;font-size:11px;">
+                PROSync weekly digest &middot;
+                <a href="${data.unsubscribeUrl}" style="color:#94a3b8;">Unsubscribe</a>
+            </p>
+        </td></tr>
+    </table>
+</body>
+</html>`;
+};
+
 export const sendWeeklyDigest = async (config: IEmailDigestConfig, sharedTransporter?: any): Promise<boolean> => {
     try {
         if (!config.weeklyDigest.enabled || config.globalUnsubscribe) {
@@ -515,16 +694,13 @@ export const sendWeeklyDigest = async (config: IEmailDigestConfig, sharedTranspo
         }
 
         const data = await gatherWeeklyDigestData(config.userId.toString(), config);
-        // Use weekly template (similar structure to daily but different content)
-        // For brevity, using a simplified version here
 
         const transporter = sharedTransporter || createTransporter();
         const mailOptions = {
             from: `"PROSync" <${process.env.EMAIL_USER}>`,
             to: config.email,
             subject: `📊 Weekly Report - ${data.tasksCompleted} Tasks Completed | Week of ${data.weekStart}`,
-            html: `<h1>Weekly Report for ${data.userName}</h1><p>Tasks completed: ${data.tasksCompleted}</p>`
-            // Replace with full weekly template
+            html: generateWeeklyDigestEmail(data)
         };
 
         await transporter.sendMail(mailOptions);
@@ -554,9 +730,43 @@ export const sendWeeklyDigest = async (config: IEmailDigestConfig, sharedTranspo
 /**
  * Process daily digests for all users
  */
+/**
+ * Atomically claim a digest send for one recipient.
+ *
+ * PM2 runs `instances: 2`, so both workers fire the cron on the same tick. This
+ * conditional update — "set lastSentAt to now, but only if it is still before
+ * the start of this period" — is won by exactly one worker; the loser gets null
+ * and skips. Without it every recipient receives two of every digest.
+ *
+ * Claiming BEFORE sending means a crash mid-send loses that period's digest
+ * rather than spamming on the retry. For a digest that is the right trade.
+ *
+ * @returns true if this worker owns the send
+ */
+const claimDigestSend = async (
+    configId: any,
+    field: 'dailyDigest' | 'weeklyDigest' | 'monthlyDigest',
+    periodStart: Date
+): Promise<boolean> => {
+    const claimed = await EmailDigestConfig.findOneAndUpdate(
+        {
+            _id: configId,
+            $or: [
+                { [`${field}.lastSentAt`]: { $lt: periodStart } },
+                { [`${field}.lastSentAt`]: null },
+                { [`${field}.lastSentAt`]: { $exists: false } },
+            ],
+        },
+        { $set: { [`${field}.lastSentAt`]: new Date() } },
+        { new: true }
+    );
+    return Boolean(claimed);
+};
+
 export const processDailyDigests = async (): Promise<{ sent: number; failed: number }> => {
-    const currentTime = moment().format('HH:mm');
     const currentHour = moment().format('HH');
+    // Start of today in IST — a daily digest may be claimed once per calendar day.
+    const periodStart = istStartOfDay();
 
     // Find all configs where daily digest is enabled and time matches current hour
     const configs = await EmailDigestConfig.find({
@@ -567,14 +777,23 @@ export const processDailyDigests = async (): Promise<{ sent: number; failed: num
 
     let sent = 0;
     let failed = 0;
+    let skipped = 0;
 
     for (const config of configs) {
+        if (!(await claimDigestSend(config._id, 'dailyDigest', periodStart))) {
+            skipped++;
+            continue;
+        }
         const success = await sendDailyDigest(config);
         if (success) sent++;
         else failed++;
     }
 
-    logger.info(`Daily digests processed: ${sent} sent, ${failed} failed`);
+    if (configs.length > 0) {
+        logger.info(
+            `Daily digests processed: ${sent} sent, ${failed} failed, ${skipped} already claimed`
+        );
+    }
     return { sent, failed };
 };
 
@@ -582,8 +801,14 @@ export const processDailyDigests = async (): Promise<{ sent: number; failed: num
  * Process weekly digests for all users
  */
 export const processWeeklyDigests = async (): Promise<{ sent: number; failed: number }> => {
-    const currentDay = moment().isoWeekday(); // 1 = Monday
+    // ⚠️ `.day()` (0 = Sunday … 6 = Saturday), NOT `.isoWeekday()` (1 = Monday … 7 = Sunday).
+    // The schema stores dayOfWeek as 0-6, so comparing against isoWeekday meant a
+    // Sunday digest (stored as 0) could never match any value it returns, and
+    // every other day was silently shifted.
+    const currentDay = moment().day();
     const currentHour = moment().format('HH');
+    // Claim window is the last 6 days, so a weekly digest can only fire once per week.
+    const periodStart = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000);
 
     const configs = await EmailDigestConfig.find({
         'weeklyDigest.enabled': true,
@@ -594,14 +819,69 @@ export const processWeeklyDigests = async (): Promise<{ sent: number; failed: nu
 
     let sent = 0;
     let failed = 0;
+    let skipped = 0;
 
     for (const config of configs) {
+        if (!(await claimDigestSend(config._id, 'weeklyDigest', periodStart))) {
+            skipped++;
+            continue;
+        }
         const success = await sendWeeklyDigest(config);
         if (success) sent++;
         else failed++;
     }
 
-    logger.info(`Weekly digests processed: ${sent} sent, ${failed} failed`);
+    if (configs.length > 0) {
+        logger.info(
+            `Weekly digests processed: ${sent} sent, ${failed} failed, ${skipped} already claimed`
+        );
+    }
+    return { sent, failed };
+};
+
+/**
+ * Process monthly digests for all users.
+ *
+ * Previously absent entirely: the model and admin UI offered a monthly digest,
+ * and `processDigestTrigger` fell back to the WEEKLY sender for it — so a
+ * "monthly" digest silently contained a week of data.
+ *
+ * Monthly reuses the weekly gatherer over a month-long window rather than
+ * duplicating the aggregation logic; `gatherWeeklyDigestData` is range-driven,
+ * so the same shape describes both periods.
+ */
+export const processMonthlyDigests = async (): Promise<{ sent: number; failed: number }> => {
+    const currentDayOfMonth = moment().date();
+    const currentHour = moment().format('HH');
+    // Claim window is 27 days, safely shorter than the shortest month.
+    const periodStart = new Date(Date.now() - 27 * 24 * 60 * 60 * 1000);
+
+    const configs = await EmailDigestConfig.find({
+        'monthlyDigest.enabled': true,
+        'monthlyDigest.dayOfMonth': currentDayOfMonth,
+        'monthlyDigest.time': { $regex: `^${currentHour}:` },
+        globalUnsubscribe: false
+    });
+
+    let sent = 0;
+    let failed = 0;
+    let skipped = 0;
+
+    for (const config of configs) {
+        if (!(await claimDigestSend(config._id, 'monthlyDigest', periodStart))) {
+            skipped++;
+            continue;
+        }
+        const success = await sendMonthlyDigest(config);
+        if (success) sent++;
+        else failed++;
+    }
+
+    if (configs.length > 0) {
+        logger.info(
+            `Monthly digests processed: ${sent} sent, ${failed} failed, ${skipped} already claimed`
+        );
+    }
     return { sent, failed };
 };
 
@@ -680,15 +960,40 @@ export const processDigestTrigger = async (digestId: string): Promise<{ recipien
         logger.info(`Processing manual trigger for digest '${digest.name}' - ${recipients.length} recipients found`);
         const sharedTransporter = createTransporter();
 
+        // Honour unsubscribes even on a manual trigger.
+        //
+        // This previously hardcoded `globalUnsubscribe: false` to "force send",
+        // which mailed people who had explicitly opted out. Beyond being wrong,
+        // that is how a sending domain gets flagged as spam and takes the rest
+        // of the app's transactional email down with it.
+        const unsubscribedIds = new Set(
+            (
+                await EmailDigestConfig.find({
+                    userId: { $in: recipients.map((u: any) => u._id) },
+                    globalUnsubscribe: true,
+                })
+                    .select('userId')
+                    .lean()
+            ).map((c: any) => String(c.userId))
+        );
+
+        let skippedUnsubscribed = 0;
+
         for (const user of recipients) {
-            // Construct a temporary config to satisfy the sender function signature
-            // We force-enable the digest type being triggered
+            if (unsubscribedIds.has(String(user._id))) {
+                skippedUnsubscribed++;
+                continue;
+            }
+
+            // Temporary config to satisfy the sender signature. The digest type
+            // being triggered is enabled explicitly; the unsubscribe check above
+            // is what protects the recipient.
             const tempConfig: any = {
                 userId: user._id,
                 email: user.email,
                 role: user.userRole || 'employee',
                 department: user.department,
-                globalUnsubscribe: false, // Force send for manual triggers
+                globalUnsubscribe: false,
                 dailyDigest: { enabled: true },
                 weeklyDigest: { enabled: true },
                 monthlyDigest: { enabled: true }
@@ -701,8 +1006,7 @@ export const processDigestTrigger = async (digestId: string): Promise<{ recipien
                 } else if (digest.frequency === 'weekly') {
                     success = await sendWeeklyDigest(tempConfig, sharedTransporter);
                 } else if (digest.frequency === 'monthly') {
-                    // Fallback to weekly sender for now as monthly specific logic is yet to be implemented
-                    success = await sendWeeklyDigest(tempConfig, sharedTransporter);
+                    success = await sendMonthlyDigest(tempConfig, sharedTransporter);
                 }
             } catch (err) {
                 logger.error(`Failed to send triggered digest to ${user.email}`, err);
@@ -710,6 +1014,12 @@ export const processDigestTrigger = async (digestId: string): Promise<{ recipien
 
             if (success) sent++;
             else failed++;
+        }
+
+        if (skippedUnsubscribed > 0) {
+            logger.info(
+                `Digest '${digest.name}': skipped ${skippedUnsubscribed} unsubscribed recipient(s)`
+            );
         }
 
         return { recipientCount: recipients.length, sent, failed };
@@ -724,10 +1034,13 @@ export default {
     gatherDailyDigestData,
     gatherWeeklyDigestData,
     generateDailyDigestEmail,
+    generateWeeklyDigestEmail,
     sendDailyDigest,
     sendWeeklyDigest,
+    sendMonthlyDigest,
     processDailyDigests,
     processWeeklyDigests,
+    processMonthlyDigests,
     processDigestTrigger
 };
 

@@ -200,6 +200,22 @@ export const useCompletedITTasks = (options = {}) => {
     });
 };
 
+/**
+ * Every task cache that can be affected by a create/update/delete/complete.
+ * Kept in one place so a new mutation can't silently forget one — which is
+ * exactly how "complete task" ended up leaving the task visible in the active
+ * list, making a successful save look like a failed one.
+ */
+const TASK_QUERY_KEYS = ["tasks", "completedTasks", "itTasks", "completedITTasks", "myTasks"];
+
+const invalidateTaskCaches = (queryClient) => {
+    TASK_QUERY_KEYS.forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
+};
+
+/** Surface the server's reason, not just the generic Error.message. */
+const describeFailure = (error, fallback) =>
+    error?.userMessage || error?.response?.data?.message || error?.message || fallback;
+
 export const useTaskMutations = () => {
     const token = useAuthToken();
     const queryClient = useQueryClient();
@@ -215,15 +231,24 @@ export const useTaskMutations = () => {
                 payload.taskStatus = "Completed";
             }
             const endpoint = isIT ? "it-task" : "task";
-            const res = await PutCall(endpoint, payload, token);
-            if (res.status !== 200) throw new Error("Failed to complete task");
+            // `suppressErrorToast` — this mutation's onError renders the message
+            // with task context, so letting apicall also toast would double up.
+            const res = await PutCall(endpoint, payload, token, { suppressErrorToast: true });
+            if (!res || res.status !== 200) {
+                throw new Error(res?.data?.message || "Failed to complete task");
+            }
             return res.data;
         },
         onSuccess: () => {
+            // Without this the task stayed in the active list after completing,
+            // which was indistinguishable from the save not working at all.
+            invalidateTaskCaches(queryClient);
             toast.success("Task marked as completed");
         },
         onError: (error) => {
-            toast.error("Failed to complete task", { description: error.message });
+            toast.error("Couldn't complete task", {
+                description: describeFailure(error, "The server rejected the change."),
+            });
         },
     });
 
@@ -239,22 +264,23 @@ export const useTaskMutations = () => {
                 throw new Error("Task id is missing");
             }
             const endpoint = isIT ? "it-task" : "task";
-            const res = await DeleteCall(endpoint, { id }, token);
+            const res = await DeleteCall(endpoint, { id }, token, { suppressErrorToast: true });
             if (!res || res.status !== 200) {
                 throw new Error(res?.data?.message || "Failed to delete task");
             }
             return { ...res.data, isIT };
         },
-        onSuccess: (data) => {
-            queryClient.invalidateQueries({ queryKey: ["tasks"] });
-            queryClient.invalidateQueries({ queryKey: ["completedTasks"] });
-            queryClient.invalidateQueries({ queryKey: ["itTasks"] });
-            queryClient.invalidateQueries({ queryKey: ["completedITTasks"] });
-            queryClient.invalidateQueries({ queryKey: ["myTasks"] });
+        onSuccess: () => {
+            invalidateTaskCaches(queryClient);
             toast.success("Task deleted successfully");
         },
         onError: (error) => {
-            toast.error("Failed to delete task", { description: error.message });
+            toast.error("Couldn't delete task", {
+                description: describeFailure(
+                    error,
+                    "The server rejected the delete. It may be locked or already removed."
+                ),
+            });
         },
     });
 

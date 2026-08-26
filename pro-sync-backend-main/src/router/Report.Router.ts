@@ -91,6 +91,13 @@ ReportRouter.post(
   ReportController.getLeaveReport
 );
 
+ReportRouter.get(
+  "/report/leave/today",
+  authMiddleware,
+  requestLoggerMiddleware,
+  ReportController.getLeaveTodayReport
+);
+
 ReportRouter.post(
   "/report/hiring",
   authMiddleware,

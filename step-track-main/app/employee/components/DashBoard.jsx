@@ -6,6 +6,8 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import { useSelector } from "react-redux";
 import moment from "moment";
 import { useMyTasks } from "@/app/hooks/useTaskData";
+import { istDayBounds, istRangeForPreset, isSameIstDay } from "@/app/utilities/globalFunctions";
+import { StatCard } from "./DashboardCards";
 import {
   Calendar,
   Clock,
@@ -94,18 +96,23 @@ function DashBoard() {
   const [filterDates, setFilterDates] = useState({ startDate: null, endDate: null });
 
   // ✅ Helper to check if a task is scheduled for today
+  // Compared on the IST calendar day: `toDateString()` uses the browser's zone,
+  // so a worklog stored at 19:00 IST read as "tomorrow" for a UTC-set machine.
   const isScheduledForToday = useCallback((task) => {
     if (!task || !user?._id) return false;
-    const todayStr = new Date().toDateString();
     const emp = task.employee?.find(e => (e._id?.toString() || e.id?.toString()) === user._id.toString());
     if (!emp || !emp.workLogs) return false;
-    return emp.workLogs.some(log => log.date && new Date(log.date).toDateString() === todayStr);
+    return emp.workLogs.some(log => log.date && isSameIstDay(log.date, new Date()));
   }, [user?._id]);
 
+  // `customDateRange` is only consulted when the filter is "custom"; depending on
+  // the object identity re-fired this effect (and both network calls) on every
+  // unrelated setState that recreated it.
   useEffect(() => {
     getData();
     getTaskData();
-  }, [dateFilter, customDateRange]); // Re-fetch when date range changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateFilter, customDateRange.start, customDateRange.end]);
 
   // ✅ Real-Time Live WebSocket Listener (No refresh needed when admin updates tasks/hours)
   useEffect(() => {
@@ -118,14 +125,19 @@ function DashBoard() {
   }, [refetchTasks]);
 
   // ✅ NEW: Sync selectedTask with myTasks cache to reflect real-time updates
+  //
+  // Compares identity then `updatedAt` rather than JSON.stringify-ing both task
+  // objects. Tasks carry nested employee/workLogs/stageHistory arrays, so the
+  // old deep-serialise ran on the render path every time the cache changed.
   useEffect(() => {
-    if (selectedTask && myTasks.length > 0) {
-      const updatedMatch = myTasks.find(t => t._id === selectedTask._id);
-      if (updatedMatch && JSON.stringify(updatedMatch) !== JSON.stringify(selectedTask)) {
-        setSelectedTask(updatedMatch);
-      }
+    if (!selectedTask || myTasks.length === 0) return;
+    const updatedMatch = myTasks.find(t => t._id === selectedTask._id);
+    if (!updatedMatch || updatedMatch === selectedTask) return;
+    if (updatedMatch.updatedAt !== selectedTask.updatedAt) {
+      setSelectedTask(updatedMatch);
     }
-  }, [myTasks]); // Depend only on myTasks changing
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myTasks]);
 
   // Open drawer for task details
   const handleViewDetails = (task) => {
@@ -166,56 +178,31 @@ function DashBoard() {
       setIsLoading(true);
       setError(null);
 
-      // Calculate date range with full 00:00:00.000 to 23:59:59.999 boundaries
-      const now = new Date();
-      let startDate, endDate;
+      // Date ranges are anchored to IST, not to the browser's timezone.
+      //
+      // These boundaries used to be built with `new Date(y, m, d)` + `.toISOString()`,
+      // which resolves in the *viewer's* local zone. A user whose PC is set to
+      // anything other than IST (or who travels) got a "This month" window shifted
+      // by their UTC offset, so tasks near either edge of the month silently
+      // dropped out of their dashboard totals.
+      let startDate = null;
+      let endDate = null;
 
-      switch (dateFilter) {
-        case "day":
-          startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).toISOString();
-          endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).toISOString();
-          break;
-        case "week": {
-          const currentDay = now.getDay();
-          const distanceToMonday = now.getDate() - currentDay + (currentDay === 0 ? -6 : 1);
-          const monday = new Date(now.getFullYear(), now.getMonth(), distanceToMonday, 0, 0, 0, 0);
-          const sunday = new Date(now.getFullYear(), now.getMonth(), distanceToMonday + 6, 23, 59, 59, 999);
-          startDate = monday.toISOString();
-          endDate = sunday.toISOString();
-          break;
+      if (dateFilter === "custom") {
+        const from = customDateRange.start;
+        if (from) {
+          const bounds = istDayBounds(from, customDateRange.end || from);
+          startDate = bounds.startDate;
+          endDate = bounds.endDate;
+        } else {
+          const { startKey, endKey } = istRangeForPreset("month");
+          ({ startDate, endDate } = istDayBounds(startKey, endKey));
         }
-        case "month":
-          startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).toISOString();
-          endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).toISOString();
-          break;
-        case "quarter": {
-          const quarterMonth = Math.floor(now.getMonth() / 3) * 3;
-          startDate = new Date(now.getFullYear(), quarterMonth, 1, 0, 0, 0, 0).toISOString();
-          endDate = new Date(now.getFullYear(), quarterMonth + 3, 0, 23, 59, 59, 999).toISOString();
-          break;
+      } else {
+        const { startKey, endKey } = istRangeForPreset(dateFilter);
+        if (startKey && endKey) {
+          ({ startDate, endDate } = istDayBounds(startKey, endKey));
         }
-        case "year":
-          startDate = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0).toISOString();
-          endDate = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999).toISOString();
-          break;
-        case "custom":
-          if (customDateRange.start) {
-            const s = new Date(customDateRange.start);
-            s.setHours(0, 0, 0, 0);
-            startDate = s.toISOString();
-            const e = customDateRange.end ? new Date(customDateRange.end) : new Date(s);
-            e.setHours(23, 59, 59, 999);
-            endDate = e.toISOString();
-          } else {
-            startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).toISOString();
-            endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).toISOString();
-          }
-          break;
-        case "all":
-        default:
-          startDate = null;
-          endDate = null;
-          break;
       }
 
       const statsPayload = {
@@ -256,285 +243,10 @@ function DashBoard() {
     setIsRefreshing(false);
   };
 
-  // ✅ ENHANCED: Stat Card with better styling
-  const StatCard = ({ title, value, icon: Icon, color, trend, subtitle, iconColor }) => (
-    <Card className={`${color} border-none shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 overflow-hidden relative`}>
-      {/* Decorative gradient line at top */}
-      <div className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${currentColors?.gradient || 'from-blue-500 to-purple-500'}`} />
-      <CardBody className="p-5">
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <p className="text-sm font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">{title}</p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <p className="text-3xl font-bold text-gray-900 dark:text-white">{value || 0}</p>
-              {trend !== undefined && trend !== null && (
-                <span className={`inline-flex items-center text-xs font-medium px-1.5 py-0.5 rounded-full ${trend > 0
-                  ? 'text-green-700 bg-green-100 dark:text-green-400 dark:bg-green-900/30'
-                  : trend < 0
-                    ? 'text-red-700 bg-red-100 dark:text-red-400 dark:bg-red-900/30'
-                    : 'text-gray-700 bg-gray-100 dark:text-gray-400 dark:bg-gray-800'
-                  }`}>
-                  {trend > 0 ? <TrendingUp className="h-3 w-3 mr-0.5" /> : trend < 0 ? <TrendingDown className="h-3 w-3 mr-0.5" /> : null}
-                  {Math.abs(trend)}%
-                </span>
-              )}
-            </div>
-            {subtitle && <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">{subtitle}</p>}
-          </div>
-          <div className={`p-3 rounded-xl ${iconColor || 'bg-gray-100 dark:bg-gray-800'}`}>
-            <Icon className="h-6 w-6 text-gray-700 dark:text-gray-300" />
-          </div>
-        </div>
-      </CardBody>
-    </Card>
-  );
+  // StatCard and TaskCard now live in ./DashboardCards.jsx at module scope.
+  // Defining them inside this component gave them a fresh identity on every
+  // render, which made React remount the whole card subtree each time.
 
-
-
-  const TaskCard = ({ task }) => {
-    const getPriorityColor = (priority) => {
-      switch (priority) {
-        case 'High': return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
-        case 'Medium': return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
-        case 'Low': return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
-        default: return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200';
-      }
-    };
-
-    const getStatusColor = (status) => {
-      switch (status) {
-        case 'Completed': return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
-        case 'In Progress': return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
-        case 'Pending': return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
-        case 'Not Started': return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200';
-        default: return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200';
-      }
-    };
-
-    const getDifficultyColor = (difficulty) => {
-      switch (difficulty) {
-        case 'Easy': return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
-        case 'Moderate': return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
-        case 'Complex': return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
-        default: return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200';
-      }
-    };
-
-    const getQualityColor = (score) => {
-      switch (score) {
-        case 'Excellent': return 'text-green-600';
-        case 'Good': return 'text-blue-600';
-        case 'Fair': return 'text-yellow-600';
-        case 'Needs Improvement': return 'text-red-600';
-        default: return 'text-gray-600';
-      }
-    };
-
-    const isOverdue = task.isOverdue;
-    const isUrgent = task.isUrgent;
-    const daysUntilDue = task.daysUntilDue;
-
-    return (
-      <Card className={`hover:shadow-lg transition-all duration-200 border-l-4 ${isOverdue ? 'border-l-red-500 shadow-red-100' :
-        isUrgent ? 'border-l-orange-500 shadow-orange-100' :
-          'border-l-blue-500'
-        }`}>
-        <CardBody className="p-5">
-          {/* Header with Project Info */}
-          <div className="flex justify-between items-start mb-4">
-            <div className="flex-1 min-w-0">
-              <h4 className="font-semibold text-base text-gray-900 dark:text-white truncate">
-                {task.project?.projectName || 'Unnamed Project'}
-              </h4>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                {task.project?.projectNumber} • {task.project?.clientName}
-              </p>
-            </div>
-
-            {/* Priority & Status Badges */}
-            <div className="flex flex-col gap-1 ml-3">
-              <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPriorityColor(task.priority)}`}>
-                {task.priority || 'Normal'}
-              </span>
-              <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(task.draftingStatus)}`}>
-                {task.draftingStatus || 'Unknown'}
-              </span>
-            </div>
-          </div>
-
-          {/* Progress Bar */}
-          <div className="mb-4">
-            <div className="flex justify-between text-xs mb-1">
-              <span className="text-gray-600 dark:text-gray-400">Progress</span>
-              <span className="font-medium">{task.completionPercentage || 0}%</span>
-            </div>
-            <Progress
-              value={task.completionPercentage || 0}
-              color={task.completionPercentage === 100 ? "success" :
-                task.completionPercentage >= 70 ? "primary" :
-                  task.completionPercentage >= 30 ? "warning" : "danger"}
-              size="sm"
-              aria-label="Task progress"
-            />
-          </div>
-
-          {/* Key Metrics Grid */}
-          <div className="grid grid-cols-2 gap-3 mb-4">
-            <div className="bg-gray-50 dark:bg-gray-800 p-2 rounded-lg">
-              <div className="flex items-center gap-1 mb-1">
-                <Timer className="h-3 w-3 text-blue-500" />
-                <span className="text-xs text-gray-600 dark:text-gray-400">Your Hours</span>
-              </div>
-              <div className="font-semibold text-sm">
-                {task.userHours || 0}h
-                {task.userQcHours > 0 && (
-                  <span className="text-xs text-gray-500 ml-1">
-                    (+{task.userQcHours}h QC)
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="bg-gray-50 dark:bg-gray-800 p-2 rounded-lg">
-              <div className="flex items-center gap-1 mb-1">
-                <Users className="h-3 w-3 text-green-500" />
-                <span className="text-xs text-gray-600 dark:text-gray-400">Team Size</span>
-              </div>
-              <div className="font-semibold text-sm">
-                {task.totalTeamMembers || 0} members
-              </div>
-            </div>
-          </div>
-
-          {/* Task Details */}
-          <div className="space-y-2 text-xs text-gray-600 dark:text-gray-400 mb-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Target className="h-3 w-3" />
-                <span>Type: {task.taskType || 'N/A'}</span>
-              </div>
-              <span className={`px-2 py-1 rounded-full text-xs font-medium ${getDifficultyColor(task.difficultyLevel)}`}>
-                {task.difficultyLevel || 'Unknown'}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Calendar className="h-3 w-3" />
-              <span className={isOverdue ? 'text-red-600 font-medium' : isUrgent ? 'text-orange-600 font-medium' : ''}>
-                Due: {task.dueDateByClient ? new Date(task.dueDateByClient).toLocaleDateString() : 'N/A'}
-                {isOverdue && ` (${Math.abs(daysUntilDue)} days overdue)`}
-                {!isOverdue && daysUntilDue > 0 && ` (${daysUntilDue} days left)`}
-                {isUrgent && ' ⚠️'}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <User className="h-3 w-3" />
-                <span>Your Role: {task.userRole || 'N/A'}</span>
-              </div>
-              <span className={`text-xs font-medium ${getQualityColor(task.qualityScore)}`}>
-                {task.qualityScore}
-              </span>
-            </div>
-
-            {/* Order Types */}
-            {task.orderType && task.orderType.length > 0 && (
-              <div className="flex items-center gap-2">
-                <FileText className="h-3 w-3" />
-                <span>Orders: {task.orderType.slice(0, 2).join(', ')}{task.orderType.length > 2 ? `... (+${task.orderType.length - 2})` : ''}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Error & Quality Info */}
-          {(task.userErrorCount > 0 || task.totalErrorCount > 0) && (
-            <div className="border-t pt-3 mb-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="h-3 w-3 text-orange-500" />
-                  <span className="text-xs text-gray-600 dark:text-gray-400">
-                    Your Errors:
-                    <span className={`ml-1 font-medium ${task.userErrorCount > 0 ? 'text-orange-600' : 'text-green-600'}`}>
-                      {task.userErrorCount || 0}
-                    </span>
-                  </span>
-                </div>
-                <span className="text-xs text-gray-500">
-                  Team Total: {task.totalErrorCount || 0}
-                </span>
-              </div>
-              {task.userErrors && task.userErrors.length > 0 && (
-                <div className="flex gap-1 mt-2">
-                  {task.userErrors.slice(0, 3).map((error, idx) => (
-                    <div
-                      key={idx}
-                      className="w-3 h-3 rounded-full border border-white"
-                      style={{ backgroundColor: error.errorColor }}
-                      title={error.errorTypeId}
-                    />
-                  ))}
-                  {task.userErrors.length > 3 && (
-                    <span className="text-xs text-gray-500 ml-1">+{task.userErrors.length - 3}</span>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Team Members Preview */}
-          {task.teamMembers && task.teamMembers.length > 0 && (
-            <div className="border-t pt-3">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs text-gray-600 dark:text-gray-400">Team Members</span>
-                <span className="text-xs text-gray-500">Total: {task.draftingHours}h</span>
-              </div>
-              <div className="flex gap-1">
-                {task.teamMembers.slice(0, 4).map((member, idx) => (
-                  <div
-                    key={member._id}
-                    className="w-6 h-6 rounded-full flex items-center justify-center text-white text-xs font-medium border-2 border-white shadow-sm"
-                    style={{ backgroundColor: member.color }}
-                    title={`${member.name} (${member.workType}) - ${member.totalHours}h`}
-                  >
-                    {member.initial}
-                  </div>
-                ))}
-                {task.teamMembers.length > 4 && (
-                  <div className="w-6 h-6 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-xs text-gray-600 dark:text-gray-400 border-2 border-white shadow-sm">
-                    +{task.teamMembers.length - 4}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* ✅ UPDATED: Quick Actions with View Details */}
-          <div className="flex gap-2 mt-4 pt-3 border-t">
-            {task.logSheetLink && (
-              <Button
-                size="sm"
-                variant="flat"
-                className="text-xs flex-1"
-                onClick={() => window.open(task.logSheetLink, '_blank')}
-              >
-                View Log Sheet
-              </Button>
-            )}
-            <Button
-              size="sm"
-              color="primary"
-              variant="flat"
-              className="text-xs flex-1"
-              onClick={() => handleViewDetails(task)} // ✅ Updated to handle view details
-            >
-              View Details
-            </Button>
-          </div>
-        </CardBody>
-      </Card>
-    );
-  };
 
   // Error state (keep existing error handling)
   if (error && !isLoading) {

@@ -4,7 +4,22 @@ import { login } from "../redux/userSlice"; // your logout action
 import { store } from "../redux/store";
 
 const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
-console.log('🌐 [API Config] NEXT_PUBLIC_API_BASE_URL:', baseUrl);
+
+const isDev = process.env.NODE_ENV !== "production";
+
+/**
+ * Default ceiling for any request. Without this axios waits forever, so a stalled
+ * backend looked identical to a hung UI and the ECONNABORTED branch below could
+ * never fire. Long-running jobs (report exports) pass their own `timeout`.
+ */
+const DEFAULT_TIMEOUT_MS = 30000;
+
+/**
+ * Auth-scoped storage keys. Only these are cleared on sign-out — `localStorage.clear()`
+ * also wiped the user's theme, background and appearance preferences every time a
+ * session expired.
+ */
+const AUTH_STORAGE_KEYS = ["prosync-token", "prosync-user", "persist:root"];
 
 // ✅ Normalize URL to prevent double-slash issue (e.g., https://host//path)
 const normalizeUrl = (base, endpoint) => {
@@ -128,12 +143,36 @@ const handleError = (error, options = {}) => {
     error.errorField = error?.response?.data?.field || null;
   }
 
+  // Caller-side cancellation (AbortController / React Query unmount) is not a
+  // failure — never toast it.
+  if (axios.isCancel?.(error) || error?.code === "ERR_CANCELED") {
+    return Promise.reject(error);
+  }
+
+  // Timeouts must be handled BEFORE the `error.request` branch below: axios
+  // populates `error.request` on timeout too, so the old ordering left the
+  // ECONNABORTED case permanently unreachable.
+  if (
+    (error?.code === "ECONNABORTED" || /timeout/i.test(error?.message || "")) &&
+    !error?.response
+  ) {
+    if (!isHandling401 && !quiet) {
+      addToast({
+        title: "Request timed out",
+        description:
+          "The server took too long to respond. It may still be processing — wait a moment before retrying.",
+        color: "danger",
+        timeout: 8000,
+      });
+    }
+    return Promise.reject(error);
+  }
+
   if (error?.response) {
     if (error.response.status === 401) {
       // 🔇 Silent mode: background polling calls should NOT trigger session expiry alerts
       // Only user-initiated actions should show the session expiry dialog
       if (options.silent) {
-        console.log('[API] 🔇 Silent 401 — background call, suppressing redirect');
         return Promise.reject(error);
       }
 
@@ -141,18 +180,30 @@ const handleError = (error, options = {}) => {
         isHandling401 = true;
 
         if (typeof window !== "undefined") {
-          alert("Your session has expired. Please log in again.");
+          // A toast rather than alert(): alert() blocks the event loop, can't be
+          // styled, and stacks one modal per in-flight request.
+          addToast({
+            title: "Session expired",
+            description: "You've been signed out. Redirecting to the login page…",
+            color: "warning",
+            timeout: 4000,
+          });
 
-          // Clear localStorage first
-          localStorage.clear();
+          // Targeted removal — see AUTH_STORAGE_KEYS. localStorage.clear() also
+          // destroyed appearance/theme preferences on every session expiry.
+          try {
+            AUTH_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+          } catch {
+            /* storage unavailable (private mode) — non-fatal */
+          }
 
           // IMPORTANT: Clear Redux state immediately
           store.dispatch(login({ user: null, isAuthenticated: false, checked: true }));
 
-          // Small delay to ensure Redux state propagates
+          // Give the toast time to render before navigating away.
           setTimeout(() => {
             window.location.href = "/";
-          }, 100);
+          }, 1200);
         }
       }
       return Promise.reject(error);
@@ -182,14 +233,8 @@ const handleError = (error, options = {}) => {
   } else if (error?.request && !isHandling401 && !quiet) {
     addToast({
       title: "Can't reach the server",
-      description: "No response received. Check your internet connection and try again.",
-      color: "danger",
-      timeout: 8000,
-    });
-  } else if (error?.code === "ECONNABORTED" && !isHandling401 && !quiet) {
-    addToast({
-      title: "Request timed out",
-      description: "The server took too long to respond. Please try again.",
+      description:
+        "No response received. Check your internet connection — your changes were not saved.",
       color: "danger",
       timeout: 8000,
     });
@@ -205,124 +250,112 @@ const handleError = (error, options = {}) => {
 
   return Promise.reject(error);
 };
-export const GetCall = async (endpoint, params, token = null, options = {}) => {
-  if (isHandling401) {
-    return Promise.reject(new Error('Authentication in progress'));
-  }
 
-  const defaultHeaders = {
-    "Content-Type": "application/json",
-    ...(token && { Authorization: `Bearer ${token}` }),
+/**
+ * Shared axios config so every verb gets identical timeout and header rules.
+ * `options.timeout` lets long-running callers (report exports) opt out of the
+ * 30s default without disabling it globally.
+ */
+const buildConfig = (token, options, { isFormData = false } = {}) => {
+  const headers = { ...(token && { Authorization: `Bearer ${token}` }) };
+  if (!isFormData) headers["Content-Type"] = "application/json";
+
+  return {
+    ...options,
+    timeout: options.timeout ?? DEFAULT_TIMEOUT_MS,
+    headers: { ...headers, ...options.headers },
   };
+};
+
+const guardAuth = () =>
+  isHandling401 ? Promise.reject(new Error("Authentication in progress")) : null;
+
+/** Dev-only breadcrumb. In production these were logging every request+response. */
+const logFailure = (verb, endpoint, error) => {
+  if (isDev) console.debug(`[API] ${verb} ${endpoint} failed:`, error?.message);
+};
+
+export const GetCall = async (endpoint, params, token = null, options = {}) => {
+  const blocked = guardAuth();
+  if (blocked) return blocked;
 
   try {
-    const finalUrl = normalizeUrl(baseUrl, endpoint);
-    console.log(`📡 [API Debug] Fetching: ${finalUrl}`);
-    const response = await axios.get(finalUrl, {
+    return await axios.get(normalizeUrl(baseUrl, endpoint), {
+      ...buildConfig(token, options),
       params,
-      headers: { ...defaultHeaders, ...options.headers },
     });
-    console.log(`✅ [API Debug] Success: ${finalUrl} | Status: ${response.status}`);
-    return response;
   } catch (error) {
-    console.log('API Error: ', error);
+    logFailure("GET", endpoint, error);
     return handleError(error, options);
   }
 };
 
 export const DeleteCall = async (endpoint, data = {}, token = null, options = {}) => {
-  if (isHandling401) {
-    return Promise.reject(new Error('Authentication in progress'));
-  }
-
-  const defaultHeaders = {
-    "Content-Type": "application/json",
-    ...(token && { Authorization: `Bearer ${token}` }),
-  };
+  const blocked = guardAuth();
+  if (blocked) return blocked;
 
   try {
-    const config = {
-      headers: { ...defaultHeaders, ...options.headers },
-    };
-
+    const config = buildConfig(token, options);
     if (data && Object.keys(data).length > 0) {
       config.data = data;
     }
-
-    const response = await axios.delete(normalizeUrl(baseUrl, endpoint), config);
-    return response;
+    return await axios.delete(normalizeUrl(baseUrl, endpoint), config);
   } catch (error) {
+    logFailure("DELETE", endpoint, error);
     return handleError(error, options);
   }
 };
 
 export const PatchCall = async (endpoint, data = {}, token = null, options = {}) => {
-  if (isHandling401) {
-    return Promise.reject(new Error('Authentication in progress'));
-  }
-
-  const defaultHeaders = {
-    ...(token && { Authorization: `Bearer ${token}` }),
-  };
-
-  if (!(data instanceof FormData)) {
-    defaultHeaders["Content-Type"] = "application/json";
-  }
+  const blocked = guardAuth();
+  if (blocked) return blocked;
 
   try {
-    const response = await axios.patch(normalizeUrl(baseUrl, endpoint), data, {
-      headers: { ...defaultHeaders, ...options.headers },
-    });
-    return response;
+    return await axios.patch(
+      normalizeUrl(baseUrl, endpoint),
+      data,
+      buildConfig(token, options, { isFormData: data instanceof FormData })
+    );
   } catch (error) {
+    logFailure("PATCH", endpoint, error);
     return handleError(error, options);
   }
 };
 
 export const PostCall = async (endpoint, data = {}, token = null, options = {}) => {
-  if (isHandling401) {
-    return Promise.reject(new Error('Authentication in progress'));
-  }
-
-  const defaultHeaders = {
-    ...(token && { Authorization: `Bearer ${token}` }),
-  };
-
-  // Only set 'application/json' if it's not FormData
-  if (!(data instanceof FormData)) {
-    defaultHeaders["Content-Type"] = "application/json";
-  }
+  const blocked = guardAuth();
+  if (blocked) return blocked;
 
   try {
-    const config = { ...options, headers: { ...defaultHeaders, ...options.headers } };
-    const response = await axios.post(normalizeUrl(baseUrl, endpoint), data, config);
-    return response;
+    return await axios.post(
+      normalizeUrl(baseUrl, endpoint),
+      data,
+      buildConfig(token, options, { isFormData: data instanceof FormData })
+    );
   } catch (error) {
-    if (endpoint !== 'login') {
-      return handleError(error, options);
+    logFailure("POST", endpoint, error);
+    // Login renders its own inline error, so suppress the generic toast — but
+    // still REJECT. This previously fell off the end and returned `undefined`,
+    // so callers crashed on `res.status` and the real reason was lost.
+    if (endpoint === "login") {
+      return handleError(error, { ...options, suppressErrorToast: true });
     }
+    return handleError(error, options);
   }
 };
 
 export const PutCall = async (endpoint, data = {}, token = null, options = {}) => {
-  if (isHandling401) {
-    return Promise.reject(new Error('Authentication in progress'));
-  }
-
-  const defaultHeaders = {
-    ...(token && { Authorization: `Bearer ${token}` }),
-  };
-
-  if (!(data instanceof FormData)) {
-    defaultHeaders["Content-Type"] = "application/json";
-  }
+  const blocked = guardAuth();
+  if (blocked) return blocked;
 
   try {
-    const response = await axios.put(normalizeUrl(baseUrl, endpoint), data, {
-      headers: { ...defaultHeaders, ...options.headers },
-    });
-    return response;
+    return await axios.put(
+      normalizeUrl(baseUrl, endpoint),
+      data,
+      buildConfig(token, options, { isFormData: data instanceof FormData })
+    );
   } catch (error) {
+    logFailure("PUT", endpoint, error);
     return handleError(error, options);
   }
 };

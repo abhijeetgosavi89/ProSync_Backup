@@ -11,6 +11,7 @@ import { useTaskTypes } from "@/hooks/useTaskTypes";
 import { useCoordinators } from "@/hooks/useCoordinators";
 import { useTeams } from "@/hooks/useTeams";
 import { useWorkTypes } from "@/hooks/useWorkTypes";
+import { useEmployeeAvailability } from "@/app/hooks/useEmployeeAvailability";
 import axios from "axios";
 import {
     MdAssignment,
@@ -27,6 +28,7 @@ import {
 import {
     Calendar as CalendarIcon,
     ChevronsUpDown,
+    Search,
     Check,
     X,
     Loader2,
@@ -159,6 +161,7 @@ export default function UnifiedTaskEditor({
     const [errorList, setErrorList] = useState([]);
     const [errorModalOpen, setErrorModalOpen] = useState(false);
     const [selectedEmpForError, setSelectedEmpForError] = useState(null);
+    const [orderTypeSearch, setOrderTypeSearch] = useState("");
     const [isClonedMode, setIsClonedMode] = useState(false);
     const [errorVerificationModalOpen, setErrorVerificationModalOpen] = useState(false); // For completion validation
     const [revisionNumberLoading, setRevisionNumberLoading] = useState(false);
@@ -217,6 +220,13 @@ export default function UnifiedTaskEditor({
 
     const ORDER_TYPES = useMemo(() => FILTERED_ORDER_TYPES.map(t => t.name), [FILTERED_ORDER_TYPES]);
 
+    // Search-filtered view of the order types shown in the picker.
+    const visibleOrderTypes = useMemo(() => {
+        const term = orderTypeSearch.trim().toLowerCase();
+        if (!term) return ORDER_TYPES;
+        return ORDER_TYPES.filter((t) => t.toLowerCase().includes(term));
+    }, [ORDER_TYPES, orderTypeSearch]);
+
     // Employee Hours State
     const [employees, setEmployees] = useState([]);
     const [tableHeaderDates, setTableHeaderDates] = useState([]);
@@ -229,6 +239,58 @@ export default function UnifiedTaskEditor({
             return day !== 0 && day !== 6;
         });
     }, [tableHeaderDates, hideWeekends]);
+
+    // ── Employee availability across the schedule window ───────────────────
+    //
+    // This screen previously showed nothing about whether the people being
+    // scheduled are actually at work on the dates being filled in — leave,
+    // half-days and company holidays were invisible here, so hours got logged
+    // against days nobody was present. AddEmpModel already surfaced this for a
+    // single date; this widens the same endpoint over the whole grid.
+    const availabilityWindow = useMemo(() => {
+        if (tableHeaderDates.length === 0) return { startDate: null, days: 3 };
+        return {
+            startDate: tableHeaderDates[0],
+            // +1 because the range is inclusive of both ends.
+            days: Math.min(tableHeaderDates.length, 62),
+        };
+    }, [tableHeaderDates]);
+
+    const { getDayStatus: getAvailability } = useEmployeeAvailability({
+        startDate: availabilityWindow.startDate,
+        days: availabilityWindow.days,
+        enabled: isOpen && tableHeaderDates.length > 0,
+    });
+
+    /**
+     * Days where hours are booked against someone who isn't working.
+     * Surfaced as a non-blocking warning: admins do legitimately need to
+     * schedule over a holiday, so this informs rather than prevents.
+     */
+    const availabilityConflicts = useMemo(() => {
+        const conflicts = [];
+        for (const emp of employees) {
+            const empId = emp._id || emp.employeeId?._id || emp.employeeId;
+            if (!empId) continue;
+
+            for (const log of emp.workLogs || []) {
+                const booked = (parseFloat(log.hours) || 0) + (parseFloat(log.qcHours) || 0);
+                if (booked <= 0) continue;
+
+                const status = getAvailability(empId, log.date);
+                if (!status) continue;
+                if (status.severity === "unavailable" || status.severity === "non-working") {
+                    conflicts.push({
+                        name: `${emp.firstName || emp.name || "Employee"}`,
+                        date: log.date,
+                        hours: booked,
+                        reason: status.reason,
+                    });
+                }
+            }
+        }
+        return conflicts;
+    }, [employees, getAvailability]);
 
     /** List APIs may omit nested fields (e.g. completed tasks strip workLogs). GET /task/:id loads the full document for edit. */
     const [fetchedTaskDetail, setFetchedTaskDetail] = useState(null);
@@ -645,8 +707,8 @@ export default function UnifiedTaskEditor({
                 For === "clone"
                     ? employee
                     : For === "edit"
-                    ? resolvedFull || employee
-                    : employee;
+                        ? resolvedFull || employee
+                        : employee;
 
             if (!data) return;
             const isClone = For === "clone"; // Check if cloning
@@ -1470,14 +1532,25 @@ export default function UnifiedTaskEditor({
                             ? "CREATE"
                             : (hasErrorAdditions ? "ERROR_ADDED" : "UPDATE");
 
-                        await axios.post("/api/audit-logs", {
-                            action: actionType,
-                            entityId: res.data?._id || taskData.id || "unknown", // Use response ID if available
-                            entityType: "Task",
-                            user: { name: user.name, _id: user._id },
-                            details: For === "edit" ? `Updated ${changes.length} fields` : `Created Task`,
-                            changes: changes
-                        });
+                        // Routed through PostCall so it hits NEXT_PUBLIC_API_BASE_URL like
+                        // every other call. As a bare relative path via raw axios it
+                        // depended on next.config.mjs's hardcoded 127.0.0.1:8080 rewrite,
+                        // so audit logging silently 404'd anywhere but one dev machine.
+                        // `silent` because a failed audit write must not surface as a
+                        // save error — the save itself already succeeded.
+                        await PostCall(
+                            "audit-logs",
+                            {
+                                action: actionType,
+                                entityId: res.data?._id || taskData.id || "unknown", // Use response ID if available
+                                entityType: "Task",
+                                user: { name: user.name, _id: user._id },
+                                details: For === "edit" ? `Updated ${changes.length} fields` : `Created Task`,
+                                changes: changes
+                            },
+                            user.token,
+                            { silent: true }
+                        );
                     }
                 } catch (auditErr) {
                     console.error("Audit Log Error", auditErr);
@@ -1893,7 +1966,7 @@ export default function UnifiedTaskEditor({
                                                     ))}
                                                 </select>
                                             </div>
-                                              {/* Teams - Full Row */}
+                                            {/* Teams - Full Row */}
                                             {!isITProject && (
                                                 <div className="lg:col-span-4 space-y-1.5">
                                                     <label className="text-xs font-medium text-muted-foreground">
@@ -2014,14 +2087,53 @@ export default function UnifiedTaskEditor({
                                                                 <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
                                                             </Button>
                                                         </PopoverTrigger>
-                                                        <PopoverContent className="w-[220px] p-0" align="start">
-                                                            <div className="p-2 space-y-1">
+                                                        <PopoverContent className="w-[260px] p-0" align="start">
+                                                            {/* Filter first: there are two dozen order types, and
+                                                                scanning them is slower than typing three letters. */}
+                                                            <div className="p-2 pb-1.5 border-b">
+                                                                <div className="relative">
+                                                                    <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                                                                    <input
+                                                                        value={orderTypeSearch}
+                                                                        onChange={(e) => setOrderTypeSearch(e.target.value)}
+                                                                        placeholder="Search order types…"
+                                                                        className="h-8 w-full rounded-md border bg-transparent pl-7 pr-2 text-sm outline-none focus:ring-1 focus:ring-ring"
+                                                                        autoFocus
+                                                                    />
+                                                                </div>
+                                                                {taskData.orderType.size > 0 && (
+                                                                    <div className="flex items-center justify-between pt-1.5">
+                                                                        <span className="text-[11px] text-muted-foreground">
+                                                                            {taskData.orderType.size} selected
+                                                                        </span>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setTaskData(prev => ({ ...prev, orderType: new Set() }));
+                                                                                setHasUnsavedChanges(true);
+                                                                            }}
+                                                                            className="text-[11px] text-muted-foreground underline hover:text-foreground"
+                                                                        >
+                                                                            Clear
+                                                                        </button>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+
+                                                            {/* Capped height + scroll. Without this the list rendered
+                                                                every option past the bottom of the viewport, so the
+                                                                only way to reach the last few was to zoom out. */}
+                                                            <div className="max-h-[280px] overflow-y-auto overscroll-contain p-2 space-y-1">
                                                                 {ORDER_TYPES.length === 0 ? (
                                                                     <div className="text-sm text-center text-muted-foreground p-2">
                                                                         No order types available
                                                                     </div>
+                                                                ) : visibleOrderTypes.length === 0 ? (
+                                                                    <div className="text-sm text-center text-muted-foreground p-2">
+                                                                        No match for “{orderTypeSearch}”
+                                                                    </div>
                                                                 ) : (
-                                                                    ORDER_TYPES.map((type) => {
+                                                                    visibleOrderTypes.map((type) => {
                                                                         const isSelected = taskData.orderType.has(type);
                                                                         return (
                                                                             <div
@@ -2347,6 +2459,35 @@ export default function UnifiedTaskEditor({
                                             </Button>
                                         </div>
                                     </CardHeader>
+
+                                    {/* Non-blocking heads-up: hours booked on days the person
+                                        isn't working. Deliberately a warning, not a hard stop —
+                                        scheduling over a holiday is sometimes intentional. */}
+                                    {availabilityConflicts.length > 0 && (
+                                        <div className="mx-4 mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/30">
+                                            <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                                                {availabilityConflicts.length} day
+                                                {availabilityConflicts.length === 1 ? " has" : "s have"} hours booked
+                                                against someone who isn&apos;t available
+                                            </p>
+                                            <ul className="mt-1 space-y-0.5">
+                                                {availabilityConflicts.slice(0, 5).map((c, i) => (
+                                                    <li key={`${c.name}-${c.date}-${i}`} className="text-xs text-amber-800 dark:text-amber-300">
+                                                        {c.name} — {format(parseISO(c.date), "MMM d")}: {c.hours}h ({c.reason})
+                                                    </li>
+                                                ))}
+                                                {availabilityConflicts.length > 5 && (
+                                                    <li className="text-xs italic text-amber-700 dark:text-amber-400">
+                                                        …and {availabilityConflicts.length - 5} more
+                                                    </li>
+                                                )}
+                                            </ul>
+                                            <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-400">
+                                                You can still save — this is a heads-up, not a block.
+                                            </p>
+                                        </div>
+                                    )}
+
                                     <CardContent className="p-0 overflow-x-auto max-w-[85vw]">
                                         <div className="min-w-max">
                                             <table className="w-full">
@@ -2449,8 +2590,58 @@ export default function UnifiedTaskEditor({
                                                                         (log) => format(parseISO(log.date), "yyyy-MM-dd") === date
                                                                     ) || { hours: 0, qcHours: 0 };
 
+                                                                    // Availability for THIS person on THIS day. `null` means we
+                                                                    // genuinely don't know (not loaded / not in the response), in
+                                                                    // which case the cell renders exactly as it always did rather
+                                                                    // than implying availability we haven't confirmed.
+                                                                    const avail = getAvailability(
+                                                                        emp._id || emp.employeeId?._id || emp.employeeId,
+                                                                        date
+                                                                    );
+                                                                    const hasBookedHours =
+                                                                        (parseFloat(workLog.hours) || 0) + (parseFloat(workLog.qcHours) || 0) > 0;
+                                                                    const isBlocked =
+                                                                        avail?.severity === "unavailable" || avail?.severity === "non-working";
+
                                                                     return (
-                                                                        <td key={date} className="p-2 text-center border-l bg-muted/5 group-hover:bg-transparent">
+                                                                        <td
+                                                                            key={date}
+                                                                            title={avail ? `${avail.reason}${isBlocked && hasBookedHours ? " — hours are booked on this day" : ""}` : undefined}
+                                                                            className={cn(
+                                                                                "p-2 text-center border-l group-hover:bg-transparent relative",
+                                                                                // Tint the day so unavailability is visible at a glance
+                                                                                // while scanning across the row.
+                                                                                avail?.severity === "unavailable"
+                                                                                    ? "bg-red-50 dark:bg-red-950/30"
+                                                                                    : avail?.severity === "non-working"
+                                                                                        ? "bg-slate-100 dark:bg-slate-800/50"
+                                                                                        : avail?.severity === "partial"
+                                                                                            ? "bg-amber-50 dark:bg-amber-950/20"
+                                                                                            : "bg-muted/5"
+                                                                            )}
+                                                                        >
+                                                                            {avail && avail.severity !== "available" && (
+                                                                                <span
+                                                                                    className={cn(
+                                                                                        "block text-[9px] font-semibold uppercase leading-none mb-1 truncate",
+                                                                                        avail.severity === "unavailable"
+                                                                                            ? "text-red-600 dark:text-red-400"
+                                                                                            : avail.severity === "partial"
+                                                                                                ? "text-amber-600 dark:text-amber-400"
+                                                                                                : "text-slate-500 dark:text-slate-400"
+                                                                                    )}
+                                                                                >
+                                                                                    {avail.isFullLeave
+                                                                                        ? "Leave"
+                                                                                        : avail.isHalfDay
+                                                                                            ? "Half day"
+                                                                                            : avail.isShortDay
+                                                                                                ? "Short"
+                                                                                                : avail.isHoliday
+                                                                                                    ? "Holiday"
+                                                                                                    : "Off"}
+                                                                                </span>
+                                                                            )}
                                                                             <div className="flex gap-1 justify-center">
                                                                                 <input
                                                                                     type="number"
@@ -2462,7 +2653,8 @@ export default function UnifiedTaskEditor({
                                                                                     onChange={(e) => handleHoursChange(empIndex, date, "hours", e.target.value)}
                                                                                     className={cn(
                                                                                         "h-8 text-center text-sm rounded-md border bg-background focus:ring-1 focus:ring-blue-500 focus:border-blue-500 hover:border-blue-300 font-medium placeholder:text-muted-foreground/30",
-                                                                                        isITProject ? "w-20" : "w-10"
+                                                                                        isITProject ? "w-20" : "w-10",
+                                                                                        isBlocked && hasBookedHours && "border-red-400 ring-1 ring-red-300"
                                                                                     )}
                                                                                 />
                                                                                 {!isITProject && (
@@ -2474,7 +2666,10 @@ export default function UnifiedTaskEditor({
                                                                                         placeholder="-"
                                                                                         title="QC Hours"
                                                                                         onChange={(e) => handleHoursChange(empIndex, date, "qcHours", e.target.value)}
-                                                                                        className="w-10 h-8 text-center text-sm rounded-md border bg-background focus:ring-1 focus:ring-purple-500 focus:border-purple-500 hover:border-purple-300 font-medium placeholder:text-muted-foreground/30"
+                                                                                        className={cn(
+                                                                                            "w-10 h-8 text-center text-sm rounded-md border bg-background focus:ring-1 focus:ring-purple-500 focus:border-purple-500 hover:border-purple-300 font-medium placeholder:text-muted-foreground/30",
+                                                                                            isBlocked && hasBookedHours && "border-red-400 ring-1 ring-red-300"
+                                                                                        )}
                                                                                     />
                                                                                 )}
                                                                             </div>
@@ -2639,9 +2834,9 @@ export default function UnifiedTaskEditor({
 
                                 {/* Acknowledgment Status Section — only for standard tasks */}
                                 {For === "edit" && employee?._id && !isITProject && (
-                                    <TaskAcknowledgmentStatus 
-                                        taskId={employee._id} 
-                                        userToken={user?.token} 
+                                    <TaskAcknowledgmentStatus
+                                        taskId={employee._id}
+                                        userToken={user?.token}
                                     />
                                 )}
 

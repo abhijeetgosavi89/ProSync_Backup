@@ -29,7 +29,7 @@ const EmployeeSuggestions = ({
 
         try {
             const response = await PostCall(
-                "ai/suggest-employees",
+                "api/ai/suggest-employees",
                 { taskType, estimatedHours, priority },
                 user?.token
             );

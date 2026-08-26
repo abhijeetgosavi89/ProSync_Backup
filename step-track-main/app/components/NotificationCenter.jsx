@@ -23,7 +23,6 @@ import {
 import moment from "moment";
 import { GetCall, PostCall, PutCall } from "@/app/assets/apicall";
 import { toast } from "sonner";
-import { useWebSocket } from "@/app/WebSocketContext/WebSocketContext";
 
 // Shadcn UI Components
 import {
@@ -43,18 +42,35 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { cn } from "@/lib/utils";
 
 /**
+ * Shared with WebSocketContext, which owns notification sound playback.
+ * Kept as a plain localStorage key so the two don't need a context between them.
+ */
+export const NOTIFICATION_SOUND_KEY = "prosync-notification-sound";
+
+/**
  * 🔔 NotificationCenter - Premium In-app Notification System
  */
 export default function NotificationCenter({ onNotificationClick }) {
     const user = useSelector((state) => state.user.user);
-    const wsContext = useWebSocket();
-    const ws = wsContext?.ws;
+    // Live delivery arrives as a `prosync:notification` window event from
+    // WebSocketContext; this component no longer reads the raw socket itself.
 
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [soundEnabled, setSoundEnabled] = useState(true);
+    // Persisted so the WebSocket provider — which actually plays the sound now —
+    // can honour it. Without this the mute button would be a no-op control.
+    const [soundEnabled, setSoundEnabledState] = useState(true);
+
+    useEffect(() => {
+        setSoundEnabledState(localStorage.getItem(NOTIFICATION_SOUND_KEY) !== "off");
+    }, []);
+
+    const setSoundEnabled = useCallback((enabled) => {
+        setSoundEnabledState(enabled);
+        localStorage.setItem(NOTIFICATION_SOUND_KEY, enabled ? "on" : "off");
+    }, []);
     const [activeTab, setActiveTab] = useState("all");
     const audioRef = useRef(null);
 
@@ -78,6 +94,16 @@ export default function NotificationCenter({ onNotificationClick }) {
             iconBg: "bg-blue-100 dark:bg-blue-900/30",
             iconColor: "text-blue-600 dark:text-blue-400",
             label: "Task Assigned",
+            priority: "medium",
+        },
+        task_updated: {
+            icon: FileText,
+            gradient: "from-blue-500 to-indigo-500",
+            bgUnread: "bg-blue-50 dark:bg-blue-950/20",
+            borderColor: "border-blue-500",
+            iconBg: "bg-blue-100 dark:bg-blue-900/30",
+            iconColor: "text-blue-600 dark:text-blue-400",
+            label: "Task Updated",
             priority: "medium",
         },
         task_due_soon: {
@@ -139,32 +165,15 @@ export default function NotificationCenter({ onNotificationClick }) {
         }
     }, [user?.token]);
 
-    // WebSocket listener
-    useEffect(() => {
-        if (ws) {
-            const handleMessage = (event) => {
-                try {
-                    const data = JSON.parse(event.data);
-                    if (data.type === "notification") {
-                        handleNewNotification(data.payload);
-                    }
-                } catch (error) {
-                    console.error("Error parsing notification:", error);
-                }
-            };
-
-            ws.addEventListener("message", handleMessage);
-            return () => ws.removeEventListener("message", handleMessage);
-        }
-    }, [ws]);
-
     const fetchNotifications = async () => {
         setLoading(true);
         try {
             const res = await PostCall(`notification/${user._id}`, {}, user.token);
             if (res.status === 200 && (res.data?.data || res.data?.notifications)) {
                 const data = res.data.data || res.data;
-                setNotifications(data.notifications || []);
+                // Filter here too: the render path must never receive a null entry.
+                const list = Array.isArray(data.notifications) ? data.notifications : [];
+                setNotifications(list.filter((n) => n && typeof n === "object"));
                 setUnreadCount(data.unreadCount || 0);
             }
         } catch (error) {
@@ -176,50 +185,57 @@ export default function NotificationCenter({ onNotificationClick }) {
         }
     };
 
+    /**
+     * Add a live notification to the list.
+     *
+     * This component owns the LIST and the unread badge. It deliberately does
+     * NOT toast or raise an OS notification: WebSocketContext already does both,
+     * and it holds the cross-tab de-duplication (BroadcastChannel + id/content
+     * TTL) plus the visible/hidden rule. Doing it here as well produced two
+     * toasts and two OS popups for a single event, and bypassed that dedup
+     * entirely. NotificationCenter is only mounted on dashboard screens, so it
+     * cannot be the owner of alerting anyway.
+     */
     const handleNewNotification = useCallback((notification) => {
-        setNotifications((prev) => [notification, ...prev]);
-        setUnreadCount((prev) => prev + 1);
-
-        if (soundEnabled && audioRef.current) {
-            audioRef.current.play().catch(() => { });
+        // Never let a malformed frame into state. The previous version pushed the
+        // value first and dereferenced it after, so one bad message poisoned the
+        // list and crashed every subsequent render.
+        if (!notification || typeof notification !== "object") {
+            console.warn("[NotificationCenter] Ignoring malformed notification:", notification);
+            return;
         }
 
-        const typeInfo = notificationTypes[notification.type] || notificationTypes.system;
-
-        // ✅ In-app toast notification
-        toast(typeInfo.label, {
-            description: notification.title || notification.message,
-            action: {
-                label: "View",
-                onClick: () => handleNotificationClick(notification),
-            },
+        setNotifications((prev) => {
+            // Guard against the same notification arriving twice (reconnect replay).
+            if (notification._id && prev.some((n) => n?._id === notification._id)) return prev;
+            return [notification, ...prev];
         });
 
-        // ✅ Browser Push Notification (shows even when tab is not focused)
-        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-            try {
-                const browserNotif = new Notification(notification.title || "PROSync Notification", {
-                    body: notification.message || notification.body || typeInfo.label,
-                    icon: "/icon-192.png",
-                    badge: "/badge-72.png",
-                    tag: notification._id || `notif-${Date.now()}`, // Prevent duplicate popups
-                    requireInteraction: false, // Auto-dismiss after a few seconds
-                    silent: soundEnabled ? false : true, // Respect sound setting
-                });
-
-                browserNotif.onclick = () => {
-                    window.focus();
-                    handleNotificationClick(notification);
-                    browserNotif.close();
-                };
-
-                // Auto-close after 8 seconds if not clicked
-                setTimeout(() => browserNotif.close(), 8000);
-            } catch (error) {
-                console.warn("Browser notification failed:", error);
-            }
+        if (!notification.read) {
+            setUnreadCount((prev) => prev + 1);
         }
-    }, [soundEnabled, notificationTypes]);
+    }, []);
+
+    // Live notifications arrive via WebSocketContext, not by parsing the raw
+    // socket here.
+    //
+    // This component used to attach its own `message` listener and read
+    // `data.payload` — but the server sends `{ type: 'notification', data: ... }`,
+    // so the payload was always `undefined`. It was then pushed into state
+    // BEFORE the code that dereferenced it threw, permanently poisoning the list
+    // so every later render crashed on `notification.type`.
+    //
+    // Listening to the context's event instead means there is exactly one place
+    // that parses socket frames and one place that de-duplicates across tabs.
+    //
+    // NOTE: this effect must stay BELOW handleNewNotification. Dependency arrays
+    // are evaluated during render, so referencing the `const` before its
+    // declaration throws a temporal-dead-zone ReferenceError.
+    useEffect(() => {
+        const onNotification = (event) => handleNewNotification(event.detail);
+        window.addEventListener("prosync:notification", onNotification);
+        return () => window.removeEventListener("prosync:notification", onNotification);
+    }, [handleNewNotification]);
 
     const markAsRead = async (notificationId) => {
         try {
@@ -275,8 +291,17 @@ export default function NotificationCenter({ onNotificationClick }) {
             markAsRead(notification._id);
         }
 
-        const actionUrl = notification.metadata?.actionUrl ||
-            (notification.taskId ? `/super-admin/taskScheduleV2?taskId=${notification.taskId}` : null);
+        const isSuperOrAdmin = ["Super", "admin", "Super Developer"].includes(user?.userRole);
+        const taskId = notification.taskId || notification.metadata?.taskId;
+
+        let actionUrl = notification.metadata?.actionUrl || notification.actionUrl;
+
+        // Route to the respective role-based task details page
+        if (taskId) {
+            actionUrl = isSuperOrAdmin
+                ? `/super-admin/task/${taskId}`
+                : `/employee/task/${taskId}`;
+        }
 
         if (actionUrl) {
             window.location.href = actionUrl;
@@ -299,19 +324,26 @@ export default function NotificationCenter({ onNotificationClick }) {
     };
 
     const filteredNotifications = useMemo(() => {
+        // Drop anything malformed up front. The list is fed by both the API and
+        // live events, so a single bad entry must not be able to crash the whole
+        // dashboard on render — which is exactly what used to happen.
+        const valid = notifications.filter((n) => n && typeof n === "object");
+
         if (activeTab === "unread") {
-            return notifications.filter(n => !n.read);
+            return valid.filter(n => !n.read);
         }
         if (activeTab === "high") {
-            return notifications.filter(n => {
+            return valid.filter(n => {
                 const typeInfo = notificationTypes[n.type] || notificationTypes.system;
                 return typeInfo.priority === "high" || typeInfo.priority === "critical";
             });
         }
-        return notifications;
+        return valid;
     }, [notifications, activeTab, notificationTypes]);
 
     const renderNotificationItem = (notification) => {
+        if (!notification || typeof notification !== "object") return null;
+
         const typeInfo = notificationTypes[notification.type] || notificationTypes.system;
         const Icon = typeInfo.icon;
         const isUnread = !notification.read;
@@ -351,8 +383,8 @@ export default function NotificationCenter({ onNotificationClick }) {
                         </div>
                     )}
 
-                    <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-                        {notification.message?.split('\n')[0]}
+                    <p className="text-xs text-muted-foreground line-clamp-4 leading-relaxed whitespace-pre-line">
+                        {notification.message}
                     </p>
                 </div>
 

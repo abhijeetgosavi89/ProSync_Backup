@@ -42,7 +42,7 @@ const AIChat = ({ isOpen, onClose }) => {
         setIsLoading(true);
 
         try {
-            const response = await PostCall("ai/chat", { query: userMessage }, user?.token);
+            const response = await PostCall("api/ai/chat", { query: userMessage }, user?.token);
 
             if (response?.status === 200) {
                 setMessages((prev) => [

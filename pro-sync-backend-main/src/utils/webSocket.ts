@@ -151,23 +151,51 @@ class WebSocketService {
             return;
           }
 
-          userId = parsedMessage.userId;
+          const incomingUserId = parsedMessage.userId;
 
-          if (!userId) throw new Error('Missing userId in message.');
+          if (!incomingUserId) throw new Error('Missing userId in message.');
 
-          // Build composite connection ID for multi-tab support
-          connectionId = `${userId}_${Date.now()}_${Math.random().toString(36).substring(7)}`;
+          // Registration is idempotent per socket.
+          //
+          // Previously EVERY message carrying a userId minted a fresh
+          // connectionId and inserted another map entry, while only the newest
+          // key was ever deleted on close. Action messages carry a userId too
+          // (e.g. LiveEmpHours sends { action: 'refresh_employee_hours',
+          // userId }), so each click permanently added a duplicate entry for the
+          // SAME socket — leaking memory, inflating the online-user count, and
+          // making that client receive every subsequent broadcast once per
+          // duplicate.
+          const isFirstRegistration = !userId;
+          const identityChanged = userId !== incomingUserId;
 
-          const clientEntry: Client = { ws, ip, userId, isAlive: true };
+          if (isFirstRegistration || identityChanged) {
+            // Drop the previous entry for this socket before re-keying.
+            if (!isFirstRegistration) {
+              this.clients.delete(connectionId);
+              this.masters.delete(connectionId);
+            }
 
-          if (userId.startsWith('Super-Prosync')) {
-            this.masters.set(connectionId, clientEntry);
-          } else {
-            this.clients.set(connectionId, clientEntry);
+            userId = incomingUserId;
+            connectionId = `${userId}_${Date.now()}_${Math.random().toString(36).substring(7)}`;
+
+            const clientEntry: Client = { ws, ip, userId, isAlive: true };
+            if (userId.startsWith('Super-Prosync')) {
+              this.masters.set(connectionId, clientEntry);
+            } else {
+              this.clients.set(connectionId, clientEntry);
+            }
+
+            // ✅ Broadcast online users immediately after identifying the user
+            await WebSocketService.broadcastOnlineUsers();
+
+            // Send the initial worklog/editing snapshot to THIS connection only.
+            // Previously a full `broadcastCompleteDataToAll()` ran on every new
+            // connection: one getAllUserWorklog() aggregation fanned out to all N
+            // clients, so N users reloading a page caused N aggregations and N²
+            // sends. It also fired before the client had identified itself, so
+            // anonymous sockets triggered a full worklog dump to everyone.
+            await this.sendCompleteDataToClient(ws);
           }
-
-          // ✅ Broadcast online users immediately after identifying the user
-          await WebSocketService.broadcastOnlineUsers();
 
           // ✅ Handle different actions
           if (parsedMessage.action === 'edit_start' && parsedMessage.taskId) {
@@ -198,9 +226,35 @@ class WebSocketService {
         logger.error(`WebSocket error for user ${userId}:`, error);
       });
 
-      // Send initial data when a new client connects
-      await this.broadcastCompleteDataToAll();
+      // Initial data is now sent per-connection once the client identifies
+      // itself (see the `message` handler above), not broadcast to everyone here.
     });
+  }
+
+  /**
+   * Send the worklog + editing-task snapshot to a single socket.
+   *
+   * Split out of broadcastCompleteDataToAll so connect/refresh paths don't have
+   * to fan out to the whole fleet just to bootstrap one client.
+   */
+  private async sendCompleteDataToClient(ws: WebSocket): Promise<void> {
+    try {
+      if (ws.readyState !== WebSocket.OPEN) return;
+
+      const worklogData = await getAllUserWorklog();
+      ws.send(JSON.stringify({
+        type: 'full_update',
+        data: {
+          worklog: worklogData,
+          editingTasks: Array.from(this.editingTasks.values()),
+        },
+        timestamp: Date.now()
+      }));
+    } catch (error) {
+      // Never rethrow: this runs inside a ws event handler, and an unhandled
+      // rejection here would take down the process.
+      logger.error('Error sending initial data to client:', error);
+    }
   }
 
   // ✅ Heartbeat: Ping all clients every 30s, terminate unresponsive ones
@@ -545,22 +599,31 @@ class WebSocketService {
   // ✅ NEW: Send notification to specific user (for real-time notifications)
   public async sendNotificationToUser(userId: string, notification: any): Promise<void> {
     try {
-      const client = this.clients.get(userId) || this.masters.get(userId);
-
-      if (!client) {
-        logger.info(`User ${userId} not connected, notification stored in DB only`);
-        return;
-      }
-
+      // ⚠️ `clients`/`masters` are keyed by connectionId (`${userId}_${ts}_${rand}`),
+      // NOT by userId — see the connection handler. A direct `.get(userId)` therefore
+      // never matched, so EVERY real-time notification silently logged
+      // "not connected, stored in DB only" and was never delivered. Iterate and
+      // compare `client.userId` instead, the way sendToSpecificClient already does.
+      // Iterating also delivers to all of a user's open tabs rather than just one.
       const message = JSON.stringify({
         type: 'notification',
         data: notification,
         timestamp: Date.now()
       });
 
-      if (client.ws.readyState === 1) { // WebSocket.OPEN = 1
-        client.ws.send(message);
-        logger.info(`✅ Sent real-time notification to user ${userId}: ${notification.title}`);
+      let sent = 0;
+      const allClients = new Map([...this.clients, ...this.masters]);
+      allClients.forEach((client) => {
+        if (client.userId === userId && client.ws.readyState === WebSocket.OPEN) {
+          client.ws.send(message);
+          sent++;
+        }
+      });
+
+      if (sent > 0) {
+        logger.info(`✅ Sent real-time notification to ${sent} connection(s) for user ${userId}: ${notification.title}`);
+      } else {
+        logger.info(`User ${userId} not connected, notification stored in DB only`);
       }
     } catch (error) {
       logger.error(`Error sending notification to ${userId}:`, error);

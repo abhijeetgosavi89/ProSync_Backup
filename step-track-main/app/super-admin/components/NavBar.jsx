@@ -50,6 +50,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -95,6 +96,8 @@ function NavBar({ setHandelSideBar, navbarData, refreshNavbarData }) {
 
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [showNotification, setShowNotification] = useState(false);
+  const [notifCategory, setNotifCategory] = useState("all");
+  const [snoozeTarget, setSnoozeTarget] = useState(null);
   const [markingAsRead, setMarkingAsRead] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -234,6 +237,71 @@ function NavBar({ setHandelSideBar, navbarData, refreshNavbarData }) {
   };
 
   // Notification Types Configuration
+  /**
+   * Notification categories.
+   *
+   * Fifteen notification types in one flat list is unreadable — the thing you
+   * need is buried among status changes. Grouping is by what the reader has to
+   * DO about it, not by which service emitted it.
+   */
+  const NOTIFICATION_CATEGORIES = [
+    { id: "all", label: "All", types: null },
+    {
+      id: "action",
+      label: "Needs action",
+      types: ["error_assigned", "task_assigned", "acknowledgment_reminder", "task_due_soon", "task_overdue"],
+    },
+    {
+      id: "activity",
+      label: "Activity",
+      types: ["task_updated", "task_status_changed", "worklog_updated", "stage_changed", "task_completed", "task_acknowledged", "comment_added"],
+    },
+    {
+      id: "alerts",
+      label: "Alerts",
+      types: ["hours_overbudget", "bottleneck_warning", "warning", "error"],
+    },
+    { id: "system", label: "System", types: ["system", "info", "success", "leave"] },
+  ];
+
+  const isUnreadNotification = (n) => !(n.isViewed || n.read);
+
+  const matchesCategory = (n, cat) => !cat.types || cat.types.includes(n.type);
+
+  const countUnreadIn = (cat) =>
+    notifications.filter((n) => isUnreadNotification(n) && matchesCategory(n, cat)).length;
+
+  const activeCategory =
+    NOTIFICATION_CATEGORIES.find((c) => c.id === notifCategory) || NOTIFICATION_CATEGORIES[0];
+
+  const visibleNotifications = notifications.filter((n) => matchesCategory(n, activeCategory));
+
+  /**
+   * Snooze rather than delete.
+   *
+   * Deleting a reminder you are not ready to act on loses it permanently; the
+   * only other option was leaving it unread forever, which is why the badge
+   * reads 99+. The server hides it until the time passes, then it returns.
+   */
+  const SNOOZE_OPTIONS = [
+    { label: "1 hour", minutes: 60 },
+    { label: "4 hours", minutes: 240 },
+    { label: "Tomorrow", minutes: 60 * 24 },
+    { label: "Next week", minutes: 60 * 24 * 7 },
+  ];
+
+  const snoozeNotification = async (notificationId, minutes, event) => {
+    event?.stopPropagation();
+    setSnoozeTarget(null);
+    try {
+      await PostCall(`notification/snooze/${notificationId}`, { minutes }, user?.token);
+      toast.success(`Snoozed for ${minutes >= 1440 ? `${Math.round(minutes / 1440)}d` : `${minutes / 60}h`}`);
+      refreshNavbarData?.();
+    } catch (error) {
+      toast.error(error?.response?.data?.message || "Could not snooze this notification.");
+    }
+  };
+
   const notificationTypes = {
     error_assigned: {
       icon: AlertTriangle,
@@ -510,8 +578,40 @@ function NavBar({ setHandelSideBar, navbarData, refreshNavbarData }) {
               </div>
             </div>
 
+            {/* Category tabs with per-category unread counts, so a reader can
+                go straight to what needs action instead of scrolling. */}
+            <div className="flex flex-wrap gap-1.5">
+              {NOTIFICATION_CATEGORIES.map((cat) => {
+                const count = countUnreadIn(cat);
+                const active = notifCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setNotifCategory(cat.id)}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+                      active ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"
+                    )}
+                  >
+                    {cat.label}
+                    {count > 0 && (
+                      <span className={cn(
+                        "rounded-full px-1.5 text-[10px] font-semibold",
+                        active ? "bg-primary-foreground/20" : "bg-red-500 text-white"
+                      )}>
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground">{notifications.length} total notifications</span>
+              <span className="text-sm text-muted-foreground">
+                {visibleNotifications.length} of {notifications.length} shown
+              </span>
               {unreadCount > 0 && (
                 <Button variant="link" size="sm" onClick={markAllAsReadHandler} disabled={markingAsRead} className="h-auto p-0 text-xs">
                   {markingAsRead ? "Marking..." : "Mark all as read"}
@@ -527,7 +627,7 @@ function NavBar({ setHandelSideBar, navbarData, refreshNavbarData }) {
                   <Loader2 className="h-10 w-10 animate-spin mb-4 opacity-50" />
                   <p>Loading notifications...</p>
                 </div>
-              ) : notifications.length === 0 ? (
+              ) : visibleNotifications.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-center text-muted-foreground">
                   <div className="bg-muted/50 p-6 rounded-full mb-4">
                     <Bell className="h-12 w-12 opacity-20" />
@@ -536,14 +636,23 @@ function NavBar({ setHandelSideBar, navbarData, refreshNavbarData }) {
                   <p className="text-sm max-w-[200px]">No new notifications at the moment.</p>
                 </div>
               ) : (
-                notifications.map((notification, index) => {
+                visibleNotifications.map((notification, index) => {
                   const typeInfo = notificationTypes[notification.type] || notificationTypes.system;
                   const Icon = typeInfo.icon;
                   const isUnread = !(notification.isViewed || notification.read);
 
                   const handleClick = () => {
                     if (isUnread) markSingleAsRead(notification._id);
-                    const actionUrl = notification.metadata?.actionUrl || notification.actionUrl;
+                    const isSuperOrAdmin = ["Super", "admin", "Super Developer"].includes(user?.userRole);
+                    const taskId = notification.taskId || notification.metadata?.taskId;
+                    let actionUrl = notification.metadata?.actionUrl || notification.actionUrl;
+
+                    if (taskId) {
+                      actionUrl = isSuperOrAdmin
+                        ? `/super-admin/task/${taskId}`
+                        : `/employee/task/${taskId}`;
+                    }
+
                     if (actionUrl) window.location.href = actionUrl;
                   };
 
@@ -590,15 +699,52 @@ function NavBar({ setHandelSideBar, navbarData, refreshNavbarData }) {
                           </div>
                         </div>
 
-                        <div className="flex flex-col items-center gap-2">
+                        <div className="flex flex-col items-center gap-1.5">
                           {isUnread && (
                             <div className="h-2 w-2 rounded-full bg-blue-500 animate-pulse" />
                           )}
+
+                          {/* Snooze — hides it until later rather than losing it. */}
+                          <Popover
+                            open={snoozeTarget === notification._id}
+                            onOpenChange={(open) => setSnoozeTarget(open ? notification._id : null)}
+                          >
+                            <PopoverTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6 text-muted-foreground hover:text-foreground -mr-2"
+                                onClick={(e) => e.stopPropagation()}
+                                title="Snooze"
+                              >
+                                <Clock className="h-3 w-3" />
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent
+                              className="w-40 p-1"
+                              align="end"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <p className="px-2 py-1 text-[11px] text-muted-foreground">Remind me in…</p>
+                              {SNOOZE_OPTIONS.map((opt) => (
+                                <button
+                                  key={opt.minutes}
+                                  type="button"
+                                  onClick={(e) => snoozeNotification(notification._id, opt.minutes, e)}
+                                  className="w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-muted"
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </PopoverContent>
+                          </Popover>
+
                           <Button
                             variant="ghost"
                             size="icon"
                             className="h-6 w-6 text-muted-foreground hover:text-destructive -mr-2"
                             onClick={(e) => deleteNotification(notification._id, e)}
+                            title="Delete"
                           >
                             <X className="h-3 w-3" />
                           </Button>

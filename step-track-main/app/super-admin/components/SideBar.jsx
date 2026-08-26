@@ -244,6 +244,8 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
             ...(isSuper ? [
               { id: "appearance", name: "Appearance", href: "appearance", permissionKey: "appearance.access" },
               { id: "calculations", name: "Calculations", href: "calculations", permissionKey: "calculations.view" },
+              { id: "ai-dashboard", name: "AI Dashboard", href: "ai-dashboard", permissionKey: "ai_bot.access" },
+              { id: "digests", name: "Email Digests", href: "digests", permissionKey: "email_digest.view" },
               { id: "ai-bot", name: "AI Bot", href: "ai-bot", permissionKey: "ai_bot.access" },
               { id: "help-desk", name: "Helpdesk", href: "help-desk", permissionKey: "helpdesk.view" },
             ] : []),

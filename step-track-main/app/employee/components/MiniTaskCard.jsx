@@ -13,6 +13,7 @@
 
 import { Card, CardBody, Progress, Chip } from "@heroui/react";
 import { useSelector } from "react-redux";
+import { daysUntilDue, isTaskOverdue as sharedIsTaskOverdue } from "@/app/utilities/globalFunctions";
 import {
     Calendar,
     Clock,
@@ -98,20 +99,13 @@ export default function MiniTaskCard({ task, onViewDetails, compact = false }) {
     const isCompleted = task.draftingStatus === "Completed" || (task.completionPercentage || 0) >= 100;
     const dueDate = task.dueDateByClient || task.dueDate;
 
-    const getDaysLeft = () => {
-        if (!dueDate) return null;
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const due = new Date(dueDate);
-        due.setHours(0, 0, 0, 0);
-        const diffTime = due.getTime() - today.getTime();
-        return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    };
-
-    const daysLeft = getDaysLeft();
+    // IST day boundaries, shared with the server's taskStatus rule — the old
+    // inline version used the browser's local midnight, which drifts for any
+    // viewer outside IST.
+    const daysLeft = daysUntilDue(dueDate);
 
     // Define states exactly matching TaskDataTable
-    const isOverdue = !isCompleted && daysLeft !== null && daysLeft < 0;
+    const isOverdue = !isCompleted && sharedIsTaskOverdue(dueDate, task.draftingStatus);
     const isOnHold = !isCompleted && task.draftingStatus === "On Hold";
     const isDueToday = !isCompleted && daysLeft === 0;
     const isExtended = !isCompleted && dueDate && (task.employee || []).some(emp => 

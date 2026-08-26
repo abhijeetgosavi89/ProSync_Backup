@@ -17,6 +17,7 @@ import { useState, useEffect } from "react";
 import { PostCall, GetCall } from "@/app/assets/apicall";
 import { useSelector } from "react-redux";
 import { heroUiDateFormatter } from "@/app/utilities/globalFunctions";
+import { formatDateFull, formatDateForCSV } from "@/app/utilities/dateUtils";
 import { getPermissions } from "@/app/utilities/permissions";
 import { addToast } from "@heroui/toast";
 import moment from "moment";
@@ -61,10 +62,10 @@ const AddLeaveModel = ({ isOpen, onClose, employee, reLoad }) => {
   const checkForBlockedHoliday = (date) => {
     if (!date || !blockedHolidays.length) return null;
 
-    const selectedDate = moment(heroUiDateFormatter(date, "save")).format("YYYY-MM-DD");
+    const selectedDate = heroUiDateFormatter(date, "save");
 
     for (const holiday of blockedHolidays) {
-      const holidayDate = moment(holiday.date).format("YYYY-MM-DD");
+      const holidayDate = formatDateForCSV(holiday.date);
       if (selectedDate === holidayDate) {
         return holiday;
       }
@@ -80,14 +81,14 @@ const AddLeaveModel = ({ isOpen, onClose, employee, reLoad }) => {
       // Employee trying to apply on blocked holiday
       setHolidayWarning({
         name: blockedHoliday.name,
-        date: moment(blockedHoliday.date).format("MMMM DD, YYYY"),
+        date: formatDateFull(blockedHoliday.date),
         message: "This date is a special holiday. Leave cannot be applied.",
       });
     } else if (blockedHoliday && userPermissions.canEdit) {
       // Admin can override but show warning
       setHolidayWarning({
         name: blockedHoliday.name,
-        date: moment(blockedHoliday.date).format("MMMM DD, YYYY"),
+        date: formatDateFull(blockedHoliday.date),
         message: "This is a special holiday. You can still apply as admin.",
         isAdminOverride: true,
       });

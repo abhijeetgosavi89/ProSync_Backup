@@ -27,6 +27,7 @@ import {
   Tooltip
 } from "@heroui/react";
 import moment from "moment";
+import { formatDate, formatDateFull, formatDateForCSV, getIstDayDiff } from "@/app/utilities/dateUtils";
 import React, { useEffect, useState, useMemo } from "react";
 import { useSelector } from "react-redux";
 import {
@@ -188,9 +189,7 @@ export default function HistoryPage() {
     if (leave.type === "Half Day") return "4h 30m";
     if (leave.type === "Short Leave") return "1-2h";
 
-    const fromDate = moment(leave.from);
-    const toDate = moment(leave.to);
-    const days = toDate.diff(fromDate, 'days') + 1;
+    const days = getIstDayDiff(leave.from, leave.to) + 1;
     return days === 1 ? "1 day" : `${days} days`;
   };
 
@@ -205,13 +204,13 @@ export default function HistoryPage() {
     const csvContent = "data:text/csv;charset=utf-8,"
       + "Employee Name,From,To,Type,Duration,Description,Status\n"
       + filteredData.map(row =>
-        `${row.employeeName},${moment(row.from).format("YYYY-MM-DD")},${moment(row.to).format("YYYY-MM-DD")},${row.type},${getDurationDisplay(row)},${row.description},${row.status}`
+        `${row.employeeName},${formatDateForCSV(row.from)},${formatDateForCSV(row.to)},${row.type},${getDurationDisplay(row)},${row.description},${row.status}`
       ).join("\n");
 
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `leave_history_${moment().format("YYYY-MM-DD")}.csv`);
+    link.setAttribute("download", `leave_history_${formatDateForCSV(new Date())}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -404,7 +403,7 @@ export default function HistoryPage() {
                           <div>
                             <p className="text-sm font-medium">{item.employeeName}</p>
                             <p className="text-xs text-default-500">
-                              {moment(item.from).format("MMM DD, YYYY")}
+                              {formatDate(item.from)}
                             </p>
                           </div>
                         </div>
@@ -437,13 +436,13 @@ export default function HistoryPage() {
                           <div className="flex items-center gap-2 text-xs">
                             <span className="text-default-600">From:</span>
                             <span className="font-medium">
-                              {moment(item.from).format("MMM DD, YYYY")}
+                              {formatDate(item.from)}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 text-xs">
                             <span className="text-default-600">To:</span>
                             <span className="font-medium">
-                              {moment(item.to).format("MMM DD, YYYY")}
+                              {formatDate(item.to)}
                             </span>
                           </div>
                         </div>
@@ -592,7 +591,7 @@ export default function HistoryPage() {
                       <label className="text-sm font-medium text-default-600">From Date</label>
                       <p className="text-lg flex items-center gap-2">
                         <MdCalendarToday className="w-5 h-5 text-primary" />
-                        {moment(selectedLeave.from).format("MMMM DD, YYYY")}
+                        {formatDateFull(selectedLeave.from)}
                       </p>
                     </div>
                   </div>
@@ -615,7 +614,7 @@ export default function HistoryPage() {
                       <label className="text-sm font-medium text-default-600">To Date</label>
                       <p className="text-lg flex items-center gap-2">
                         <MdCalendarToday className="w-5 h-5 text-primary" />
-                        {moment(selectedLeave.to).format("MMMM DD, YYYY")}
+                        {formatDateFull(selectedLeave.to)}
                       </p>
                     </div>
                   </div>

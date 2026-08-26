@@ -13,6 +13,16 @@ import moment from "moment-timezone";
 import { generateColor, generateInitials } from "../utils/commonFunction";
 import { aggregateEmployeeLogSheetPayload } from "./employeeLogSheetAggregation";
 import { logOperationTiming } from "../utils/operationTiming";
+import logger from "../utils/logger";
+import {
+  istDateKey,
+  istWeekdayName,
+  istStartOfDay,
+  istEndOfDay,
+  istDateKeyRange,
+  parseIstDateKey,
+  isValidDate,
+} from "../utils/istTime";
 
 export const hashPassword = async (password: string) => {
   const salt = await bcrypt.genSalt(10);
@@ -216,22 +226,22 @@ export const editUser = async (id: string, body: any) => {
         mongoose.connection.collection('tasks').updateMany(
           { "employee._id": updatedUser._id },
           { $set: { "employee.$[elem].color": newColor } },
-          { arrayFilters: [ { "elem._id": updatedUser._id } ] }
+          { arrayFilters: [{ "elem._id": updatedUser._id }] }
         ),
         mongoose.connection.collection('developmenttasks').updateMany(
           { "employee._id": updatedUser._id },
           { $set: { "employee.$[elem].color": newColor } },
-          { arrayFilters: [ { "elem._id": updatedUser._id } ] }
+          { arrayFilters: [{ "elem._id": updatedUser._id }] }
         ),
         mongoose.connection.collection('ittasks').updateMany(
           { "employee._id": updatedUser._id },
           { $set: { "employee.$[elem].color": newColor } },
-          { arrayFilters: [ { "elem._id": updatedUser._id } ] }
+          { arrayFilters: [{ "elem._id": updatedUser._id }] }
         ),
         mongoose.connection.collection('trainingtasks').updateMany(
           { "employee._id": updatedUser._id },
           { $set: { "employee.$[elem].color": newColor } },
-          { arrayFilters: [ { "elem._id": updatedUser._id } ] }
+          { arrayFilters: [{ "elem._id": updatedUser._id }] }
         )
       ]).catch(err => {
         console.error("Error syncing employee color to task collections:", err);
@@ -1124,55 +1134,60 @@ export const getEmployeeLogSheet = async (
       );
     }
 
-    // 🔍 DEBUG: Compare task-level hours vs employee workLog hours for EACH task
-    let totalTaskLevelHours = 0;
-    let totalWorkLogHours = 0;
-    const hoursByClient: Record<string, number> = {};
-    let orphanWorkLogHours = 0;
+    // 🔍 Hour-reconciliation diagnostics — OFF unless DEBUG_REPORT_HOURS=1.
+    //
+    // This block ran unconditionally on every report: two extra passes over all
+    // tasks and all worklog rows, plus a synchronous console.log per mismatched
+    // row. Over a year of data that is tens of thousands of blocking writes to
+    // the PM2 log file, and none of the totals it computed were ever read — they
+    // were accumulated purely to be printed. Kept behind a flag so the
+    // reconciliation is still available when investigating hour discrepancies.
+    if (process.env.DEBUG_REPORT_HOURS === "1") {
+      let totalTaskLevelHours = 0;
+      let totalWorkLogHours = 0;
+      const hoursByClient: Record<string, number> = {};
+      let orphanWorkLogHours = 0;
 
-    const startStrOrphan = start.toISOString().split("T")[0];
-    const endStrOrphan = end.toISOString().split("T")[0];
+      const startStrOrphan = istDateKey(start);
+      const endStrOrphan = istDateKey(end);
 
-    for (const t of taskSummaries) {
-      const taskDraftingHours = t.draftingHours || 0;
-      const taskQcHours = t.qcHours || 0;
-      const taskTotal = taskDraftingHours + taskQcHours;
-      totalTaskLevelHours += taskTotal;
+      for (const t of taskSummaries) {
+        const taskDraftingHours = t.draftingHours || 0;
+        const taskQcHours = t.qcHours || 0;
+        const taskTotal = taskDraftingHours + taskQcHours;
+        totalTaskLevelHours += taskTotal;
 
-      const projectDoc = t.project as { clientName?: string; projectNumber?: string } | null;
-      const clientName = projectDoc?.clientName || "No Client";
-      hoursByClient[clientName] = (hoursByClient[clientName] || 0) + taskTotal;
+        const projectDoc = t.project as { clientName?: string; projectNumber?: string } | null;
+        const clientName = projectDoc?.clientName || "No Client";
+        hoursByClient[clientName] = (hoursByClient[clientName] || 0) + taskTotal;
 
-      const empWorkLogSum = t.empWorkLogSum || 0;
-      totalWorkLogHours += empWorkLogSum;
+        const empWorkLogSum = t.empWorkLogSum || 0;
+        totalWorkLogHours += empWorkLogSum;
 
-      if (Math.abs(taskTotal - empWorkLogSum) > 0.01) {
-        console.log(
-          `[HOUR_MISMATCH] Task ${t._id} | Client: ${clientName} | Project: ${projectDoc?.projectNumber || "N/A"} | TaskLevel: ${taskTotal}h (D:${taskDraftingHours}+QC:${taskQcHours}) | WorkLogs: ${empWorkLogSum}h | Diff: ${(taskTotal - empWorkLogSum).toFixed(1)}h`
-        );
-      }
-    }
-
-    for (const row of workRows) {
-      if (!row.wlDate) continue;
-      const h = Number(row.wlHours || 0) + Number(row.wlQcHours || 0);
-      let dateToCheck: Date;
-      try {
-        if (row.wlDate instanceof Date) dateToCheck = row.wlDate;
-        else dateToCheck = new Date(row.wlDate);
-        if (isNaN(dateToCheck.getTime())) continue;
-      } catch {
-        continue;
+        if (Math.abs(taskTotal - empWorkLogSum) > 0.01) {
+          logger.debug(
+            `[HOUR_MISMATCH] Task ${t._id} | Client: ${clientName} | Project: ${projectDoc?.projectNumber || "N/A"} | TaskLevel: ${taskTotal}h (D:${taskDraftingHours}+QC:${taskQcHours}) | WorkLogs: ${empWorkLogSum}h | Diff: ${(taskTotal - empWorkLogSum).toFixed(1)}h`
+          );
+        }
       }
 
-      const istDate = new Date(dateToCheck.getTime() + 5.5 * 60 * 60 * 1000);
-      const dateStr = istDate.toISOString().split("T")[0];
-      if (dateStr < startStrOrphan || dateStr > endStrOrphan) {
-        orphanWorkLogHours += h;
-        console.log(
-          `[ORPHAN_WORKLOG] Task: ${row.taskId} | Emp: ${row.empId} | Date: ${dateStr} (outside ${startStrOrphan} to ${endStrOrphan}) | H: ${h}`
-        );
+      for (const row of workRows) {
+        if (!row.wlDate) continue;
+        const h = Number(row.wlHours || 0) + Number(row.wlQcHours || 0);
+        const dateStr = istDateKey(row.wlDate);
+        if (!dateStr) continue;
+
+        if (dateStr < startStrOrphan || dateStr > endStrOrphan) {
+          orphanWorkLogHours += h;
+          logger.debug(
+            `[ORPHAN_WORKLOG] Task: ${row.taskId} | Emp: ${row.empId} | Date: ${dateStr} (outside ${startStrOrphan} to ${endStrOrphan}) | H: ${h}`
+          );
+        }
       }
+
+      logger.debug(
+        `[HOUR_RECONCILE] taskLevel=${totalTaskLevelHours}h workLogs=${totalWorkLogHours}h orphaned=${orphanWorkLogHours}h clients=${Object.keys(hoursByClient).length}`
+      );
     }
     // Fetch Special Holidays
     const specialHolidays = await SpecialHoliday.find({
@@ -1212,10 +1227,7 @@ export const getEmployeeLogSheet = async (
     // the IST-based dateStr used throughout the employee date loop.
     const holidayByDate = new Map<string, any>();
     for (const h of specialHolidays) {
-      const hDateUTC = new Date((h as any).date);
-      const hDateIST = new Date(hDateUTC.getTime() + 5.5 * 60 * 60 * 1000);
-      const hDateStr = hDateIST.toISOString().split('T')[0];
-      holidayByDate.set(hDateStr, h);
+      holidayByDate.set(istDateKey((h as any).date), h);
     }
 
 
@@ -1230,11 +1242,11 @@ export const getEmployeeLogSheet = async (
     }>();
 
     const getDailyKey = (empId: any, date: any) => {
-        let dStr: string;
-        if (date instanceof Date) dStr = date.toISOString().split('T')[0];
-        else if (typeof date === 'string') dStr = date.split('T')[0];
-        else dStr = String(date);
-        return `${String(empId)}_${dStr}`;
+      let dStr: string;
+      if (date instanceof Date) dStr = date.toISOString().split('T')[0];
+      else if (typeof date === 'string') dStr = date.split('T')[0];
+      else dStr = String(date);
+      return `${String(empId)}_${dStr}`;
     };
 
     // NOTE: Step 1 (assigning task estimates to a single assignedDate) has been REMOVED.
@@ -1256,8 +1268,7 @@ export const getEmployeeLogSheet = async (
       const dateToCheck = (row.wlDate instanceof Date) ? row.wlDate : new Date(row.wlDate);
       if (isNaN(dateToCheck.getTime())) continue;
 
-      const istDate = new Date(dateToCheck.getTime() + 5.5 * 60 * 60 * 1000);
-      const dateStr = istDate.toISOString().split("T")[0];
+      const dateStr = istDateKey(dateToCheck);
       const key = `${String(row.empId)}_${dateStr}`;
       const rowDedupKey = `${String(row.taskId)}_${String(row.empId)}_${dateStr}_${row.wlHours}_${row.wlQcHours}`;
 
@@ -1296,7 +1307,7 @@ export const getEmployeeLogSheet = async (
         if (!clientBreakdownMap[cbKey]) {
           clientBreakdownMap[cbKey] = { taskHours: 0, qcHours: 0, totalHours: 0, taskIds: new Set<string>() };
         }
-        
+
         if (!processedRowKeys.has(rowDedupKey)) {
           if (!isSpecial) {
             clientBreakdownMap[cbKey].taskHours += rawHours;
@@ -1307,7 +1318,7 @@ export const getEmployeeLogSheet = async (
           processedRowKeys.add(rowDedupKey);
         }
       }
-      
+
       // Update Daily Stats (for employee loop) — already deduped by its own logic if needed,
       // but here we sum everything because an employee can work on multiple tasks.
       if (isSpecial) {
@@ -1341,13 +1352,15 @@ export const getEmployeeLogSheet = async (
       const empLeaves = leavesByEmployee.get(String(emp._id)) || [];
 
       for (const d of dateRange) {
-        // ✅ FIX: Use IST-converted date string — matches the key format used in Step 2 (workRows).
-        // Step 2 builds keys as: new Date(wlDate + 5.5h).toISOString().split('T')[0]
-        // We must use the exact same conversion here so keys align correctly.
-        const dIST = new Date(d.getTime() + 5.5 * 60 * 60 * 1000);
-        const dateStr = dIST.toISOString().split('T')[0];
-        const dayOfWeek = dIST.getDay(); // ✅ Use IST day for weekend detection (not UTC)
-        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+        // Same IST key format as Step 2 (workRows), via the shared helper.
+        //
+        // Weekend detection previously read `getDay()` off a manually +5:30-shifted
+        // Date. That only produced the IST weekday while the process ran in UTC —
+        // now that TZ is pinned to Asia/Kolkata it would shift twice and report
+        // the wrong day near midnight. `istWeekdayName` resolves the zone once.
+        const dateStr = istDateKey(d);
+        const weekday = istWeekdayName(d);
+        const isWeekend = weekday === 'sunday' || weekday === 'saturday';
 
         // O(1) leave lookup — was O(leaves) before
         const leaveEntry = empLeaves.find(e => e.fromStr <= dateStr && e.toStr >= dateStr);
@@ -1568,43 +1581,25 @@ export const getEmployeeLogSheet = async (
 
 export const getEmployeeAvailabilityStats = async (dateStr?: string, daysToCheck: number = 3) => {
   try {
-    // 1. Establish Date Range (Start Date + X Days)
-    // Handle YYYY-MM-DD format correctly by parsing as local date
-    let startDate: Date;
-    if (dateStr) {
-      // Check if it's a YYYY-MM-DD format (10 chars)
-      if (dateStr.length === 10 && dateStr.includes('-')) {
-        // Parse as local date to avoid timezone shift
-        const [year, month, day] = dateStr.split('-').map(Number);
-        startDate = new Date(year, month - 1, day); // month is 0-indexed
-      } else {
-        // ISO format or other - parse directly
-        startDate = new Date(dateStr);
-      }
-    } else {
-      startDate = new Date();
-    }
-    // Validate date
-    if (isNaN(startDate.getTime())) throw new Error("Invalid date provided");
+    // 1. Establish Date Range (Start Date + X Days), anchored to IST.
+    //
+    // This used to mix conventions: the start date was built from *local* date
+    // parts while the query bounds were set with setUTCHours(). On any non-IST
+    // host those disagree, and even on an IST host `setUTCHours(0,0,0,0)` on an
+    // IST-midnight instant rewinds it to 05:30 IST the previous day. Both ends
+    // now go through the shared IST helpers so the day keys and the Mongo range
+    // describe the same days.
+    if (dateStr && !isValidDate(dateStr)) throw new Error("Invalid date provided");
 
-    const dates: string[] = [];
-    for (let i = 0; i < daysToCheck; i++) {
-      const d = new Date(startDate);
-      d.setDate(d.getDate() + i);
-      // Format as YYYY-MM-DD using local date components to avoid timezone issues
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      dates.push(`${year}-${month}-${day}`);
-    }
+    const startKey = istDateKey(dateStr || new Date());
+    const endKey = istDateKey(
+      new Date(parseIstDateKey(startKey).getTime() + (daysToCheck - 1) * 24 * 60 * 60 * 1000)
+    );
 
-    // Define Query Range (Start of Day 1 to End of Last Day)
-    const rangeStart = new Date(startDate);
-    rangeStart.setUTCHours(0, 0, 0, 0);
+    const dates: string[] = istDateKeyRange(startKey, endKey);
 
-    const rangeEnd = new Date(startDate);
-    rangeEnd.setDate(rangeEnd.getDate() + daysToCheck); // Covering the full window
-    rangeEnd.setUTCHours(23, 59, 59, 999);
+    const rangeStart = istStartOfDay(startKey);
+    const rangeEnd = istEndOfDay(endKey);
 
     // 2. Get All Active Employees
     const employees = await Employee.find({ isDeleted: false })
@@ -1717,8 +1712,7 @@ export const getEmployeeAvailabilityStats = async (dateStr?: string, daysToCheck
                   if (wl.date instanceof Date) d = wl.date;
                   else d = new Date(wl.date);
                   if (isNaN(d.getTime())) return false;
-                  const istDate = new Date(d.getTime() + (5.5 * 60 * 60 * 1000));
-                  return istDate.toISOString().split('T')[0] === targetDateStr;
+                  return istDateKey(d) === targetDateStr;
                 });
 
                 if (log) {
@@ -1901,7 +1895,7 @@ const getMinDistanceToExisting = (hex: string, existingColors: string[]) => {
   let minDist = 999999;
   const rgb = hexToRgb(hex);
   if (!rgb) return 0;
-  
+
   for (const ec of existingColors) {
     const ecRgb = hexToRgb(ec);
     if (!ecRgb) continue;

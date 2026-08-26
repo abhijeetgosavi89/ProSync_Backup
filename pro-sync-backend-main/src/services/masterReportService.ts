@@ -7,7 +7,31 @@ import moment from "moment";
 import mongoose from "mongoose";
 
 // Period type definition
-type ReportPeriod = 'day' | 'week' | 'month' | 'quarter' | 'all';
+type ReportPeriod = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'all';
+
+/**
+ * Only the task fields the workbook actually reads.
+ *
+ * Task documents carry large embedded arrays (stageHistory, acknowledgments,
+ * comments, errors). Loading whole documents to read a dozen scalars was the
+ * main reason a wide report spent minutes in Node just deserialising BSON.
+ */
+const TASK_REPORT_PROJECTION = [
+    'project.clientName',
+    'project.projectName',
+    'draftingStatus',
+    'priority',
+    'assignedDate',
+    'taskDeliveryDate',
+    'isTaskDelivered',
+    'draftingHours',
+    'qcHours',
+    'employee._id',
+    'employee.name',
+    'employee.workLogs.date',
+    'employee.workLogs.hours',
+    'employee.workLogs.qcHours',
+].join(' ');
 
 /**
  * Get date range based on period selection
@@ -53,6 +77,13 @@ const getDateRange = (period: ReportPeriod): { startDate: Date; endDate: Date; l
             daysCount = moment(endDate).diff(moment(startDate), 'days');
             break;
 
+        case 'year':
+            startDate = new Date(now.getFullYear(), 0, 1);
+            endDate = new Date(now.getFullYear() + 1, 0, 1);
+            label = `Year ${now.getFullYear()}`;
+            daysCount = moment(startDate).isLeapYear() ? 366 : 365;
+            break;
+
         case 'all':
         default:
             // For "all", show current month's daily breakdown
@@ -84,8 +115,25 @@ export const generateMasterExcelReport = async (period: ReportPeriod = 'month'):
         .sort({ name: 1 })
         .lean();
 
-    // Fetch ALL Tasks (for accurate stats regardless of period)
-    const allTasks = await Task.find({ isDeleted: { $ne: true } }).lean();
+    // Tasks in the reporting window only.
+    //
+    // This previously ran `Task.find({ isDeleted: { $ne: true } })` with no date
+    // filter and no projection — every task ever created, with all embedded
+    // arrays, pulled into memory. That single line is why a wide report took
+    // minutes. Every downstream consumer (client breakdown, daily matrix, detail
+    // sheet) is scoped to the period anyway, so nothing here needs all-time rows.
+    //
+    // `assignedDate` is indexed (taskSchema.index({ assignedDate: -1 })), and the
+    // $or lets a task that spans into the window still appear.
+    const allTasks = await Task.find({
+        isDeleted: { $ne: true },
+        $or: [
+            { assignedDate: { $gte: startDate, $lt: endDate } },
+            { taskDeliveryDate: { $gte: startDate, $lt: endDate } },
+        ],
+    })
+        .select(TASK_REPORT_PROJECTION)
+        .lean();
 
     // Fetch Employees
     const employees = await Employee.find({ isDeleted: { $ne: true } })
@@ -94,14 +142,42 @@ export const generateMasterExcelReport = async (period: ReportPeriod = 'month'):
 
     const activeEmployeeCount = employees.filter((e: any) => e.status !== 'inactive').length;
 
-    // Calculate cumulative stats
-    const totalTasks = allTasks.length;
-    const completedTasks = allTasks.filter((t: any) =>
-        (t.draftingStatus || "").toLowerCase().includes("completed")
-    ).length;
-    const inProgressTasks = allTasks.filter((t: any) =>
-        (t.draftingStatus || "").toLowerCase().includes("progress")
-    ).length;
+    // Cumulative (all-time) headline counts.
+    //
+    // These are deliberately NOT scoped to the period — the dashboard sheet
+    // reports lifetime totals. Computed with a single $group so Mongo returns
+    // three numbers instead of shipping the whole collection to Node.
+    const [statusTotals] = await Task.aggregate([
+        { $match: { isDeleted: { $ne: true } } },
+        {
+            $group: {
+                _id: null,
+                totalTasks: { $sum: 1 },
+                completedTasks: {
+                    $sum: {
+                        $cond: [
+                            { $regexMatch: { input: { $ifNull: ["$draftingStatus", ""] }, regex: /completed/i } },
+                            1,
+                            0,
+                        ],
+                    },
+                },
+                inProgressTasks: {
+                    $sum: {
+                        $cond: [
+                            { $regexMatch: { input: { $ifNull: ["$draftingStatus", ""] }, regex: /progress/i } },
+                            1,
+                            0,
+                        ],
+                    },
+                },
+            },
+        },
+    ]);
+
+    const totalTasks = statusTotals?.totalTasks ?? 0;
+    const completedTasks = statusTotals?.completedTasks ?? 0;
+    const inProgressTasks = statusTotals?.inProgressTasks ?? 0;
 
     // ========== SHEET 1: DASHBOARD ==========
     const dashboardSheet = workbook.addWorksheet("Dashboard", {

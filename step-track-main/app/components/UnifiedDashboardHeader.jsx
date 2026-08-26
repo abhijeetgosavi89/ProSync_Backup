@@ -12,6 +12,24 @@ import Link from "next/link";
 import NotificationCenter from "@/app/components/NotificationCenter";
 import { useTheme } from "@/app/components/ThemeProvider";
 
+/**
+ * One list drives both the option buttons and the trigger label.
+ * These were two hand-maintained copies, and they had already drifted:
+ * `quarter` was labelled "Last Quarter" in both places while some consumers
+ * treated it as the current quarter.
+ */
+const DATE_PRESETS = [
+  { label: 'Today', value: 'day' },
+  { label: 'This Week', value: 'week' },
+  { label: 'This Month', value: 'month' },
+  { label: 'Last Month', value: 'lastMonth' },
+  { label: 'This Quarter', value: 'quarter' },
+  { label: 'Last Quarter', value: 'lastQuarter' },
+  { label: 'This Year', value: 'year' },
+  { label: 'All Time', value: 'all' },
+  { label: 'Custom Range', value: 'custom' },
+];
+
 export default function UnifiedDashboardHeader({ 
   user, 
   taskStats = {}, 
@@ -100,13 +118,7 @@ export default function UnifiedDashboardHeader({
                   </span>
                 ) : (
                   <span>
-                    {dateFilter === 'month' && "This Month"}
-                    {dateFilter === 'quarter' && "Last Quarter"}
-                    {dateFilter === 'year' && "This Year"}
-                    {dateFilter === 'all' && "All Time"}
-                    {dateFilter === 'day' && "Today"}
-                    {dateFilter === 'week' && "This Week"}
-                    {!['month', 'quarter', 'year', 'all', 'day', 'week', 'custom'].includes(dateFilter) && "Select Period"}
+                    {DATE_PRESETS.find((o) => o.value === dateFilter)?.label || "Select Period"}
                   </span>
                 )}
               </Button>
@@ -114,15 +126,7 @@ export default function UnifiedDashboardHeader({
             <PopoverContent className="w-auto p-0" align="end">
               <div className="flex flex-col sm:flex-row">
                 <div className="flex flex-col gap-1 p-2 border-r border-default-200 min-w-[140px]">
-                  {[
-                    { label: 'Today', value: 'day' },
-                    { label: 'This Week', value: 'week' },
-                    { label: 'This Month', value: 'month' },
-                    { label: 'Last Quarter', value: 'quarter' },
-                    { label: 'This Year', value: 'year' },
-                    { label: 'All Time', value: 'all' },
-                    { label: 'Custom Range', value: 'custom' }
-                  ].map((opt) => (
+                  {DATE_PRESETS.map((opt) => (
                     <Button
                       key={opt.value}
                       variant={dateFilter === opt.value ? "flat" : "light"}

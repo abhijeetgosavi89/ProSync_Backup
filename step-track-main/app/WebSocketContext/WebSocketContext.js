@@ -283,6 +283,20 @@ export const WebSocketProvider = ({ children }) => {
   const userIdRef = useRef(userId);
   useEffect(() => { userIdRef.current = userId; }, [userId]);
 
+  // 🔑 Re-announce identity whenever it changes on an already-open socket.
+  //
+  // The provider mounts above the auth gate, so the socket opens (and sends its
+  // `{ userId }` registration) while the user is still the "Super-Prosync"
+  // fallback. Once login resolves nothing re-registered, so the server kept
+  // routing this connection under the wrong id — which is why targeted
+  // notifications never reached the person who just signed in.
+  useEffect(() => {
+    const socket = wsRef.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ userId }));
+    }
+  }, [userId]);
+
   // ─── Reconnection Logic ──────────────────────────────────────────
   const MAX_RECONNECT_ATTEMPTS = 10;
   const BASE_DELAY = 1000; // 1 second
@@ -370,6 +384,16 @@ export const WebSocketProvider = ({ children }) => {
 
     socket.onmessage = (message) => {
       try {
+        // ⚠️ Read the identity from the ref, NOT from the enclosing closure.
+        // `connectWebSocket` is memoised on [dispatch, getReconnectDelay], so it
+        // is created once — before login resolves. The outer `userId` was
+        // therefore frozen at its initial value, which is the "Super-Prosync"
+        // fallback. Every logged-in employee then evaluated `isMaster === true`
+        // below, defeating the assignment checks and merging tasks they aren't
+        // assigned to into their cache. Shadowing here fixes every use in this
+        // handler, including the `userId` shorthand passed to refreshMyTasksCache.
+        const userId = userIdRef.current;
+
         const newData = JSON.parse(message.data);
 
         // ✅ Application-level pong response (heartbeat acknowledgment)
@@ -606,6 +630,15 @@ export const WebSocketProvider = ({ children }) => {
         // ─── Notifications ──────────────────────────────────────
         else if (newData.type === "notification") {
           const notification = newData.data;
+
+          // A malformed frame must not reach subscribers: NotificationCenter
+          // stores what it receives, so one bad payload used to poison its list
+          // and crash the dashboard on every subsequent render.
+          if (!notification || typeof notification !== "object") {
+            console.warn("[WS] Ignoring malformed notification frame:", newData);
+            return;
+          }
+
           const { key, ttl } = notificationKey(notification);
 
           // Only one tab handles a given notification; siblings drop it.
@@ -614,16 +647,30 @@ export const WebSocketProvider = ({ children }) => {
           const isPageVisible =
             typeof document !== 'undefined' && document.visibilityState === 'visible';
 
+          // Tell in-app subscribers (NotificationCenter's list + unread badge).
+          // Emitted only when claimed, so the list doesn't gain duplicates in
+          // multi-tab setups. Presentation — toast and OS popup — stays here,
+          // since this provider is mounted app-wide whereas NotificationCenter
+          // only exists on dashboard screens.
+          if (isClaimed) {
+            window.dispatchEvent(
+              new CustomEvent("prosync:notification", { detail: notification })
+            );
+          }
+
           if (!isClaimed) {
             // Another tab already showed this one.
           } else if (isPageVisible) {
             // Foreground: in-app toast only. No OS notification — showing both
             // is what made a single event feel like several.
+            // Honours the mute toggle in NotificationCenter's header.
             try {
-              const audio = new Audio('/notification.wav');
-              audio.volume = 0.5;
-              audio.play().catch(() => { /* autoplay policy — non-fatal */ });
-            } catch { /* no audio support — non-fatal */ }
+              if (localStorage.getItem('prosync-notification-sound') !== 'off') {
+                const audio = new Audio('/notification.wav');
+                audio.volume = 0.5;
+                audio.play().catch(() => { /* autoplay policy — non-fatal */ });
+              }
+            } catch { /* no audio/storage support — non-fatal */ }
 
             addToast({
               title: notification.title || 'Notification',

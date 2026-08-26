@@ -10,6 +10,8 @@ import { dashboardCache } from "../utils/cache";
 import { Worker } from "worker_threads";
 import path from "path";
 import { generateMasterExcelReport } from "../services/masterReportService";
+import { istStartOfDay, istEndOfDay, istDateKey } from "../utils/istTime";
+import logger from "../utils/logger";
 
 class ReportController {
   /**
@@ -18,13 +20,25 @@ class ReportController {
    */
   async downloadMasterReport(req: Request, res: Response) {
     try {
-      // Get period from query params, default to 'month'
+      // Get period from query params, default to 'month'.
+      // 'year' was missing here, so a year request silently fell back to 'month'
+      // and the user got the wrong data with no indication anything was ignored.
       const period = (req.query.period as string) || 'month';
-      const validPeriods = ['day', 'week', 'month', 'quarter', 'all'];
-      const selectedPeriod = validPeriods.includes(period) ? period : 'month';
+      const validPeriods = ['day', 'week', 'month', 'quarter', 'year', 'all'];
 
-      const buffer = await generateMasterExcelReport(selectedPeriod as any);
-      const fileName = `Master_Report_${selectedPeriod}_${moment().format("YYYY-MM-DD")}.xlsx`;
+      if (!validPeriods.includes(period)) {
+        return res.status(400).json({
+          message: `Unsupported period "${period}". Choose one of: ${validPeriods.join(', ')}.`,
+        });
+      }
+
+      const started = Date.now();
+      const buffer = await generateMasterExcelReport(period as any);
+      const fileName = `Master_Report_${period}_${moment().format("YYYY-MM-DD")}.xlsx`;
+
+      logger.info(
+        `Master report (${period}) generated in ${((Date.now() - started) / 1000).toFixed(1)}s`
+      );
 
       res.setHeader(
         "Content-Type",
@@ -34,9 +48,15 @@ class ReportController {
 
       res.send(Buffer.from(buffer as ArrayBuffer));
 
-    } catch (error) {
-      console.error("Error downloading master report:", error);
-      res.status(500).json({ message: "Internal server error" });
+    } catch (error: any) {
+      logger.error("Error downloading master report:", error);
+      // Return the actual reason. "Internal server error" gave the user nothing
+      // to act on and no way to tell a timeout from bad input.
+      res.status(500).json({
+        message: error?.message
+          ? `Report generation failed: ${error.message}`
+          : "Report generation failed for an unknown reason.",
+      });
     }
   }
 
@@ -1012,6 +1032,41 @@ class ReportController {
     }
   }
 
+  /**
+   * Employees on approved leave right now (IST calendar day).
+   * GET /report/leave/today
+   *
+   * The dashboard previously derived "On Leave Today" from /report/leave with a
+   * whole-MONTH window, so it showed the month's total leave count under a
+   * "today" label — 31 on a team of ~40, which reads as an outage.
+   */
+  async getLeaveTodayReport(req: Request, res: Response) {
+    try {
+      const dayStart = istStartOfDay();
+      const dayEnd = istEndOfDay();
+
+      const onLeave = await Leave.find({
+        status: "Approved",
+        isDeleted: { $ne: true },
+        // Overlaps today: started on or before end-of-day and ends on or after start-of-day.
+        from: { $lte: dayEnd },
+        to: { $gte: dayStart },
+      })
+        .select("employeeId employeeName type durationType from to")
+        .lean();
+
+      res.status(200).json({
+        message: "Successful",
+        date: istDateKey(),
+        count: onLeave.length,
+        employees: onLeave,
+      });
+    } catch (error) {
+      console.error("getLeaveTodayReport failed:", error);
+      res.status(500).json({ message: "Something went wrong" });
+    }
+  }
+
   async getEmployeeProgressReport(req: Request, res: Response) {
     try {
       const employees = await Employee.aggregate([
@@ -1033,6 +1088,9 @@ class ReportController {
         res.status(200).json({
           message: 'Successful',
           report: employees,
+          // Overall headcount. The Team tab needs a total, and summing the
+          // department groups client-side duplicated logic that belongs here.
+          totalEmployees: employees.reduce((sum: number, d: any) => sum + (d.totalEmployees || 0), 0),
           noOfRecord: employees.length
         });
       }

@@ -210,8 +210,6 @@ export const getUserNotifications = async (
     skip: number = 0
 ) => {
     try {
-        console.log(`🔍 getUserNotifications called for userId: ${userOrEmployeeId}`);
-
         // ✅ SIMPLIFIED: Convert to ObjectId (schema uses ObjectId for userId)
         let userIdObjectId: Types.ObjectId;
         try {
@@ -224,9 +222,12 @@ export const getUserNotifications = async (
             };
         }
 
-        // ✅ CLEAN QUERY: Only use userId as ObjectId (matches schema definition)
-        const userQuery = { userId: userIdObjectId };
-        console.log(`📋 Query: ${JSON.stringify(userQuery)}`);
+        // Snoozed notifications are hidden until their time passes. `$lte: now`
+        // brings them back automatically — no sweeper job needed.
+        const notSnoozed = {
+            $or: [{ snoozedUntil: null }, { snoozedUntil: { $exists: false } }, { snoozedUntil: { $lte: new Date() } }],
+        };
+        const userQuery = { userId: userIdObjectId, ...notSnoozed };
 
         // Fetch notifications
         const notifications = await Notification.find(userQuery)
@@ -235,24 +236,11 @@ export const getUserNotifications = async (
             .skip(skip)
             .lean();
 
-        console.log(`📬 Found ${notifications.length} notifications`);
-        if (notifications.length > 0) {
-            console.log(`📨 First notification: read=${notifications[0].read}, _id=${notifications[0]._id}`);
-        }
-
         // ✅ SIMPLIFIED UNREAD COUNT: Single clean query
-        const unreadQuery = { userId: userIdObjectId, read: { $ne: true } };
+        // The badge must match the list: counting snoozed items would show a
+        // number the user cannot find anything behind.
+        const unreadQuery = { userId: userIdObjectId, read: { $ne: true }, ...notSnoozed };
         const unreadCount = await Notification.countDocuments(unreadQuery);
-        console.log(`🔔 Unread count: ${unreadCount} (query: ${JSON.stringify(unreadQuery)})`);
-
-        // Debug: Show read distribution in returned notifications
-        const readStats = {
-            returned: notifications.length,
-            readTrue: notifications.filter((n: any) => n.read === true).length,
-            readFalse: notifications.filter((n: any) => n.read === false).length,
-            readNull: notifications.filter((n: any) => n.read === null || n.read === undefined).length,
-        };
-        console.log(`📊 [DEBUG] Read stats in returned docs:`, JSON.stringify(readStats));
 
         return {
             success: true,

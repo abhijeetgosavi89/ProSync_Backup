@@ -1,3 +1,18 @@
+// ⏰ CRITICAL: Pin the process timezone BEFORE anything else runs.
+//
+// ProSync is an IST-only product, but large parts of the codebase compute day
+// boundaries with plain `new Date(...)`, `setHours(0,0,0,0)` and
+// `.toISOString().split('T')[0]`. Those all resolve against the *host* timezone,
+// which is UTC on most deployment targets (Render, Docker, CI). On a UTC host
+// "start of today" evaluated to 00:00 UTC = 05:30 IST, so the last 5½ hours of
+// every Indian day fell into the next bucket — the off-by-one-day symptom seen
+// on leave, attendance and reports.
+//
+// This must precede every other import: modules that capture dates at load time
+// would otherwise bake in the wrong zone. Prefer `src/utils/istTime.ts` in new
+// code; this line makes the existing untyped call sites correct in the meantime.
+process.env.TZ = process.env.TZ || "Asia/Kolkata";
+
 import dotenv from "dotenv";
 // CRITICAL: Load environment variables BEFORE any other imports
 dotenv.config();
@@ -128,15 +143,21 @@ app.use("/uploads/forum", express.static("uploads/forum"));
 // ═══════════════════════════════════════════════════════════════
 // 5. GRACEFUL SHUTDOWN
 // ═══════════════════════════════════════════════════════════════
-process.on("SIGINT", () => {
-  logger.info("Received SIGINT, shutting down gracefully");
+// The chart renderer keeps a headless Chromium alive between renders; without
+// closing it here, restarts leak a browser process each time.
+const shutdown = async (signal: string) => {
+  logger.info(`Received ${signal}, shutting down gracefully`);
+  try {
+    const { closeChartBrowser } = await import("./services/chartRenderService");
+    await closeChartBrowser();
+  } catch {
+    /* nothing to close */
+  }
   process.exit(0);
-});
+};
 
-process.on("SIGTERM", () => {
-  logger.info("Received SIGTERM, shutting down gracefully");
-  process.exit(0);
-});
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
 // ═══════════════════════════════════════════════════════════════
 // 6. WEBSOCKET SETUP

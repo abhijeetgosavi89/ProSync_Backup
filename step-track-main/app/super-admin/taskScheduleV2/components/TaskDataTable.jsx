@@ -131,12 +131,12 @@ const TaskDataTable = ({
     permissions,
     onViewHistory,
     quickFilter = "all",
-    groupByClient = false, 
+    groupByClient = false,
     canEditCompleted = false,
 
     // Row click handler — opens Task Detail Drawer (separate from full editor)
     onRowClick,
-    
+
     // API Pagination props
     page = 1,
     onPageChange,
@@ -157,7 +157,7 @@ const TaskDataTable = ({
     const [columnFilters, setColumnFilters] = useState([]);
     const [columnVisibility, setColumnVisibility] = useState({ createdAt: false, comments: false, lifecycleStage: false });
     const [rowSelection, setRowSelection] = useState({});
-    
+
     // Live update flash state
     const [flashingRowId, setFlashingRowId] = useState(null);
 
@@ -186,7 +186,7 @@ const TaskDataTable = ({
 
     // Calculated state for manual pagination
     const pageCount = apiPagination ? Math.ceil(totalCount / limit) : undefined;
-    const paginationState = apiPagination 
+    const paginationState = apiPagination
         ? { pageIndex: page - 1, pageSize: limit }
         : clientPagination;
 
@@ -623,7 +623,7 @@ const TaskDataTable = ({
 
                     if (isCompleted) {
                         const completedText = validCompletedDate ? format(validCompletedDate, "MMM dd") : "N/A";
-                        
+
                         let completedColor = "text-foreground font-semibold";
                         if (effectiveDueDate && validCompletedDate) {
                             const compStr = format(validCompletedDate, "yyyy-MM-dd");
@@ -1101,7 +1101,7 @@ const TaskDataTable = ({
         onRowSelectionChange: setRowSelection,
         onGlobalFilterChange: setGlobalFilter,
         manualFiltering: apiPagination, // Ensure server-side search results aren't filtered again on client
-        
+
         // Manual Pagination support
         manualPagination: apiPagination,
         pageCount: pageCount,
@@ -1126,7 +1126,7 @@ const TaskDataTable = ({
                 typeof updater === 'function' ? updater(previousPagination) : updater
             );
         },
-        
+
         globalFilterFn: (row, columnId, filterValue) => {
             const project = row.original.project;
             const search = filterValue.toLowerCase();
@@ -1134,7 +1134,7 @@ const TaskDataTable = ({
             // Check if search matches any linked projects
             const projectNumber = project?.projectNumber || "";
             const isMatch = (str) => str?.toLowerCase().includes(search);
-            
+
             // Generate all linked project numbers and see if ANY of them match the search text.
             // Alternatively, if the search text is a project number that's linked to this row's project!
             const allLinkedNumbers = getLinkedProjectNumbers(projectNumber);
@@ -1176,7 +1176,7 @@ const TaskDataTable = ({
         allFilteredSortedRows.forEach((row) => {
             const clientName = row.getValue("clientGroup");
             const task = row.original;
-            
+
             if (!statsByClient.has(clientName)) {
                 statsByClient.set(clientName, {
                     total: 0,
@@ -1189,18 +1189,18 @@ const TaskDataTable = ({
                     completed: 0
                 });
             }
-            
+
             const s = statsByClient.get(clientName);
             s.total++;
-            
+
             const status = task.draftingStatus;
             if (status === "In Progress") s.inProgress++;
             else if (status === "Not Started") s.notStarted++;
             else if (status === "On Hold") s.onHold++;
             else if (status === "Completed" || status === "Delivered") s.completed++;
-            
+
             if (task.priority === "High" || task.priority === "Urgent") s.highPriority++;
-            
+
             const dueDate = task.dueDateByClient || task.dueDate;
             if (dueDate) {
                 const daysLeft = differenceInCalendarDays(new Date(dueDate), now);
@@ -1222,19 +1222,19 @@ const TaskDataTable = ({
         if (totalPages > 0 && currentPage >= totalPages) {
             table.setPageIndex(Math.max(0, totalPages - 1));
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [apiPagination, filteredData.length]);
 
     // === VIRTUAL SCROLLING LOGIC ===
     const parentRef = React.useRef(null);
-    
+
     // Flatten rows and group headers into a single virtualizable list
     const paginatedRows = table.getPaginationRowModel().rows;
     const virtualRows = useMemo(() => {
         const result = [];
         let lastClient = null;
         const rows = paginatedRows;
-        
+
         rows.forEach((row, index) => {
             const currentClient = row.getValue("clientGroup");
             if (groupByClient && currentClient !== lastClient) {
@@ -1242,25 +1242,25 @@ const TaskDataTable = ({
                 // so Per Client badges remain accurate across pagination.
                 const stats = clientStatsMap.get(currentClient) || { total: 0 };
                 const firstRowIdForClient = row.id;
-                result.push({ 
-                    type: 'header', 
-                    client: currentClient, 
+                result.push({
+                    type: 'header',
+                    client: currentClient,
                     stats: stats,
                     id: `header-${currentClient}-${firstRowIdForClient}`
                 });
                 lastClient = currentClient;
             }
-            
+
             // Check if this is the last task in its group for the tree branch logic
             const nextClient = index < rows.length - 1 ? rows[index + 1].getValue("clientGroup") : null;
             const isLastInGroup = groupByClient && currentClient !== nextClient;
 
-            result.push({ 
-                type: 'row', 
-                row, 
-                index, 
+            result.push({
+                type: 'row',
+                row,
+                index,
                 isLastInGroup,
-                id: row.id 
+                id: row.id
             });
         });
         return result;
@@ -1277,7 +1277,7 @@ const TaskDataTable = ({
         // columns stop shivering when scrolling to the end of the list.
         measureElement:
             typeof window !== 'undefined' &&
-            navigator.userAgent.indexOf('Firefox') === -1
+                navigator.userAgent.indexOf('Firefox') === -1
                 ? (element) => element?.getBoundingClientRect().height
                 : undefined,
         overscan: 10,
@@ -1465,7 +1465,7 @@ const TaskDataTable = ({
             </div>
 
             {/* Enhanced Table */}
-            <div 
+            <div
                 ref={parentRef}
                 className="rounded-b-xl border border-t-0 border-gray-200 dark:border-gray-700 overflow-auto shadow-sm max-h-[70vh] relative"
             >
@@ -1496,112 +1496,112 @@ const TaskDataTable = ({
                                         <td colSpan={columns.length} />
                                     </tr>
                                 )}
-                                
-                                    {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-                                        const item = virtualRows[virtualRow.index];
-                                        
-                                        if (item.type === 'header') {
-                                            return (
-                                                <TableRow 
-                                                    key={item.id}
-                                                    className="bg-gradient-to-r from-indigo-50/80 via-blue-50/60 to-transparent dark:from-indigo-950/40 dark:via-blue-950/30 dark:to-transparent border-none sticky top-[40px] z-10"
-                                                >
-                                                    <TableCell colSpan={columns.length} className="py-3 px-4">
-                                                        <div className="flex items-center gap-3">
-                                                            <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-blue-500 shadow-lg shadow-indigo-500/20 text-white font-bold">
-                                                                <Filter className="w-4 h-4" />
-                                                            </div>
-                                                            <div className="flex flex-wrap items-center gap-1.5 ml-2">
-                                                                <h3 className="text-base font-semibold text-indigo-700 dark:text-indigo-300 mr-2">
-                                                                    {item.client || "Uncategorized"}
-                                                                </h3>
-                                                                                                       {/* Total */}
-                                                                <Badge variant="outline" className="bg-indigo-50/50 dark:bg-indigo-900/20 border-indigo-200/50 text-[10px] h-5 px-1.5">
-                                                                    <span className="font-bold mr-1">{item.stats.total}</span>
-                                                                    <span className="opacity-70">Total</span>
-                                                                </Badge>
-                                                            </div>
-                                                        </div>
-                                                    </TableCell>
-                                                </TableRow>
-                                            );
-                                        }
 
-                                        const row = item.row;
-                                        const task = row.original;
-                                        const isCompleted = task.draftingStatus === "Completed" || task.draftingStatus === "Delivered";
-                                        const dueDate = task.dueDateByClient || task.dueDate;
-                                        const daysLeft = dueDate ? differenceInCalendarDays(new Date(dueDate), now) : null;
+                                {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                                    const item = virtualRows[virtualRow.index];
 
-                                        // ✅ Extended Task Logic: Work exists beyond the due date
-                                        const isExtended = !isCompleted && dueDate && (task.employee || []).some(emp => 
-                                            (emp.workLogs || []).some(log => {
-                                                const logDate = startOfDay(new Date(log.date));
-                                                const dueDateObj = startOfDay(new Date(dueDate));
-                                                const h = parseFloat(log.hours) || 0;
-                                                const qh = parseFloat(log.qcHours) || 0;
-                                                return logDate > dueDateObj && (h > 0 || qh > 0);
-                                            })
-                                        );
-
-                                        let rowHighlightClass = "";
-                                        if (!isCompleted) {
-                                            if (daysLeft !== null && daysLeft < 0) {
-                                                rowHighlightClass = "bg-red-100/90 dark:bg-red-900/30 hover:bg-red-200/90 dark:hover:bg-red-900/40 border-l-4 border-l-red-600 shadow-[inset_4px_0_15px_-4px_rgba(220,38,38,0.3)]";
-                                            } else if (task.draftingStatus === "On Hold") {
-                                                rowHighlightClass = "bg-purple-100/90 dark:bg-purple-900/30 hover:bg-purple-200/90 dark:hover:bg-purple-900/40 border-l-4 border-l-purple-600 shadow-[inset_4px_0_15px_-4px_rgba(147,51,234,0.3)]";
-                                            } else if (isExtended) {
-                                                // ✅ Extended Task: Elegant Pink/Magenta
-                                                rowHighlightClass = "bg-pink-100/90 dark:bg-pink-900/30 hover:bg-pink-200/90 dark:hover:bg-pink-900/40 border-l-4 border-l-pink-600 shadow-[inset_4px_0_15px_-4px_rgba(219,39,119,0.3)]";
-                                            } else if (daysLeft === 0) {
-                                                rowHighlightClass = "bg-blue-100/90 dark:bg-blue-900/30 hover:bg-blue-200/90 dark:hover:bg-blue-900/40 border-l-4 border-l-blue-600 shadow-[inset_4px_0_15px_-4px_rgba(37,99,235,0.3)]";
-                                            } else if (task.draftingStatus === "Not Started" || task.draftingStatus === "Pending") {
-                                                rowHighlightClass = "bg-yellow-100/90 dark:bg-yellow-900/30 hover:bg-yellow-200/90 dark:hover:bg-yellow-900/40 border-l-4 border-l-yellow-600 shadow-[inset_4px_0_15px_-4px_rgba(202,138,4,0.3)]";
-                                            }
-                                        }
-
+                                    if (item.type === 'header') {
                                         return (
-                                            <tr
+                                            <TableRow
                                                 key={item.id}
-                                                data-state={row.getIsSelected() && "selected"}
-                                                className={cn(
-                                                    "cursor-pointer border-b border-gray-200 dark:border-gray-700",
-                                                    "transition-all duration-300",
-                                                    rowHighlightClass || (item.index % 2 === 0 ? "bg-white dark:bg-gray-800" : "bg-gray-50/30 dark:bg-gray-800/50"),
-                                                    !rowHighlightClass && "hover:bg-blue-50/50 dark:hover:bg-blue-900/20",
-                                                    groupByClient && !rowHighlightClass && "border-l-2 border-l-indigo-200 dark:border-l-indigo-800",
-                                                    flashingRowId === row.original._id && "ring-2 ring-green-400 bg-green-50/80 dark:bg-green-900/40 transform scale-[1.002] z-50 shadow-md transition-all duration-500"
-                                                )}
-                                                onClick={() => (onRowClick ?? onEdit)?.(row.original)}
-                                                // Callback ref: pass the raw <tr> DOM node to the virtualizer
-                                                // so it can measure actual rendered heights and prevent
-                                                // the bottom-spacer from jumping (column shiver fix).
-                                                ref={(node) => {
-                                                    if (node) {
-                                                        node.setAttribute('data-index', virtualRow.index);
-                                                        rowVirtualizer.measureElement(node);
-                                                    }
-                                                }}
+                                                className="bg-gradient-to-r from-indigo-50/80 via-blue-50/60 to-transparent dark:from-indigo-950/40 dark:via-blue-950/30 dark:to-transparent border-none sticky top-[40px] z-10"
                                             >
-                                                {row.getVisibleCells().map((cell, cellIndex) => (
-                                                    <td key={cell.id} className={cn("p-4 py-3 text-center align-middle border-x border-gray-200 dark:border-gray-700 first:border-l-0 last:border-r-0", cellIndex === 0 && groupByClient && "relative")}>
-                                                        {cellIndex === 0 && groupByClient && (
-                                                            <span className="absolute left-0 top-1/2 -translate-y-1/2 text-indigo-300 dark:text-indigo-700 text-sm font-mono pl-1 select-none">
-                                                                {item.isLastInGroup ? "└─" : "├─"}
-                                                            </span>
-                                                        )}
-                                                        <div className={cellIndex === 0 && groupByClient ? "pl-6 text-left" : ""}>
-                                                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                                <TableCell colSpan={columns.length} className="py-3 px-4">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-blue-500 shadow-lg shadow-indigo-500/20 text-white font-bold">
+                                                            <Filter className="w-4 h-4" />
                                                         </div>
-                                                    </td>
-                                                ))}
-                                            </tr>
+                                                        <div className="flex flex-wrap items-center gap-1.5 ml-2">
+                                                            <h3 className="text-base font-semibold text-indigo-700 dark:text-indigo-300 mr-2">
+                                                                {item.client || "Uncategorized"}
+                                                            </h3>
+                                                            {/* Total */}
+                                                            <Badge variant="outline" className="bg-indigo-50/50 dark:bg-indigo-900/20 border-indigo-200/50 text-[10px] h-5 px-1.5">
+                                                                <span className="font-bold mr-1">{item.stats.total}</span>
+                                                                <span className="opacity-70">Total</span>
+                                                            </Badge>
+                                                        </div>
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
                                         );
-                                    })}
+                                    }
+
+                                    const row = item.row;
+                                    const task = row.original;
+                                    const isCompleted = task.draftingStatus === "Completed" || task.draftingStatus === "Delivered";
+                                    const dueDate = task.dueDateByClient || task.dueDate;
+                                    const daysLeft = dueDate ? differenceInCalendarDays(new Date(dueDate), now) : null;
+
+                                    // ✅ Extended Task Logic: Work exists beyond the due date
+                                    const isExtended = !isCompleted && dueDate && (task.employee || []).some(emp =>
+                                        (emp.workLogs || []).some(log => {
+                                            const logDate = startOfDay(new Date(log.date));
+                                            const dueDateObj = startOfDay(new Date(dueDate));
+                                            const h = parseFloat(log.hours) || 0;
+                                            const qh = parseFloat(log.qcHours) || 0;
+                                            return logDate > dueDateObj && (h > 0 || qh > 0);
+                                        })
+                                    );
+
+                                    let rowHighlightClass = "";
+                                    if (!isCompleted) {
+                                        if (daysLeft !== null && daysLeft < 0) {
+                                            rowHighlightClass = "bg-red-100/90 dark:bg-red-900/30 hover:bg-red-200/90 dark:hover:bg-red-900/40 border-l-4 border-l-red-600 shadow-[inset_4px_0_15px_-4px_rgba(220,38,38,0.3)]";
+                                        } else if (task.draftingStatus === "On Hold") {
+                                            rowHighlightClass = "bg-purple-100/90 dark:bg-purple-900/30 hover:bg-purple-200/90 dark:hover:bg-purple-900/40 border-l-4 border-l-purple-600 shadow-[inset_4px_0_15px_-4px_rgba(147,51,234,0.3)]";
+                                        } else if (isExtended) {
+                                            // ✅ Extended Task: Elegant Pink/Magenta
+                                            rowHighlightClass = "bg-pink-100/90 dark:bg-pink-900/30 hover:bg-pink-200/90 dark:hover:bg-pink-900/40 border-l-4 border-l-pink-600 shadow-[inset_4px_0_15px_-4px_rgba(219,39,119,0.3)]";
+                                        } else if (daysLeft === 0) {
+                                            rowHighlightClass = "bg-blue-100/90 dark:bg-blue-900/30 hover:bg-blue-200/90 dark:hover:bg-blue-900/40 border-l-4 border-l-blue-600 shadow-[inset_4px_0_15px_-4px_rgba(37,99,235,0.3)]";
+                                        } else if (task.draftingStatus === "Not Started" || task.draftingStatus === "Pending") {
+                                            rowHighlightClass = "bg-yellow-100/90 dark:bg-yellow-900/30 hover:bg-yellow-200/90 dark:hover:bg-yellow-900/40 border-l-4 border-l-yellow-600 shadow-[inset_4px_0_15px_-4px_rgba(202,138,4,0.3)]";
+                                        }
+                                    }
+
+                                    return (
+                                        <tr
+                                            key={item.id}
+                                            data-state={row.getIsSelected() && "selected"}
+                                            className={cn(
+                                                "cursor-pointer border-b border-gray-200 dark:border-gray-700",
+                                                "transition-all duration-300",
+                                                rowHighlightClass || (item.index % 2 === 0 ? "bg-white dark:bg-gray-800" : "bg-gray-50/30 dark:bg-gray-800/50"),
+                                                !rowHighlightClass && "hover:bg-blue-50/50 dark:hover:bg-blue-900/20",
+                                                groupByClient && !rowHighlightClass && "border-l-2 border-l-indigo-200 dark:border-l-indigo-800",
+                                                flashingRowId === row.original._id && "ring-2 ring-green-400 bg-green-50/80 dark:bg-green-900/40 transform scale-[1.002] z-50 shadow-md transition-all duration-500"
+                                            )}
+                                            onClick={() => (onRowClick ?? onEdit)?.(row.original)}
+                                            // Callback ref: pass the raw <tr> DOM node to the virtualizer
+                                            // so it can measure actual rendered heights and prevent
+                                            // the bottom-spacer from jumping (column shiver fix).
+                                            ref={(node) => {
+                                                if (node) {
+                                                    node.setAttribute('data-index', virtualRow.index);
+                                                    rowVirtualizer.measureElement(node);
+                                                }
+                                            }}
+                                        >
+                                            {row.getVisibleCells().map((cell, cellIndex) => (
+                                                <td key={cell.id} className={cn("p-4 py-3 text-center align-middle border-x border-gray-200 dark:border-gray-700 first:border-l-0 last:border-r-0", cellIndex === 0 && groupByClient && "relative")}>
+                                                    {cellIndex === 0 && groupByClient && (
+                                                        <span className="absolute left-0 top-1/2 -translate-y-1/2 text-indigo-300 dark:text-indigo-700 text-sm font-mono pl-1 select-none">
+                                                            {item.isLastInGroup ? "└─" : "├─"}
+                                                        </span>
+                                                    )}
+                                                    <div className={cellIndex === 0 && groupByClient ? "pl-6 text-left" : ""}>
+                                                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                                    </div>
+                                                </td>
+                                            ))}
+                                        </tr>
+                                    );
+                                })}
 
                                 {/* Virtual Spacer Bottom */}
                                 {rowVirtualizer.getTotalSize() - (rowVirtualizer.getVirtualItems().at(-1)?.end || 0) > 0 && (
-                                    <tr 
+                                    <tr
                                         style={{ height: `${rowVirtualizer.getTotalSize() - (rowVirtualizer.getVirtualItems().at(-1)?.end || 0)}px` }}
                                         className="hover:bg-transparent border-none"
                                     >

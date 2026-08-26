@@ -794,7 +794,8 @@ export const sendTaskUpdatePushNotification = async (
   employeeIds: string[],
   projectName: string,
   updateType: 'modified' | 'cancelled' | 'completed',
-  taskId: string
+  taskId: string,
+  changeSummary?: string
 ) => {
   try {
     if (employeeIds.length === 0) {
@@ -807,13 +808,17 @@ export const sendTaskUpdatePushNotification = async (
       completed: '✅ Task Completed',
     };
 
+    const bodyText = changeSummary
+      ? `${projectName} has been ${updateType}\n${changeSummary}`
+      : `${projectName} has been ${updateType}`;
+
     // Use Web Push service instead of Firebase FCM
     const result = await sendPushToUsers(
       employeeIds,
       {
         title: titles[updateType],
-        body: `${projectName} has been ${updateType}`,
-        url: `/live/taskSchedule/${taskId}`,
+        body: bodyText,
+        url: `/employee/task/${taskId}`,
         category: NotificationCategory.TASK,
         data: {
           type: `task-${updateType}`,
@@ -874,5 +879,54 @@ export const sendUrgentNotification = async (
   } catch (error) {
     console.error('Error sending urgent notification:', error);
     throw error;
+  }
+};
+
+// ============================================
+// SNOOZE
+// ============================================
+
+/**
+ * Snooze a notification for N minutes.
+ * POST /notification/snooze/:notificationId   { minutes }
+ *
+ * Deliberately distinct from delete: a reminder someone isn't ready to act on
+ * should come back, not disappear. Passing 0 un-snoozes.
+ */
+export const snoozeNotification = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { notificationId } = req.params;
+    const minutes = Number(req.body?.minutes);
+
+    if (!Number.isFinite(minutes) || minutes < 0 || minutes > 60 * 24 * 30) {
+      res.status(400).json({
+        success: false,
+        message: "`minutes` must be between 0 (un-snooze) and 43200 (30 days).",
+      });
+      return;
+    }
+
+    const NotificationModel = (await import("../models/notificationModel/notification.model")).default;
+
+    const updated = await NotificationModel.findOneAndUpdate(
+      // Scope to the caller so one user cannot snooze another's notification.
+      { _id: notificationId, userId: (req as any).user?._id },
+      { $set: { snoozedUntil: minutes > 0 ? new Date(Date.now() + minutes * 60_000) : null } },
+      { new: true }
+    );
+
+    if (!updated) {
+      res.status(404).json({ success: false, message: "Notification not found" });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      snoozedUntil: updated.snoozedUntil,
+      message: minutes > 0 ? `Snoozed for ${minutes} minute(s).` : "Snooze cleared.",
+    });
+  } catch (error: any) {
+    console.error("Snooze notification error:", error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };

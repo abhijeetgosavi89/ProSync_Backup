@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
+
+/** Persisted collapse state for the metrics panel. */
+const STATS_PANEL_KEY = "prosync-schedule-stats-open";
 import { useSelector } from "react-redux";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +34,8 @@ import {
     Kanban,
     Activity,
     Terminal, // Added for IT Tasks
+    ChevronUp,
+    ChevronDown,
 } from "lucide-react";
 import {
     differenceInCalendarDays,
@@ -150,7 +155,7 @@ export default function EnhancedModernTaskView({
     onSearchChange,
     quickFilter = "all",
     onQuickFilterChange,
-    
+
     // Pagination props
     activePage,
     onActivePageChange,
@@ -179,6 +184,28 @@ export default function EnhancedModernTaskView({
     const [customDateRange, setCustomDateRange] = useState({ from: null, to: null });
     const [groupByClient, setGroupByClient] = useState(false);
     const [clientFilter, setClientFilter] = useState("all");
+
+    /**
+     * Stats panel collapse.
+     *
+     * The metrics + client breakdown block occupies roughly a third of the
+     * viewport before a single task row is visible. Collapsing it is persisted
+     * per user, because someone who works from the task list wants it collapsed
+     * every day, not once per session.
+     */
+    const [statsPanelOpen, setStatsPanelOpen] = useState(true);
+
+    useEffect(() => {
+        const saved = localStorage.getItem(STATS_PANEL_KEY);
+        if (saved !== null) setStatsPanelOpen(saved === "true");
+    }, []);
+
+    const toggleStatsPanel = useCallback(() => {
+        setStatsPanelOpen((prev) => {
+            localStorage.setItem(STATS_PANEL_KEY, String(!prev));
+            return !prev;
+        });
+    }, []);
 
     // Real-time WebSocket connection state
     const isConnected = useIsWebSocketConnected();
@@ -585,7 +612,7 @@ export default function EnhancedModernTaskView({
                 // ✅ Extended Task Detection
                 if (dueDate) {
                     const dueDateObj = startOfDay(new Date(dueDate));
-                    const isExt = (task.employee || []).some(emp => 
+                    const isExt = (task.employee || []).some(emp =>
                         (emp.workLogs || []).some(log => {
                             const logDate = startOfDay(new Date(log.date));
                             const h = parseFloat(log.hours) || 0;
@@ -799,14 +826,14 @@ export default function EnhancedModernTaskView({
         // Helper to check if task matches date filter
         const matchesDateFilter = (taskOrDate) => {
             if (dateFilter === "all") return true;
-            
+
             let date;
             if (taskOrDate instanceof Date) {
                 date = taskOrDate;
             } else {
                 date = getTaskDateForDateFilter(taskOrDate);
             }
-            
+
             if (!date) return false;
             const today = new Date();
             switch (dateFilter) {
@@ -872,7 +899,7 @@ export default function EnhancedModernTaskView({
                         count: data.count || 0
                     }))
                     .filter(c => (c.total || 0) > 0);
-                
+
                 // Add IT to client breakdown when backend omits it but we have hours
                 if (itHours > 0 && !clientHoursList.some(c => c.name === "IT")) {
                     clientHoursList.push({
@@ -1085,279 +1112,332 @@ export default function EnhancedModernTaskView({
 
     return (
         <div className="flex flex-col gap-4 animate-in fade-in duration-300">
-            {/* === CONSOLIDATED HIGH-DENSITY DASHBOARD === */}
-            <div className="w-full flex flex-col gap-3 p-3 rounded-2xl bg-white/50 dark:bg-gray-900/40 backdrop-blur-2xl border border-white/20 dark:border-gray-800/50 shadow-[0_8px_32px_rgba(0,0,0,0.08)] overflow-hidden transition-all duration-500">
-                
-                {/* Metrics Row: Spans entire width */}
-                <div className="flex flex-wrap lg:flex-nowrap items-stretch justify-between gap-3 w-full">
-                    
-                    {/* 1. CRITICAL GROUP (High Urgency) - Subtle Red Glow */}
-                    <div className="flex flex-1 items-center gap-2 p-1.5 rounded-2xl bg-red-50/20 dark:bg-red-950/10 border border-red-200/40 dark:border-red-900/30 shadow-[0_0_15px_rgba(239,68,68,0.05)]">
-                        {/* Due Today */}
-                        <div
-                            className={cn(
-                                "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
-                                quickFilter === "dueToday" 
-                                    ? "bg-blue-100/80 border-blue-300 dark:bg-blue-900/30 ring-2 ring-blue-300/30" 
-                                    : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-blue-200"
-                            )}
-                            onClick={() => onQuickFilterChange?.("dueToday")}
-                        >
-                            <div className="flex flex-col items-center justify-center text-center">
-                                <div className="p-1.5 rounded-lg bg-blue-500/10 mb-1">
-                                    <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                                </div>
-                                <p className="text-2xl font-black text-blue-600 dark:text-blue-400 leading-none">{displayMetrics.dueToday}</p>
-                                <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">Due Today</p>
-                            </div>
-                        </div>
+            {/* === CONSOLIDATED HIGH-DENSITY DASHBOARD (collapsible) === */}
+            {!statsPanelOpen ? (
+                /* Collapsed: one slim strip. The four numbers people actually
+                   act on stay visible — hiding them entirely just forces an
+                   expand/collapse cycle every time someone needs a count. */
+                <div className="w-full flex items-center gap-3 px-3 py-2 rounded-xl bg-white/50 dark:bg-gray-900/40 backdrop-blur-2xl border border-white/20 dark:border-gray-800/50">
+                    <button
+                        type="button"
+                        onClick={toggleStatsPanel}
+                        className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors"
+                        title="Show stats panel"
+                    >
+                        <ChevronDown className="w-4 h-4" />
+                        Stats
+                    </button>
 
-                        {/* High Priority */}
-                        <div
-                            className={cn(
-                                "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
-                                quickFilter === "highPriority" 
-                                    ? "bg-indigo-100/80 border-indigo-300 dark:bg-indigo-900/30 ring-2 ring-indigo-300/30" 
-                                    : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-indigo-200"
-                            )}
-                            onClick={() => onQuickFilterChange?.("highPriority")}
-                        >
-                            <div className="flex flex-col items-center justify-center text-center">
-                                <div className="p-1.5 rounded-lg bg-indigo-500/10 mb-1">
-                                    <TrendingUp className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                                </div>
-                                <p className="text-2xl font-black text-indigo-600 dark:text-indigo-400 leading-none">{displayMetrics.highPriorityCount}</p>
-                                <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">High Priority</p>
-                            </div>
-                        </div>
-
-                        {/* Overdue */}
-                        <div
-                            className={cn(
-                                "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
-                                quickFilter === "overdue" 
-                                    ? "bg-red-100/80 border-red-300 dark:bg-red-900/30 ring-2 ring-red-300/30" 
-                                    : displayMetrics.overdueCount > 0 ? "bg-red-50/50 border-red-200" : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-red-200"
-                            )}
-                            onClick={() => onQuickFilterChange?.("overdue")}
-                        >
-                            <div className="flex flex-col items-center justify-center text-center">
-                                <div className={cn("p-1.5 rounded-lg mb-1", displayMetrics.overdueCount > 0 ? "bg-red-500/10" : "bg-gray-500/10")}>
-                                    <AlertTriangle className={cn("w-4 h-4", displayMetrics.overdueCount > 0 ? "text-red-600 dark:text-red-400" : "text-gray-400")} />
-                                </div>
-                                <p className={cn("text-2xl font-black leading-none", displayMetrics.overdueCount > 0 ? "text-red-600 dark:text-red-400" : "text-gray-400")}>{displayMetrics.overdueCount}</p>
-                                <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">Overdue</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* 2. OPERATIONAL GROUP (Task Pipeline) - Indigo Accents */}
-                    <div className="flex flex-[1.5] items-center gap-2 p-1.5 rounded-2xl bg-indigo-50/20 dark:bg-indigo-950/10 border border-indigo-200/40 dark:border-indigo-900/30">
-                        {/* In Progress */}
-                        <div
-                            className={cn(
-                                "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
-                                quickFilter === "inProgress" ? "bg-blue-100/80 border-blue-300 dark:bg-blue-900/30 ring-2 ring-blue-300/30" : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-blue-200"
-                            )}
-                            onClick={() => onQuickFilterChange?.("inProgress")}
-                        >
-                            <div className="flex flex-col items-center justify-center text-center">
-                                <div className="p-1.5 rounded-lg bg-blue-500/10 mb-1">
-                                    <Zap className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                                </div>
-                                <p className="text-2xl font-black text-blue-600 dark:text-blue-400 leading-none">{displayMetrics.inProgress}</p>
-                                <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">In Progress</p>
-                            </div>
-                        </div>
-
-                        {/* Not Started */}
-                        <div
-                            className={cn(
-                                "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
-                                quickFilter === "notStarted" ? "bg-yellow-100/80 border-yellow-300 dark:bg-yellow-900/30 ring-2 ring-yellow-300/30" : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-yellow-200"
-                            )}
-                            onClick={() => onQuickFilterChange?.("notStarted")}
-                        >
-                            <div className="flex flex-col items-center justify-center text-center">
-                                <div className="p-1.5 rounded-lg bg-yellow-500/10 mb-1">
-                                    <Clock className="w-4 h-4 text-yellow-600 dark:text-yellow-400" />
-                                </div>
-                                <p className="text-2xl font-black text-yellow-600 dark:text-yellow-400 leading-none">{displayMetrics.notStarted}</p>
-                                <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">Not Started</p>
-                            </div>
-                        </div>
-
-                        {/* On Hold */}
-                        <div
-                            className={cn(
-                                "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
-                                quickFilter === "onHold" ? "bg-purple-100/80 border-purple-300 dark:bg-purple-900/30 ring-2 ring-purple-300/30" : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-purple-200"
-                            )}
-                            onClick={() => onQuickFilterChange?.("onHold")}
-                        >
-                            <div className="flex flex-col items-center justify-center text-center">
-                                <div className="p-1.5 rounded-lg bg-purple-500/10 mb-1">
-                                    <Timer className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                                </div>
-                                <p className="text-2xl font-black text-purple-600 dark:text-purple-400 leading-none">{displayMetrics.onHold}</p>
-                                <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">On Hold</p>
-                            </div>
-                        </div>
-
-                        {/* Extended Tasks */}
-                        <div
-                            className={cn(
-                                "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
-                                quickFilter === "extended" 
-                                    ? "bg-pink-100/80 border-pink-300 dark:bg-pink-900/30 ring-2 ring-pink-300/30" 
-                                    : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-pink-200"
-                            )}
-                            onClick={() => onQuickFilterChange?.("extended")}
-                        >
-                            <div className="flex flex-col items-center justify-center text-center">
-                                <div className="p-1.5 rounded-lg bg-pink-500/10 mb-1">
-                                    <Activity className="w-4 h-4 text-pink-600 dark:text-pink-400" />
-                                </div>
-                                <p className="text-2xl font-black text-pink-600 dark:text-pink-400 leading-none">{displayMetrics.extendedCount}</p>
-                                <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">Extended</p>
-                            </div>
-                        </div>
-
-                        {/* Completed */}
-                        <div
-                            className={cn(
-                                "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
-                                quickFilter === "completed" ? "bg-green-100/80 border-green-300 dark:bg-green-900/30 ring-2 ring-green-300/30" : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-green-200"
-                            )}
-                            onClick={() => onQuickFilterChange?.("completed")}
-                        >
-                            <div className="flex flex-col items-center justify-center text-center">
-                                <div className="p-1.5 rounded-lg bg-green-500/10 mb-1">
-                                    <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-400" />
-                                </div>
-                                <p className="text-2xl font-black text-green-600 dark:text-green-400 leading-none">{displayMetrics.completed}</p>
-                                <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">Completed</p>
-                            </div>
-                        </div>
-
-                        {/* Total Tasks - High Impact */}
-                        <div
-                            className={cn(
-                                "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02] bg-gradient-to-br from-indigo-500/10 to-blue-500/10 border-indigo-200 dark:border-indigo-800 shadow-sm",
-                                quickFilter === "all" ? "ring-2 ring-indigo-500/40 bg-indigo-100/40 dark:bg-indigo-900/30" : ""
-                            )}
-                            onClick={() => onQuickFilterChange?.("all")}
-                        >
-                            <div className="flex flex-col items-center justify-center text-center">
-                                <div className="p-1.5 rounded-lg bg-indigo-500/20 mb-1">
-                                    <Activity className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                                </div>
-                                <p className="text-2xl font-black text-gray-900 dark:text-white leading-none">{displayMetrics.total}</p>
-                                <p className="text-[9px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-widest mt-1">Total Tasks</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* 3. HOUR DISTRIBUTION GROUP (Fullsized Metrics) - Dark/Theme Neutral */}
-                    <div className="flex flex-[1.8] items-center gap-2 p-1.5 rounded-2xl bg-gray-50/30 dark:bg-white/5 border border-gray-200/40 dark:border-white/10 shadow-sm">
-                        <div className="flex items-stretch justify-between gap-2 w-full">
-                            {[
-                                { label: "Task", value: hourDistribution.taskHours, color: "blue", icon: Clock },
-                                { label: "Quality", value: hourDistribution.qcHours, color: "purple", icon: CheckCircle2 },
-                                { label: "Leave", value: hourDistribution.leaveHours, color: "amber", icon: Calendar },
-                                { label: "MGMT", value: hourDistribution.managementHours, color: "green", icon: Users },
-                                { label: "Training", value: hourDistribution.trainingHours, color: "cyan", icon: Zap },
-                                ...(currentUser?.userRole === 'Super' || currentUser?.userRole === 'Super Developer' ? [
-                                    { label: "IT", value: hourDistribution.itHours || 0, color: "red", icon: Terminal }
-                                ] : [])
-                            ].map((item, idx) => (
-                                <div key={idx} className="flex-1 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 bg-white/40 dark:bg-black/20 flex flex-col items-center justify-center text-center">
-                                    <div className={cn("p-1.5 rounded-lg mb-1", `bg-${item.color}-500/10`)}>
-                                        <item.icon className={cn("w-4 h-4", `text-${item.color}-500`)} />
-                                    </div>
-                                    <p className={cn("text-2xl font-black leading-none", `text-${item.color}-500`)}>{item.value}<span className="text-xs font-bold ml-0.5">h</span></p>
-                                    <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">{item.label}</p>
-                                </div>
-                            ))}
-                            
-                            {/* Total Hours - High Impact */}
-                            <div className="flex-1.2 p-2.5 rounded-xl border border-indigo-200/50 dark:border-indigo-500/30 bg-gradient-to-br from-indigo-600 to-violet-600 shadow-md flex flex-col items-center justify-center text-center">
-                                <div className="p-1.5 rounded-lg bg-white/20 mb-1">
-                                    <TrendingUp className="w-4 h-4 text-white" />
-                                </div>
-                                <p className="text-2xl font-black text-white leading-none">{hourDistribution.totalHours}<span className="text-xs font-bold ml-0.5">h</span></p>
-                                <p className="text-[9px] font-black text-indigo-100 uppercase tracking-widest mt-1">Total Hours</p>
-                            </div>
-                        </div>
+                    <div className="flex-1 flex items-center gap-4 overflow-x-auto no-scrollbar text-[11px]">
+                        <span className="whitespace-nowrap">
+                            <span className="font-black text-blue-600 dark:text-blue-400">{displayMetrics.dueToday || 0}</span>
+                            <span className="text-gray-500 ml-1">due today</span>
+                        </span>
+                        <span className="whitespace-nowrap">
+                            <span className={cn("font-black", (displayMetrics.overdueCount || 0) > 0 ? "text-red-600 dark:text-red-400" : "text-gray-400")}>
+                                {displayMetrics.overdueCount || 0}
+                            </span>
+                            <span className="text-gray-500 ml-1">overdue</span>
+                        </span>
+                        <span className="whitespace-nowrap">
+                            <span className="font-black text-gray-700 dark:text-gray-300">{displayMetrics.total || 0}</span>
+                            <span className="text-gray-500 ml-1">tasks</span>
+                        </span>
+                        <span className="whitespace-nowrap">
+                            <span className="font-black text-indigo-600 dark:text-indigo-400">
+                                {Math.round((hourDistribution?.totalHours || 0) * 10) / 10}h
+                            </span>
+                            <span className="text-gray-500 ml-1">total</span>
+                        </span>
                     </div>
                 </div>
+            ) : (
+                <div className="w-full flex flex-col gap-3 p-3 rounded-2xl bg-white/50 dark:bg-gray-900/40 backdrop-blur-2xl border border-white/20 dark:border-gray-800/50 shadow-[0_8px_32px_rgba(0,0,0,0.08)] overflow-hidden transition-all duration-500">
 
-                {/* === Client Hours Breakdown Pills (Bottom Bar) === */}
-                {hourDistribution.clientHours && hourDistribution.clientHours.length > 0 && (
-                    <div className="w-full flex items-center gap-3 pt-2.5 border-t border-gray-200/50 dark:border-white/10">
-                        <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10">
-                            <Users className="w-3.5 h-3.5 text-gray-500" />
-                            <span className="text-[10px] font-black text-gray-600 dark:text-gray-400 uppercase tracking-widest">Client Breakdown</span>
+                    {/* Collapse control */}
+                    <div className="flex items-center justify-end -mb-1">
+                        <button
+                            type="button"
+                            onClick={toggleStatsPanel}
+                            className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
+                            title="Hide stats panel for more task rows"
+                        >
+                            <ChevronUp className="w-3.5 h-3.5" />
+                            Hide
+                        </button>
+                    </div>
+
+                    {/* Metrics Row: Spans entire width */}
+                    <div className="flex flex-wrap lg:flex-nowrap items-stretch justify-between gap-3 w-full">
+
+                        {/* 1. CRITICAL GROUP (High Urgency) - Subtle Red Glow */}
+                        <div className="flex flex-1 items-center gap-2 p-1.5 rounded-2xl bg-red-50/20 dark:bg-red-950/10 border border-red-200/40 dark:border-red-900/30 shadow-[0_0_15px_rgba(239,68,68,0.05)]">
+                            {/* Due Today */}
+                            <div
+                                className={cn(
+                                    "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
+                                    quickFilter === "dueToday"
+                                        ? "bg-blue-100/80 border-blue-300 dark:bg-blue-900/30 ring-2 ring-blue-300/30"
+                                        : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-blue-200"
+                                )}
+                                onClick={() => onQuickFilterChange?.("dueToday")}
+                            >
+                                <div className="flex flex-col items-center justify-center text-center">
+                                    <div className="p-1.5 rounded-lg bg-blue-500/10 mb-1">
+                                        <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                                    </div>
+                                    <p className="text-2xl font-black text-blue-600 dark:text-blue-400 leading-none">{displayMetrics.dueToday}</p>
+                                    <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">Due Today</p>
+                                </div>
+                            </div>
+
+                            {/* High Priority */}
+                            <div
+                                className={cn(
+                                    "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
+                                    quickFilter === "highPriority"
+                                        ? "bg-indigo-100/80 border-indigo-300 dark:bg-indigo-900/30 ring-2 ring-indigo-300/30"
+                                        : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-indigo-200"
+                                )}
+                                onClick={() => onQuickFilterChange?.("highPriority")}
+                            >
+                                <div className="flex flex-col items-center justify-center text-center">
+                                    <div className="p-1.5 rounded-lg bg-indigo-500/10 mb-1">
+                                        <TrendingUp className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                                    </div>
+                                    <p className="text-2xl font-black text-indigo-600 dark:text-indigo-400 leading-none">{displayMetrics.highPriorityCount}</p>
+                                    <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">High Priority</p>
+                                </div>
+                            </div>
+
+                            {/* Overdue */}
+                            <div
+                                className={cn(
+                                    "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
+                                    quickFilter === "overdue"
+                                        ? "bg-red-100/80 border-red-300 dark:bg-red-900/30 ring-2 ring-red-300/30"
+                                        : displayMetrics.overdueCount > 0 ? "bg-red-50/50 border-red-200" : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-red-200"
+                                )}
+                                onClick={() => onQuickFilterChange?.("overdue")}
+                            >
+                                <div className="flex flex-col items-center justify-center text-center">
+                                    <div className={cn("p-1.5 rounded-lg mb-1", displayMetrics.overdueCount > 0 ? "bg-red-500/10" : "bg-gray-500/10")}>
+                                        <AlertTriangle className={cn("w-4 h-4", displayMetrics.overdueCount > 0 ? "text-red-600 dark:text-red-400" : "text-gray-400")} />
+                                    </div>
+                                    <p className={cn("text-2xl font-black leading-none", displayMetrics.overdueCount > 0 ? "text-red-600 dark:text-red-400" : "text-gray-400")}>{displayMetrics.overdueCount}</p>
+                                    <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">Overdue</p>
+                                </div>
+                            </div>
                         </div>
-                        
-                        <div className="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar scrollbar-hide pb-0.5">
-                            {hourDistribution.clientHours.map((client, idx) => {
-                                const color = getClientColor(client.name, idx);
-                                const roundedTotal = Math.round(client.total * 10) / 10;
-                                return (
-                                    <TooltipProvider key={client.name} delayDuration={150}>
-                                        <Tooltip>
-                                            <TooltipTrigger asChild>
-                                                <div
-                                                    className={cn(
-                                                        "flex items-center gap-2 px-3 py-1.5 rounded-full cursor-pointer transition-all duration-300 hover:scale-105 border shadow-sm",
-                                                        clientFilter !== "all" && clientFilter !== client.name && "opacity-30 grayscale blur-[0.5px]"
-                                                    )}
-                                                    style={{
-                                                        background: color.bg,
-                                                        borderColor: clientFilter === client.name ? color.text : color.border,
-                                                    }}
-                                                    onClick={() => setClientFilter(clientFilter === client.name ? "all" : client.name)}
-                                                >
-                                                    <span className="text-[10px] font-black" style={{ color: color.text }}>
-                                                        {client.shortName}
-                                                    </span>
-                                                    <div className="w-px h-3 bg-black/10 dark:bg-white/10" />
-                                                    <span className="text-[10px] font-black text-gray-700 dark:text-white/90">
-                                                        {roundedTotal}h
-                                                    </span>
-                                                </div>
-                                            </TooltipTrigger>
-                                            <TooltipContent side="top" className="p-3 rounded-xl border border-white/20 backdrop-blur-xl bg-white/90 dark:bg-gray-900/95 shadow-2xl">
-                                                <div className="space-y-2">
-                                                    <div className="flex items-center justify-between gap-4 border-b border-gray-100 dark:border-white/10 pb-1">
-                                                        <span className="font-black text-sm text-gray-900 dark:text-white">{client.name}</span>
-                                                        <Badge variant="secondary" className="text-[10px] font-bold">{client.count || 0} Tasks</Badge>
-                                                    </div>
-                                                    <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                                                        <div className="flex items-center justify-between text-[11px]">
-                                                            <span className="text-gray-500">Task Hours:</span>
-                                                            <span className="font-bold text-blue-500">{client.task?.toFixed(1) || '0.0'}h</span>
-                                                        </div>
-                                                        <div className="flex items-center justify-between text-[11px]">
-                                                            <span className="text-gray-500">QC Hours:</span>
-                                                            <span className="font-bold text-purple-500">{client.qc?.toFixed(1) || '0.0'}h</span>
-                                                        </div>
-                                                        <div className="col-span-2 pt-1 mt-1 border-t border-gray-100 dark:border-white/10 flex items-center justify-between text-[12px]">
-                                                            <span className="font-bold text-gray-700 dark:text-gray-300">Total:</span>
-                                                            <span className="font-black text-indigo-600 dark:text-indigo-400">{roundedTotal}h</span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </TooltipContent>
-                                        </Tooltip>
-                                    </TooltipProvider>
-                                );
-                            })}
+
+                        {/* 2. OPERATIONAL GROUP (Task Pipeline) - Indigo Accents */}
+                        <div className="flex flex-[1.5] items-center gap-2 p-1.5 rounded-2xl bg-indigo-50/20 dark:bg-indigo-950/10 border border-indigo-200/40 dark:border-indigo-900/30">
+                            {/* In Progress */}
+                            <div
+                                className={cn(
+                                    "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
+                                    quickFilter === "inProgress" ? "bg-blue-100/80 border-blue-300 dark:bg-blue-900/30 ring-2 ring-blue-300/30" : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-blue-200"
+                                )}
+                                onClick={() => onQuickFilterChange?.("inProgress")}
+                            >
+                                <div className="flex flex-col items-center justify-center text-center">
+                                    <div className="p-1.5 rounded-lg bg-blue-500/10 mb-1">
+                                        <Zap className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                                    </div>
+                                    <p className="text-2xl font-black text-blue-600 dark:text-blue-400 leading-none">{displayMetrics.inProgress}</p>
+                                    <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">In Progress</p>
+                                </div>
+                            </div>
+
+                            {/* Not Started */}
+                            <div
+                                className={cn(
+                                    "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
+                                    quickFilter === "notStarted" ? "bg-yellow-100/80 border-yellow-300 dark:bg-yellow-900/30 ring-2 ring-yellow-300/30" : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-yellow-200"
+                                )}
+                                onClick={() => onQuickFilterChange?.("notStarted")}
+                            >
+                                <div className="flex flex-col items-center justify-center text-center">
+                                    <div className="p-1.5 rounded-lg bg-yellow-500/10 mb-1">
+                                        <Clock className="w-4 h-4 text-yellow-600 dark:text-yellow-400" />
+                                    </div>
+                                    <p className="text-2xl font-black text-yellow-600 dark:text-yellow-400 leading-none">{displayMetrics.notStarted}</p>
+                                    <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">Not Started</p>
+                                </div>
+                            </div>
+
+                            {/* On Hold */}
+                            <div
+                                className={cn(
+                                    "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
+                                    quickFilter === "onHold" ? "bg-purple-100/80 border-purple-300 dark:bg-purple-900/30 ring-2 ring-purple-300/30" : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-purple-200"
+                                )}
+                                onClick={() => onQuickFilterChange?.("onHold")}
+                            >
+                                <div className="flex flex-col items-center justify-center text-center">
+                                    <div className="p-1.5 rounded-lg bg-purple-500/10 mb-1">
+                                        <Timer className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                                    </div>
+                                    <p className="text-2xl font-black text-purple-600 dark:text-purple-400 leading-none">{displayMetrics.onHold}</p>
+                                    <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">On Hold</p>
+                                </div>
+                            </div>
+
+                            {/* Extended Tasks */}
+                            <div
+                                className={cn(
+                                    "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
+                                    quickFilter === "extended"
+                                        ? "bg-pink-100/80 border-pink-300 dark:bg-pink-900/30 ring-2 ring-pink-300/30"
+                                        : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-pink-200"
+                                )}
+                                onClick={() => onQuickFilterChange?.("extended")}
+                            >
+                                <div className="flex flex-col items-center justify-center text-center">
+                                    <div className="p-1.5 rounded-lg bg-pink-500/10 mb-1">
+                                        <Activity className="w-4 h-4 text-pink-600 dark:text-pink-400" />
+                                    </div>
+                                    <p className="text-2xl font-black text-pink-600 dark:text-pink-400 leading-none">{displayMetrics.extendedCount}</p>
+                                    <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">Extended</p>
+                                </div>
+                            </div>
+
+                            {/* Completed */}
+                            <div
+                                className={cn(
+                                    "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02]",
+                                    quickFilter === "completed" ? "bg-green-100/80 border-green-300 dark:bg-green-900/30 ring-2 ring-green-300/30" : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-700 hover:border-green-200"
+                                )}
+                                onClick={() => onQuickFilterChange?.("completed")}
+                            >
+                                <div className="flex flex-col items-center justify-center text-center">
+                                    <div className="p-1.5 rounded-lg bg-green-500/10 mb-1">
+                                        <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-400" />
+                                    </div>
+                                    <p className="text-2xl font-black text-green-600 dark:text-green-400 leading-none">{displayMetrics.completed}</p>
+                                    <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">Completed</p>
+                                </div>
+                            </div>
+
+                            {/* Total Tasks - High Impact */}
+                            <div
+                                className={cn(
+                                    "flex-1 p-2.5 rounded-xl border cursor-pointer transition-all duration-300 hover:scale-[1.02] bg-gradient-to-br from-indigo-500/10 to-blue-500/10 border-indigo-200 dark:border-indigo-800 shadow-sm",
+                                    quickFilter === "all" ? "ring-2 ring-indigo-500/40 bg-indigo-100/40 dark:bg-indigo-900/30" : ""
+                                )}
+                                onClick={() => onQuickFilterChange?.("all")}
+                            >
+                                <div className="flex flex-col items-center justify-center text-center">
+                                    <div className="p-1.5 rounded-lg bg-indigo-500/20 mb-1">
+                                        <Activity className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                                    </div>
+                                    <p className="text-2xl font-black text-gray-900 dark:text-white leading-none">{displayMetrics.total}</p>
+                                    <p className="text-[9px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-widest mt-1">Total Tasks</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 3. HOUR DISTRIBUTION GROUP (Fullsized Metrics) - Dark/Theme Neutral */}
+                        <div className="flex flex-[1.8] items-center gap-2 p-1.5 rounded-2xl bg-gray-50/30 dark:bg-white/5 border border-gray-200/40 dark:border-white/10 shadow-sm">
+                            <div className="flex items-stretch justify-between gap-2 w-full">
+                                {[
+                                    { label: "Task", value: hourDistribution.taskHours, color: "blue", icon: Clock },
+                                    { label: "Quality", value: hourDistribution.qcHours, color: "purple", icon: CheckCircle2 },
+                                    { label: "Leave", value: hourDistribution.leaveHours, color: "amber", icon: Calendar },
+                                    { label: "MGMT", value: hourDistribution.managementHours, color: "green", icon: Users },
+                                    { label: "Training", value: hourDistribution.trainingHours, color: "cyan", icon: Zap },
+                                    ...(currentUser?.userRole === 'Super' || currentUser?.userRole === 'Super Developer' ? [
+                                        { label: "IT", value: hourDistribution.itHours || 0, color: "red", icon: Terminal }
+                                    ] : [])
+                                ].map((item, idx) => (
+                                    <div key={idx} className="flex-1 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 bg-white/40 dark:bg-black/20 flex flex-col items-center justify-center text-center">
+                                        <div className={cn("p-1.5 rounded-lg mb-1", `bg-${item.color}-500/10`)}>
+                                            <item.icon className={cn("w-4 h-4", `text-${item.color}-500`)} />
+                                        </div>
+                                        <p className={cn("text-2xl font-black leading-none", `text-${item.color}-500`)}>{item.value}<span className="text-xs font-bold ml-0.5">h</span></p>
+                                        <p className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">{item.label}</p>
+                                    </div>
+                                ))}
+
+                                {/* Total Hours - High Impact */}
+                                <div className="flex-1.2 p-2.5 rounded-xl border border-indigo-200/50 dark:border-indigo-500/30 bg-gradient-to-br from-indigo-600 to-violet-600 shadow-md flex flex-col items-center justify-center text-center">
+                                    <div className="p-1.5 rounded-lg bg-white/20 mb-1">
+                                        <TrendingUp className="w-4 h-4 text-white" />
+                                    </div>
+                                    <p className="text-2xl font-black text-white leading-none">{hourDistribution.totalHours}<span className="text-xs font-bold ml-0.5">h</span></p>
+                                    <p className="text-[9px] font-black text-indigo-100 uppercase tracking-widest mt-1">Total Hours</p>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                )}
-            </div>
+
+                    {/* === Client Hours Breakdown Pills (Bottom Bar) === */}
+                    {hourDistribution.clientHours && hourDistribution.clientHours.length > 0 && (
+                        <div className="w-full flex items-center gap-3 pt-2.5 border-t border-gray-200/50 dark:border-white/10">
+                            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10">
+                                <Users className="w-3.5 h-3.5 text-gray-500" />
+                                <span className="text-[10px] font-black text-gray-600 dark:text-gray-400 uppercase tracking-widest">Client Breakdown</span>
+                            </div>
+
+                            <div className="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar scrollbar-hide pb-0.5">
+                                {hourDistribution.clientHours.map((client, idx) => {
+                                    const color = getClientColor(client.name, idx);
+                                    const roundedTotal = Math.round(client.total * 10) / 10;
+                                    return (
+                                        <TooltipProvider key={client.name} delayDuration={150}>
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <div
+                                                        className={cn(
+                                                            "flex items-center gap-2 px-3 py-1.5 rounded-full cursor-pointer transition-all duration-300 hover:scale-105 border shadow-sm",
+                                                            clientFilter !== "all" && clientFilter !== client.name && "opacity-30 grayscale blur-[0.5px]"
+                                                        )}
+                                                        style={{
+                                                            background: color.bg,
+                                                            borderColor: clientFilter === client.name ? color.text : color.border,
+                                                        }}
+                                                        onClick={() => setClientFilter(clientFilter === client.name ? "all" : client.name)}
+                                                    >
+                                                        <span className="text-[10px] font-black" style={{ color: color.text }}>
+                                                            {client.shortName}
+                                                        </span>
+                                                        <div className="w-px h-3 bg-black/10 dark:bg-white/10" />
+                                                        <span className="text-[10px] font-black text-gray-700 dark:text-white/90">
+                                                            {roundedTotal}h
+                                                        </span>
+                                                    </div>
+                                                </TooltipTrigger>
+                                                <TooltipContent side="top" className="p-3 rounded-xl border border-white/20 backdrop-blur-xl bg-white/90 dark:bg-gray-900/95 shadow-2xl">
+                                                    <div className="space-y-2">
+                                                        <div className="flex items-center justify-between gap-4 border-b border-gray-100 dark:border-white/10 pb-1">
+                                                            <span className="font-black text-sm text-gray-900 dark:text-white">{client.name}</span>
+                                                            <Badge variant="secondary" className="text-[10px] font-bold">{client.count || 0} Tasks</Badge>
+                                                        </div>
+                                                        <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                                                            <div className="flex items-center justify-between text-[11px]">
+                                                                <span className="text-gray-500">Task Hours:</span>
+                                                                <span className="font-bold text-blue-500">{client.task?.toFixed(1) || '0.0'}h</span>
+                                                            </div>
+                                                            <div className="flex items-center justify-between text-[11px]">
+                                                                <span className="text-gray-500">QC Hours:</span>
+                                                                <span className="font-bold text-purple-500">{client.qc?.toFixed(1) || '0.0'}h</span>
+                                                            </div>
+                                                            <div className="col-span-2 pt-1 mt-1 border-t border-gray-100 dark:border-white/10 flex items-center justify-between text-[12px]">
+                                                                <span className="font-bold text-gray-700 dark:text-gray-300">Total:</span>
+                                                                <span className="font-black text-indigo-600 dark:text-indigo-400">{roundedTotal}h</span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </TooltipContent>
+                                            </Tooltip>
+                                        </TooltipProvider>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* === ROW 2: ACTIONS === */}
             <div

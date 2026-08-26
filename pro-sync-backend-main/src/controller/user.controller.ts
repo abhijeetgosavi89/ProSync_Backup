@@ -18,6 +18,7 @@ import {
   getRecommendedColorsService
 } from "../services/userService";
 import { getOrSetCache, delCachePattern, delCache } from "../models/cacheModel/cache.model";
+import logger from "../utils/logger";
 import { UAParser } from "ua-parser-js";
 
 // ✅ Add User
@@ -238,8 +239,8 @@ export const updateUser = async (req: Request, res: Response) => {
         });
         return;
       }
-      const existingUser = await Employee.findOne({ 
-        color: req.body.color, 
+      const existingUser = await Employee.findOne({
+        color: req.body.color,
         isDeleted: false,
         _id: { $ne: id }
       });
@@ -646,10 +647,10 @@ export const getEmployeeLogSheetController = async (
       (new Date(endDate).getTime() - new Date(startDate).getTime()) / (1000 * 60 * 60 * 24)
     );
     const cacheTtlSeconds =
-      daysDiff <= 7   ? 60          // Today / Last 7 days — 1 minute
-      : daysDiff <= 35 ? 180        // Month — 3 minutes
-      : daysDiff <= 100 ? 600       // Quarter — 10 minutes
-      : 1800;                       // Year / All — 30 minutes
+      daysDiff <= 7 ? 60          // Today / Last 7 days — 1 minute
+        : daysDiff <= 35 ? 180        // Month — 3 minutes
+          : daysDiff <= 100 ? 600       // Quarter — 10 minutes
+            : 1800;                       // Year / All — 30 minutes
 
     const result = await getOrSetCache(
       logSheetCacheKey,
@@ -688,11 +689,28 @@ export const getAllUsersV2 = async (req: Request, res: Response) => {
 export const getUserStatsController = async (req: Request, res: Response) => {
   try {
     const date = req.query.date as string;
-    const stats = await getEmployeeAvailabilityStats(date);
+
+    // `days` lets the task editor fetch availability for a whole schedule window
+    // in one request instead of one request per date column. Capped at 62 so a
+    // stray value can't turn this into an unbounded scan.
+    const requestedDays = Number(req.query.days);
+    const daysToCheck =
+      Number.isFinite(requestedDays) && requestedDays > 0 ? Math.min(requestedDays, 62) : 3;
+
+    const stats = await getEmployeeAvailabilityStats(date, daysToCheck);
     res.status(200).json(stats);
-  } catch (error) {
-    console.error("Error in getUserStatsController:", error);
-    res.status(500).json({ message: "Internal server error" });
+  } catch (error: any) {
+    logger.error("Error in getUserStatsController:", error);
+    // Invalid input is the caller's problem to fix, and they can only fix it if
+    // we say what was wrong.
+    if (/invalid date/i.test(error?.message || "")) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({
+      message: error?.message
+        ? `Could not load availability: ${error.message}`
+        : "Could not load availability.",
+    });
   }
 };
 

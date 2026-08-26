@@ -12,6 +12,7 @@ import { ToastProvider } from "@heroui/toast";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/app/lib/queryClientManager";
 import { WebSocketProvider } from "@/app/WebSocketContext/WebSocketContext";
+import { Toaster } from "sonner";
 
 export function Providers({ children }) {
   return (
@@ -20,6 +21,19 @@ export function Providers({ children }) {
         <QueryClientProvider client={queryClient}>
           <HeroUIProvider>
             <ToastProvider placement="top-right" />
+            {/* `sonner` is the app's primary toaster: ~36 modules import `toast`
+                from it (task save/delete/complete, every mutation handler).
+                Without this renderer mounted those calls are silently dropped,
+                which is why failures used to surface as "nothing happened".
+                Mounted here rather than inside MiddleWare so it also covers the
+                landing/login screens, which render before MiddleWare's tree. */}
+            <Toaster
+              position="top-right"
+              richColors
+              closeButton
+              duration={5000}
+              visibleToasts={4}
+            />
             <WebSocketProvider>
               {children}
             </WebSocketProvider>

@@ -1,56 +1,34 @@
 "use client";
 import React, { useState } from "react";
 import { useSelector } from "react-redux";
-import axios from "axios";
 import { Button } from "@heroui/button";
 import { Select, SelectItem, Card, CardBody } from "@heroui/react";
 import { FileSpreadsheet, Download } from "lucide-react";
-import { addToast } from "@heroui/toast";
+import { useReportDownload } from "@/app/hooks/useReportDownload";
+import { istTodayKey } from "@/app/utilities/globalFunctions";
+import ReportProgress from "./ReportProgress";
 
 export default function MasterDataReport() {
     const [masterPeriod, setMasterPeriod] = useState("month");
-    const [isLoading, setIsLoading] = useState(false);
     const user = useSelector((state) => state.user.user);
 
     // Check permissions (Admin only)
     const isAdmin = user?.userRole === "admin" || user?.userRole === "Super" || user?.userRole === "Super Developer";
 
-    const handleExportMasterExcel = async () => {
-        setIsLoading(true);
-        try {
-            const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
-            const normalizedUrl = baseUrl?.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
+    // Progress, cancellation, timeout, blob cleanup and real error text all live
+    // in the shared hook — see app/hooks/useReportDownload.js.
+    const report = useReportDownload();
 
-            const response = await axios.get(`${normalizedUrl}/report/download-master?period=${masterPeriod}`, {
-                headers: { Authorization: `Bearer ${user.token}` },
-                responseType: 'blob'
-            });
-
-            const url = window.URL.createObjectURL(new Blob([response.data]));
-            const link = document.createElement('a');
-            link.href = url;
-            link.setAttribute('download', `Master_Report_${masterPeriod}_${new Date().toISOString().split('T')[0]}.xlsx`);
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-
-            addToast({
-                title: "Success",
-                description: `Master Data Report (${masterPeriod}) downloaded successfully!`,
-                color: "success",
-            });
-
-        } catch (error) {
-            console.error("Error exporting Excel:", error);
-            addToast({
-                title: "Export Failed",
-                description: "Could not download Master Data report.",
-                color: "danger",
-            });
-        } finally {
-            setIsLoading(false);
-        }
-    };
+    const handleExportMasterExcel = () =>
+        report.download({
+            endpoint: "report/download-master",
+            params: { period: masterPeriod },
+            // istTodayKey() rather than toISOString(): the latter is the UTC day,
+            // so exports run after 18:30 IST were stamped with yesterday's date.
+            filename: `Master_Report_${masterPeriod}_${istTodayKey()}.xlsx`,
+            period: masterPeriod,
+            label: "Master Data Report",
+        });
 
     if (!isAdmin) {
         return (
@@ -89,6 +67,7 @@ export default function MasterDataReport() {
                                 <SelectItem key="week" value="week">Week</SelectItem>
                                 <SelectItem key="month" value="month">Month</SelectItem>
                                 <SelectItem key="quarter" value="quarter">Quarter</SelectItem>
+                                <SelectItem key="year" value="year">Year</SelectItem>
                                 <SelectItem key="all" value="all">All Time</SelectItem>
                             </Select>
 
@@ -96,12 +75,31 @@ export default function MasterDataReport() {
                                 color="success"
                                 className="text-white font-medium"
                                 endContent={<Download size={18} />}
-                                isLoading={isLoading}
+                                isLoading={report.isRunning}
+                                isDisabled={report.isRunning}
                                 onPress={handleExportMasterExcel}
                             >
                                 Download Excel
                             </Button>
                         </div>
+                    </div>
+
+                    {/* Replaces the featureless spinner: elapsed time, transfer
+                        progress once bytes flow, a cancel button, and the
+                        server's real message on failure. */}
+                    <div className="mt-4">
+                        <ReportProgress
+                            phase={report.phase}
+                            percent={report.percent}
+                            elapsedMs={report.elapsedMs}
+                            estimateMs={report.estimateMs}
+                            receivedBytes={report.receivedBytes}
+                            totalBytes={report.totalBytes}
+                            errorMessage={report.errorMessage}
+                            formatDuration={report.formatDuration}
+                            formatBytes={report.formatBytes}
+                            onCancel={report.cancel}
+                        />
                     </div>
                 </CardBody>
             </Card>

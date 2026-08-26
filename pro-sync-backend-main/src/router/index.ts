@@ -31,6 +31,7 @@ import TeamRouter from "./team.routes";
 import OrderTypeRouter from "./orderType.routes";
 import AppSettingsRouter from "./appSettings.routes";
 import EmailDigestRouter from "./emailDigest.routes";
+import CustomDigestRouter from "./customDigest.routes";
 import RoleRouter from "./role.routes";
 import DesignationRouter from "./designation.routes";
 import PresenceRouter from "./presenceRouter/presence.route";
@@ -79,7 +80,18 @@ export function registerRoutes(app: express.Application) {
   // (Next.js proxy strips /api prefix: /api/ai-bot/settings → /ai-bot/settings)
   app.use("/api/ai-bot", AIBotRouter);
   app.use("/ai-bot", AIBotRouter);
+  // Mounted at /api only. The Next.js proxy maps /api/:path* → backend /:path*,
+  // so frontend callers must write "api/ai/..." (which arrives as /api/ai/...).
+  // Do NOT add a second mount at "/" to accommodate shorter call paths: this
+  // router applies authMiddleware + requireSuperRole at router level, and a "/"
+  // mount would run that chain over every request in the app.
   app.use("/api", AIRouter);
+
+  // ─── Custom (user-defined) email digests ───
+  // Dual-mounted for the same proxy reason as AI Bot above; the Super-role
+  // guard lives inside the router, so both paths are covered.
+  app.use("/api/custom-digest", CustomDigestRouter);
+  app.use("/custom-digest", CustomDigestRouter);
 
   // ─── Tickets ───
   app.use("/api/tickets", TicketRouter);

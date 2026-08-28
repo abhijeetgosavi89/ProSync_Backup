@@ -148,6 +148,9 @@ const TaskDataTable = ({
     // Shared Search State
     searchTerm = "",
     onSearchChange,
+
+    // Consolidated / Compact Density Mode
+    compactMode = false,
 }) => {
     const { teams: ALL_TEAMS } = useTeams();
     const { getLinkedProjectNumbers } = useLinkedProjects();
@@ -352,13 +355,16 @@ const TaskDataTable = ({
                                         <Button
                                             variant="ghost"
                                             size="icon"
-                                            className="h-8 w-8 hover:bg-blue-100 dark:hover:bg-blue-900/40"
+                                            className={cn(
+                                                "hover:bg-blue-100 dark:hover:bg-blue-900/40",
+                                                compactMode ? "h-6 w-6" : "h-8 w-8"
+                                            )}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 onEdit?.(task);
                                             }}
                                         >
-                                            <Pencil className="h-4 w-4 text-blue-600" />
+                                            <Pencil className={cn("text-blue-600", compactMode ? "h-3 w-3" : "h-4 w-4")} />
                                         </Button>
                                     </TooltipTrigger>
                                     <TooltipContent>{isCompleted ? "Edit Completed Task" : "Edit Task"}</TooltipContent>
@@ -389,12 +395,12 @@ const TaskDataTable = ({
                 cell: ({ row }) => {
                     const project = row.original.project;
                     return (
-                        <div className="flex flex-col py-1 items-center text-center">
-                            <span className="font-bold text-foreground text-sm truncate max-w-[200px]" title={project?.projectName}>
+                        <div className={cn("flex flex-col items-center text-center", compactMode ? "py-0 leading-snug" : "py-1")}>
+                            <span className={cn("font-bold text-foreground truncate max-w-[200px]", compactMode ? "text-xs" : "text-sm")} title={project?.projectName}>
                                 {project?.projectName || "Unknown Project"}
                             </span>
-                            <span className="text-xs text-blue-600 dark:text-blue-400 font-medium">{project?.projectNumber}</span>
-                            <span className="text-[10px] text-muted-foreground truncate max-w-[200px]">{project?.clientName}</span>
+                            <span className={cn("text-blue-600 dark:text-blue-400 font-medium", compactMode ? "text-[10px]" : "text-xs")}>{project?.projectNumber}</span>
+                            {!compactMode && <span className="text-[10px] text-muted-foreground truncate max-w-[200px]">{project?.clientName}</span>}
                         </div>
                     );
                 },
@@ -601,6 +607,16 @@ const TaskDataTable = ({
                     if (!effectiveDueDate && !isCompleted) {
                         const assignedText = assigned ? format(new Date(assigned), "MMM dd") : "N/A";
 
+                        if (compactMode) {
+                            return (
+                                <div className="flex items-center justify-center gap-1 text-[10px] py-0 text-muted-foreground">
+                                    <span>{assignedText}</span>
+                                    <span className="text-gray-400">→</span>
+                                    <span className="italic">N/A</span>
+                                </div>
+                            );
+                        }
+
                         return (
                             <div className="flex flex-col text-[11px] gap-1 py-1 min-w-[120px]">
                                 <div className="flex items-center justify-between gap-2">
@@ -633,6 +649,21 @@ const TaskDataTable = ({
                             } else if (compStr > dueStr) {
                                 completedColor = "text-red-600 dark:text-red-400 font-bold";
                             }
+                        }
+
+                        if (compactMode) {
+                            return (
+                                <div className="flex flex-col items-center justify-center text-[10px] py-0 leading-tight">
+                                    <div className="flex items-center gap-1">
+                                        <span className="text-muted-foreground">{assignedText}</span>
+                                        <span className="text-gray-400">→</span>
+                                        <span className={effectiveDueDate ? "text-foreground font-medium" : "text-gray-400 italic"}>
+                                            {effectiveDueDate ? format(effectiveDueDate, "MMM dd") : "N/A"}
+                                        </span>
+                                    </div>
+                                    <span className={cn("text-[9px]", completedColor)}>Done: {completedText}</span>
+                                </div>
+                            );
                         }
 
                         return (
@@ -671,6 +702,18 @@ const TaskDataTable = ({
                         } else {
                             dateColor = "text-foreground font-semibold";
                         }
+                    }
+
+                    if (compactMode) {
+                        return (
+                            <div className="flex items-center justify-center gap-1 text-[10px] py-0">
+                                <span className="text-muted-foreground">{assignedText}</span>
+                                <span className="text-gray-400">→</span>
+                                <span className={cn(dateColor, !effectiveDueDate && "italic font-normal")}>
+                                    {dateText}
+                                </span>
+                            </div>
+                        );
                     }
 
                     return (
@@ -784,14 +827,16 @@ const TaskDataTable = ({
                 },
                 cell: ({ row }) => {
                     const employees = row.original.employee || [];
+                    const maxAvatars = compactMode ? 2 : 3;
+                    const avatarSize = compactMode ? "h-6 w-6 text-[9px]" : "h-7 w-7 text-[10px]";
                     return (
                         <TooltipProvider>
-                            <div className="flex -space-x-2 overflow-hidden justify-center items-center h-full min-h-[32px]">
-                                {employees.slice(0, 3).map((emp, i) => (
+                            <div className={cn("flex -space-x-2 overflow-hidden justify-center items-center h-full", compactMode ? "min-h-[24px]" : "min-h-[32px]")}>
+                                {employees.slice(0, maxAvatars).map((emp, i) => (
                                     <Tooltip key={i}>
                                         <TooltipTrigger asChild>
                                             <div
-                                                className="inline-flex h-7 w-7 rounded-full ring-2 ring-background items-center justify-center text-[10px] text-white font-bold cursor-default hover:z-10 hover:scale-110 transition-transform"
+                                                className={cn("inline-flex rounded-full ring-2 ring-background items-center justify-center text-white font-bold cursor-default hover:z-10 hover:scale-110 transition-transform", avatarSize)}
                                                 style={{ backgroundColor: emp.color || "#6B7280" }}
                                             >
                                                 {emp.initial || emp.name?.charAt(0)}
@@ -800,15 +845,15 @@ const TaskDataTable = ({
                                         <TooltipContent>{emp.name || "Team Member"}</TooltipContent>
                                     </Tooltip>
                                 ))}
-                                {employees.length > 3 && (
+                                {employees.length > maxAvatars && (
                                     <Tooltip>
                                         <TooltipTrigger asChild>
-                                            <div className="inline-flex h-7 w-7 rounded-full ring-2 ring-background bg-gray-200 dark:bg-gray-600 items-center justify-center text-[10px] text-gray-600 dark:text-gray-300 font-bold cursor-default">
-                                                +{employees.length - 3}
+                                            <div className={cn("inline-flex rounded-full ring-2 ring-background bg-gray-200 dark:bg-gray-600 items-center justify-center text-gray-600 dark:text-gray-300 font-bold cursor-default", avatarSize)}>
+                                                +{employees.length - maxAvatars}
                                             </div>
                                         </TooltipTrigger>
                                         <TooltipContent>
-                                            {employees.slice(3).map(e => e.name).join(", ")}
+                                            {employees.slice(maxAvatars).map(e => e.name).join(", ")}
                                         </TooltipContent>
                                     </Tooltip>
                                 )}
@@ -870,11 +915,14 @@ const TaskDataTable = ({
                     const hours = (row.original.draftingHours || 0) + (row.original.qcHours || 0);
                     const errors = row.original.totalErrorCount || 0;
                     return (
-                        <div className="flex gap-2 text-xs justify-center">
+                        <div className="flex gap-1.5 text-xs justify-center items-center">
                             <TooltipProvider>
                                 <Tooltip>
                                     <TooltipTrigger asChild>
-                                        <span className="bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 px-2 py-1 rounded-md font-medium cursor-default">
+                                        <span className={cn(
+                                            "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded font-medium cursor-default",
+                                            compactMode ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-1 rounded-md"
+                                        )}>
                                             {hours}h
                                         </span>
                                     </TooltipTrigger>
@@ -885,7 +933,10 @@ const TaskDataTable = ({
                                 <TooltipProvider>
                                     <Tooltip>
                                         <TooltipTrigger asChild>
-                                            <span className="bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400 px-2 py-1 rounded-md font-bold cursor-default">
+                                            <span className={cn(
+                                                "bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400 rounded font-bold cursor-default",
+                                                compactMode ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-1 rounded-md"
+                                            )}>
                                                 {errors} err
                                             </span>
                                         </TooltipTrigger>
@@ -893,7 +944,7 @@ const TaskDataTable = ({
                                     </Tooltip>
                                 </TooltipProvider>
                             ) : (
-                                <span className="text-green-500 px-2 py-1">✔</span>
+                                <span className={cn("text-green-500", compactMode ? "px-1 text-xs" : "px-2 py-1")}>✔</span>
                             )}
                         </div>
                     );
@@ -1085,7 +1136,7 @@ const TaskDataTable = ({
                 },
             },
         ],
-        [permissions, onEdit, onDelete, onComplete, onViewHistory, onQuickClone]
+        [permissions, onEdit, onDelete, onComplete, onViewHistory, onQuickClone, compactMode]
     );
 
     const table = useReactTable({
@@ -1271,7 +1322,7 @@ const TaskDataTable = ({
         getScrollElement: () => parentRef.current,
         estimateSize: (index) => {
             const item = virtualRows[index];
-            return item?.type === 'header' ? 52 : 72;
+            return item?.type === 'header' ? (compactMode ? 40 : 52) : (compactMode ? 44 : 72);
         },
         // Measure actual rendered heights so the bottom spacer stabilises and
         // columns stop shivering when scrolling to the end of the list.
@@ -1474,7 +1525,10 @@ const TaskDataTable = ({
                         {table.getHeaderGroups().map((headerGroup) => (
                             <tr key={headerGroup.id} className="bg-gray-50 dark:bg-gray-800 hover:bg-gray-50/50 border-b border-gray-200 dark:border-gray-700">
                                 {headerGroup.headers.map((header) => (
-                                    <th key={header.id} className="h-12 px-4 align-middle font-semibold text-gray-700 dark:text-gray-300 text-center py-3 border-x border-gray-200 dark:border-gray-700 first:border-l-0 last:border-r-0">
+                                    <th key={header.id} className={cn(
+                                        "align-middle font-semibold text-gray-700 dark:text-gray-300 text-center border-x border-gray-200 dark:border-gray-700 first:border-l-0 last:border-r-0",
+                                        compactMode ? "h-8 px-2 py-1 text-xs" : "h-12 px-4 py-3"
+                                    )}>
                                         {header.isPlaceholder
                                             ? null
                                             : flexRender(header.column.columnDef.header, header.getContext())}
@@ -1584,13 +1638,17 @@ const TaskDataTable = ({
                                             }}
                                         >
                                             {row.getVisibleCells().map((cell, cellIndex) => (
-                                                <td key={cell.id} className={cn("p-4 py-3 text-center align-middle border-x border-gray-200 dark:border-gray-700 first:border-l-0 last:border-r-0", cellIndex === 0 && groupByClient && "relative")}>
+                                                <td key={cell.id} className={cn(
+                                                    "text-center align-middle border-x border-gray-200 dark:border-gray-700 first:border-l-0 last:border-r-0",
+                                                    compactMode ? "px-2 py-1 text-xs" : "p-4 py-3",
+                                                    cellIndex === 0 && groupByClient && "relative"
+                                                )}>
                                                     {cellIndex === 0 && groupByClient && (
                                                         <span className="absolute left-0 top-1/2 -translate-y-1/2 text-indigo-300 dark:text-indigo-700 text-sm font-mono pl-1 select-none">
                                                             {item.isLastInGroup ? "└─" : "├─"}
                                                         </span>
                                                     )}
-                                                    <div className={cellIndex === 0 && groupByClient ? "pl-6 text-left" : ""}>
+                                                    <div className={cellIndex === 0 && groupByClient ? (compactMode ? "pl-4 text-left" : "pl-6 text-left") : ""}>
                                                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                                                     </div>
                                                 </td>

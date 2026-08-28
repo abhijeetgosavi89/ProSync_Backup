@@ -23,12 +23,15 @@ import {
   UserCheck,
   UserX,
   Sparkles,
+  Copy,
+  Check,
 } from "lucide-react";
 import moment from "moment";
 import * as XLSX from "xlsx";
 import { Button } from "@heroui/button";
 import { Chip, Pagination, Select, SelectItem, Spinner, Input, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, Card, CardBody, Tooltip } from "@heroui/react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 
 import { DeleteCall, GetCall, PostCall } from "@/app/assets/apicall";
 import AddEmployeeModal from "./AddEmployeModal";
@@ -46,6 +49,7 @@ export default function Employee() {
   const router = useRouter();
   const { theme, currentColors } = useTheme();
   const isDark = theme === "dark";
+  const isEmployeeRole = user?.userRole?.toLowerCase() === "employee";
 
   // Theme-derived colors
   const primaryColor = currentColors?.primary
@@ -55,8 +59,23 @@ export default function Employee() {
     ? `hsl(${currentColors.secondary})`
     : "#06B6D4";
 
+  // View Mode: "card" | "list"
+  const [viewMode, setViewMode] = useState(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("employee_directory_view_mode") || "card";
+    }
+    return "card";
+  });
+
+  const handleViewModeChange = (mode) => {
+    setViewMode(mode);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("employee_directory_view_mode", mode);
+    }
+  };
+
   // State
-  const [limit, setLimit] = useState(12);
+  const [limit, setLimit] = useState(24);
   const [employee, setEmployee] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -64,6 +83,18 @@ export default function Employee() {
   const [currentPage, setCurrentPage] = useState(1);
   const [searchDebounce, setSearchDebounce] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
+  const [copiedEmail, setCopiedEmail] = useState(null);
+
+  const handleCopyEmail = (e, email) => {
+    e.stopPropagation();
+    if (!email) return;
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(email);
+      setCopiedEmail(email);
+      addToast({ title: "Email Copied", description: email, color: "success" });
+      setTimeout(() => setCopiedEmail(null), 2000);
+    }
+  };
 
   // Sorting State
   const [sortBy, setSortBy] = useState("createdAt");
@@ -83,9 +114,11 @@ export default function Employee() {
   const fileInputRef = useRef(null);
 
   // Permissions
+  const isSuperAdmin = user?.userRole === "Super" || user?.userRole === "admin" || user?.userRole === "Admin" || user?.userRole === "Super Developer";
   const userPermissions = getPermissions(user, 'employees');
   const canViewAnalytics = hasPermission(user, 'analytics', 'view');
-  const canViewLogSheet = hasPermission(user, 'work-logs', 'view');
+  const canViewLogSheet = !isEmployeeRole; // Hide for employees, show for everyone else
+
 
   // Same origin rules as WebSocketContext: Next /api cannot upgrade WS; use backend WSS (8443).
   useEffect(() => {
@@ -299,174 +332,315 @@ export default function Employee() {
     away: presenceStats.away || 0,
   };
 
-  // Enhanced Employee Card Component with Glass Effect
+  // Enhanced Compact Employee Card Component with Glass Effect
   const EmployeeCard = ({ user: emp }) => {
-    const isOnline = onlineUsers.has(String(emp._id));
+    const isOnline = onlineUsers.has(String(emp._id)) || emp.presenceStatus === "online";
+    const presence = isOnline ? "online" : emp.presenceStatus || "offline";
+    const initials = emp.initials || `${emp.firstName?.[0] || ""}${emp.lastName?.[0] || ""}`.toUpperCase();
 
     return (
       <div
-        className="relative group rounded-2xl p-5 transition-all duration-300 hover:scale-[1.02] hover:shadow-2xl"
+        className="relative group rounded-xl p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg flex flex-col justify-between"
         style={{
           background: isDark
-            ? "rgba(30, 30, 40, 0.6)"
-            : "rgba(255, 255, 255, 0.7)",
-          backdropFilter: "blur(20px)",
-          WebkitBackdropFilter: "blur(20px)",
+            ? "rgba(30, 30, 40, 0.65)"
+            : "rgba(255, 255, 255, 0.8)",
+          backdropFilter: "blur(16px)",
+          WebkitBackdropFilter: "blur(16px)",
           border: isDark
-            ? "1px solid rgba(255, 255, 255, 0.1)"
-            : "1px solid rgba(200, 200, 200, 0.3)",
+            ? "1px solid rgba(255, 255, 255, 0.08)"
+            : "1px solid rgba(0, 0, 0, 0.06)",
           boxShadow: isDark
-            ? "0 8px 32px rgba(0, 0, 0, 0.3)"
-            : "0 8px 32px rgba(0, 0, 0, 0.1)"
+            ? "0 4px 20px rgba(0, 0, 0, 0.25)"
+            : "0 4px 20px rgba(0, 0, 0, 0.05)"
         }}
       >
-        {/* Gradient accent line */}
+        {/* Top gradient accent line */}
         <div
-          className="absolute top-0 left-0 right-0 h-1 rounded-t-2xl opacity-80"
+          className="absolute top-0 left-0 right-0 h-1 rounded-t-xl opacity-70"
           style={{
             background: `linear-gradient(90deg, ${emp.color || primaryColor}, ${secondaryColor})`
           }}
         />
 
-        {/* Action buttons */}
-        <div className="absolute top-4 right-4 flex gap-1 opacity-0 group-hover:opacity-100 transition-all duration-200 z-10">
-          {(userPermissions.canEdit || userPermissions.canDelete) && (
+        {/* Action buttons (only if edit/delete permission) */}
+        {(userPermissions.canEdit || userPermissions.canDelete) && (
+          <div className="absolute top-2.5 right-2.5 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-10">
             <div
-              className="flex rounded-lg p-1"
+              className="flex items-center rounded-lg p-0.5"
               style={{
-                background: isDark ? "rgba(0, 0, 0, 0.5)" : "rgba(255, 255, 255, 0.9)",
-                backdropFilter: "blur(10px)",
-                border: isDark ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(200, 200, 200, 0.3)"
+                background: isDark ? "rgba(0, 0, 0, 0.75)" : "rgba(255, 255, 255, 0.95)",
+                backdropFilter: "blur(8px)",
+                border: isDark ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(0, 0, 0, 0.1)"
               }}
             >
               {userPermissions.canEdit && (
-                <Button isIconOnly size="sm" variant="light" onPress={() => handleEdit(emp)} className={isDark ? "text-gray-300" : "text-gray-600"}>
-                  <EditIcon size={14} />
+                <Button isIconOnly size="sm" variant="light" onPress={() => handleEdit(emp)} className={cn("h-7 w-7 min-w-7", isDark ? "text-gray-300 hover:text-white" : "text-gray-600 hover:text-black")}>
+                  <EditIcon size={12} />
                 </Button>
               )}
               {userPermissions.canDelete && (
-                <Button isIconOnly size="sm" variant="light" color="danger" onPress={() => { setDeleteModal(true); setSelectedEmployee(emp); }}>
-                  <DeleteIcon size={14} />
+                <Button isIconOnly size="sm" variant="light" color="danger" onPress={() => { setDeleteModal(true); setSelectedEmployee(emp); }} className="h-7 w-7 min-w-7">
+                  <DeleteIcon size={12} />
                 </Button>
               )}
             </div>
+          </div>
+        )}
+
+        {/* Card Header: Avatar + Name + Role */}
+        <div>
+          <div className="flex items-center gap-3 mb-2.5">
+            {/* Avatar with live status dot */}
+            <div className="relative shrink-0">
+              <div
+                className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold text-base shadow-md"
+                style={{
+                  background: `linear-gradient(135deg, ${emp.color || primaryColor}, ${emp.color ? `${emp.color}cc` : secondaryColor})`
+                }}
+              >
+                {initials}
+              </div>
+              {/* Status dot */}
+              <Tooltip
+                content={
+                  <div className="p-1 text-xs">
+                    <p className="font-semibold">
+                      {presence === 'online' ? '🟢 Online' : presence === 'away' ? '🟡 Away' : '⚫ Offline'}
+                    </p>
+                    {emp.lastSeenAt && (
+                      <p className="text-gray-400">Last seen: {new Date(emp.lastSeenAt).toLocaleString()}</p>
+                    )}
+                  </div>
+                }
+                placement="top"
+              >
+                <div
+                  className={cn(
+                    "absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 cursor-pointer transition-all",
+                    presence === 'online' ? 'bg-green-500 animate-pulse ring-2 ring-green-400/30' :
+                    presence === 'away' ? 'bg-yellow-500' : 'bg-gray-400'
+                  )}
+                  style={{
+                    borderColor: isDark ? "#1e1e28" : "#fff",
+                  }}
+                />
+              </Tooltip>
+            </div>
+
+            {/* Name & Role */}
+            <div className="min-w-0 flex-1 pr-6">
+              <h3 className={`font-semibold text-sm truncate ${isDark ? 'text-white' : 'text-gray-900'} group-hover:text-blue-500 transition-colors`} title={`${emp.firstName} ${emp.lastName}`}>
+                {emp.firstName} {emp.lastName}
+              </h3>
+              <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                <span
+                  className="px-1.5 py-0.5 rounded-md text-[10px] font-medium truncate max-w-[140px]"
+                  style={{
+                    backgroundColor: isDark ? "rgba(139, 92, 246, 0.2)" : "rgba(139, 92, 246, 0.12)",
+                    color: isDark ? "#c4b5fd" : "#7c3aed"
+                  }}
+                >
+                  {emp.designation || "Employee"}
+                </span>
+                {emp.isDeleted && <Chip size="sm" color="danger" variant="dot" className="h-4 text-[9px] px-1">Inactive</Chip>}
+              </div>
+            </div>
+          </div>
+
+          {/* Compact Info Strip */}
+          <div
+            className="rounded-lg p-2 mb-2.5 flex flex-col gap-1.5 text-xs"
+            style={{
+              background: isDark ? "rgba(255, 255, 255, 0.03)" : "rgba(0, 0, 0, 0.02)",
+              border: isDark ? "1px solid rgba(255, 255, 255, 0.05)" : "1px solid rgba(0, 0, 0, 0.04)"
+            }}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Briefcase className="w-3.5 h-3.5 shrink-0 opacity-60" style={{ color: primaryColor }} />
+              <span className={`truncate text-[11px] ${isDark ? 'text-gray-300' : 'text-gray-600'}`}>
+                {emp.department || "No Department"}
+              </span>
+            </div>
+            <div
+              className="flex items-center gap-2 min-w-0 group/email cursor-pointer hover:opacity-80"
+              onClick={(e) => handleCopyEmail(e, emp.email)}
+              title="Click to copy email"
+            >
+              <Mail className="w-3.5 h-3.5 shrink-0 opacity-60" style={{ color: primaryColor }} />
+              <span className={`truncate text-[11px] flex-1 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                {emp.email}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Card Footer */}
+        <div
+          className={`flex items-center justify-between text-[10px] pt-2 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}
+          style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'}` }}
+        >
+          <div className="flex items-center gap-1">
+            <CalendarIcon className="w-3 h-3 opacity-60" />
+            <span>Joined {moment(emp.dateOfJoining || emp.createdAt).format("MMM YYYY")}</span>
+          </div>
+          <div className="flex items-center gap-1 font-medium">
+            <span className={cn(
+              "w-1.5 h-1.5 rounded-full",
+              presence === 'online' ? 'bg-green-500 animate-pulse' :
+              presence === 'away' ? 'bg-yellow-500' : 'bg-gray-400'
+            )} />
+            <span className={cn(
+              presence === 'online' ? 'text-green-500' :
+              presence === 'away' ? 'text-yellow-500' : 'text-gray-400'
+            )}>
+              {presence === 'online' ? 'Online' : presence === 'away' ? 'Away' : 'Offline'}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // High-Density Details List View Component
+  const EmployeeListView = ({ employees }) => {
+    return (
+      <div
+        className="rounded-xl overflow-hidden shadow-sm"
+        style={{
+          background: isDark ? "rgba(30, 30, 40, 0.65)" : "rgba(255, 255, 255, 0.8)",
+          backdropFilter: "blur(16px)",
+          WebkitBackdropFilter: "blur(16px)",
+          border: isDark ? "1px solid rgba(255, 255, 255, 0.08)" : "1px solid rgba(0, 0, 0, 0.06)"
+        }}
+      >
+        {/* Table Header */}
+        <div
+          className={`grid grid-cols-12 gap-3 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider ${isDark ? 'text-gray-400 bg-white/5 border-b border-white/10' : 'text-gray-500 bg-gray-50/80 border-b border-gray-200/80'}`}
+        >
+          <div className="col-span-4 sm:col-span-4 md:col-span-3">Member</div>
+          <div className="hidden sm:block sm:col-span-3 md:col-span-2">Department</div>
+          <div className="col-span-5 sm:col-span-3 md:col-span-3">Email</div>
+          <div className="hidden md:block md:col-span-2">Joined Date</div>
+          <div className="col-span-3 sm:col-span-2 md:col-span-1 text-center">Status</div>
+          {(userPermissions.canEdit || userPermissions.canDelete) && (
+            <div className="col-span-1 text-right">Actions</div>
           )}
         </div>
 
-        {/* Content */}
-        <div className="flex flex-col items-center text-center pt-2">
-          {/* Avatar */}
-          <div className="relative mb-4">
-            <div
-              className="w-20 h-20 rounded-2xl flex items-center justify-center text-white font-bold text-2xl shadow-lg transform group-hover:scale-105 transition-transform duration-300"
-              style={{
-                background: `linear-gradient(135deg, ${emp.color || primaryColor}, ${emp.color ? `${emp.color}cc` : secondaryColor})`
-              }}
-            >
-              {emp.initials || `${emp.firstName?.[0]}${emp.lastName?.[0]}`}
-            </div>
-            {/* ✅ Presence Status Indicator with Tooltip */}
-            <Tooltip
-              content={
-                <div className="p-1 text-xs">
-                  <p className="font-semibold">
-                    {emp.presenceStatus === 'online' ? '🟢 Online' :
-                      emp.presenceStatus === 'away' ? '🟡 Away' : '⚫ Offline'}
-                  </p>
-                  {emp.lastSeenAt && (
-                    <p className="text-gray-400">
-                      Last seen: {new Date(emp.lastSeenAt).toLocaleString()}
+        {/* Rows */}
+        <div className="divide-y divide-gray-100 dark:divide-white/5">
+          {employees.map((emp) => {
+            const isOnline = onlineUsers.has(String(emp._id)) || emp.presenceStatus === "online";
+            const presence = isOnline ? "online" : emp.presenceStatus || "offline";
+            const initials = emp.initials || `${emp.firstName?.[0] || ""}${emp.lastName?.[0] || ""}`.toUpperCase();
+
+            return (
+              <div
+                key={emp._id}
+                className={cn(
+                  "grid grid-cols-12 gap-3 px-4 py-2.5 items-center text-xs transition-colors duration-150 group",
+                  isDark ? "hover:bg-white/[0.04]" : "hover:bg-blue-50/40"
+                )}
+              >
+                {/* Member: Avatar + Name + Designation */}
+                <div className="col-span-4 sm:col-span-4 md:col-span-3 flex items-center gap-2.5 min-w-0">
+                  <div className="relative shrink-0">
+                    <div
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-sm"
+                      style={{
+                        background: `linear-gradient(135deg, ${emp.color || primaryColor}, ${emp.color ? `${emp.color}cc` : secondaryColor})`
+                      }}
+                    >
+                      {initials}
+                    </div>
+                    <span
+                      className={cn(
+                        "absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-white dark:border-gray-900",
+                        presence === 'online' ? 'bg-green-500 animate-pulse' :
+                        presence === 'away' ? 'bg-yellow-500' : 'bg-gray-400'
+                      )}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className={`font-semibold truncate text-[13px] ${isDark ? 'text-white' : 'text-gray-900'}`} title={`${emp.firstName} ${emp.lastName}`}>
+                      {emp.firstName} {emp.lastName}
                     </p>
-                  )}
+                    <span
+                      className="inline-block px-1.5 py-0.2 rounded text-[10px] font-medium truncate max-w-[120px]"
+                      style={{
+                        backgroundColor: isDark ? "rgba(139, 92, 246, 0.18)" : "rgba(139, 92, 246, 0.1)",
+                        color: isDark ? "#c4b5fd" : "#7c3aed"
+                      }}
+                    >
+                      {emp.designation || "Employee"}
+                    </span>
+                  </div>
                 </div>
-              }
-              placement="top"
-            >
-              <div
-                className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-3 cursor-pointer transition-all duration-300 ${emp.presenceStatus === 'online' ? 'bg-green-500 animate-pulse' :
-                  emp.presenceStatus === 'away' ? 'bg-yellow-500' : 'bg-gray-400'
-                  }`}
-                style={{
-                  borderColor: isDark ? "#1e1e28" : "#fff",
-                  boxShadow: emp.presenceStatus === 'online' ? "0 0 10px rgba(34, 197, 94, 0.5)" :
-                    emp.presenceStatus === 'away' ? "0 0 8px rgba(234, 179, 8, 0.4)" : "none"
-                }}
-              />
-            </Tooltip>
-          </div>
 
-          {/* Name */}
-          <h3 className={`font-bold text-lg mb-1 ${isDark ? 'text-white' : 'text-gray-900'} group-hover:bg-gradient-to-r group-hover:from-blue-500 group-hover:to-cyan-400 group-hover:bg-clip-text group-hover:text-transparent transition-all`}>
-            {emp.firstName} {emp.lastName}
-          </h3>
+                {/* Department */}
+                <div className="hidden sm:block sm:col-span-3 md:col-span-2 truncate">
+                  <span className={`inline-flex items-center gap-1.5 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                    <Briefcase className="w-3 h-3 opacity-50 shrink-0" />
+                    <span className="truncate">{emp.department || "—"}</span>
+                  </span>
+                </div>
 
-          {/* Badges */}
-          <div className="flex flex-wrap gap-2 justify-center mb-4">
-            <Chip
-              size="sm"
-              variant="flat"
-              className="text-xs font-medium"
-              style={{
-                backgroundColor: isDark ? "rgba(139, 92, 246, 0.2)" : "rgba(139, 92, 246, 0.15)",
-                color: "#8b5cf6"
-              }}
-            >
-              {emp.designation || "Employee"}
-            </Chip>
-            {emp.isDeleted && <Chip size="sm" color="danger" variant="dot">Inactive</Chip>}
-          </div>
+                {/* Email */}
+                <div className="col-span-5 sm:col-span-3 md:col-span-3 truncate">
+                  <div
+                    className="inline-flex items-center gap-1.5 cursor-pointer group/email hover:text-blue-500 max-w-full"
+                    onClick={(e) => handleCopyEmail(e, emp.email)}
+                    title="Click to copy email"
+                  >
+                    <Mail className="w-3 h-3 opacity-50 shrink-0" />
+                    <span className={`truncate text-[11px] ${isDark ? 'text-gray-300' : 'text-gray-600'}`}>{emp.email}</span>
+                  </div>
+                </div>
 
-          {/* Details */}
-          <div
-            className="w-full rounded-xl p-3 mb-3"
-            style={{
-              background: isDark ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.02)",
-              border: isDark ? "1px solid rgba(255, 255, 255, 0.08)" : "1px solid rgba(0, 0, 0, 0.05)"
-            }}
-          >
-            <div className="flex items-center gap-2 mb-2">
-              <div
-                className="p-1.5 rounded-md"
-                style={{
-                  background: isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.04)"
-                }}
-              >
-                <Briefcase className="w-3.5 h-3.5" style={{ color: primaryColor }} />
+                {/* Joined Date */}
+                <div className="hidden md:block md:col-span-2 text-muted-foreground truncate">
+                  <span className="inline-flex items-center gap-1 text-[11px]">
+                    <CalendarIcon className="w-3 h-3 opacity-50 shrink-0" />
+                    {moment(emp.dateOfJoining || emp.createdAt).format("MMM DD, YYYY")}
+                  </span>
+                </div>
+
+                {/* Status */}
+                <div className="col-span-3 sm:col-span-2 md:col-span-1 flex justify-center">
+                  <span className={cn(
+                    "px-2 py-0.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-1",
+                    presence === 'online' ? 'bg-green-500/15 text-green-600 dark:text-green-400' :
+                    presence === 'away' ? 'bg-yellow-500/15 text-yellow-600 dark:text-yellow-400' :
+                    'bg-gray-500/10 text-gray-500 dark:text-gray-400'
+                  )}>
+                    <span className={cn(
+                      "w-1.5 h-1.5 rounded-full",
+                      presence === 'online' ? 'bg-green-500 animate-pulse' :
+                      presence === 'away' ? 'bg-yellow-500' : 'bg-gray-400'
+                    )} />
+                    {presence === 'online' ? 'Online' : presence === 'away' ? 'Away' : 'Offline'}
+                  </span>
+                </div>
+
+                {/* Actions */}
+                {(userPermissions.canEdit || userPermissions.canDelete) && (
+                  <div className="col-span-1 flex justify-end gap-1">
+                    {userPermissions.canEdit && (
+                      <Button isIconOnly size="sm" variant="light" onPress={() => handleEdit(emp)} className={cn("h-7 w-7 min-w-7", isDark ? "text-gray-400 hover:text-white" : "text-gray-600 hover:text-black")}>
+                        <EditIcon size={12} />
+                      </Button>
+                    )}
+                    {userPermissions.canDelete && (
+                      <Button isIconOnly size="sm" variant="light" color="danger" onPress={() => { setDeleteModal(true); setSelectedEmployee(emp); }} className="h-7 w-7 min-w-7">
+                        <DeleteIcon size={12} />
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
-              <span className={`truncate text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{emp.department || "No Department"}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div
-                className="p-1.5 rounded-md"
-                style={{
-                  background: isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.04)"
-                }}
-              >
-                <Mail className="w-3.5 h-3.5" style={{ color: primaryColor }} />
-              </div>
-              <span className={`truncate text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`} title={emp.email}>{emp.email}</span>
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div className={`w-full flex items-center justify-between text-xs pt-3 ${isDark ? 'text-gray-500 border-white/10' : 'text-gray-400 border-gray-200'}`} style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)'}` }}>
-            <div className="flex items-center gap-1.5">
-              <CalendarIcon className="w-3 h-3" />
-              <span>Joined {moment(emp.dateOfJoining || emp.createdAt).format("MMM YYYY")}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className={`w-2 h-2 rounded-full ${emp.presenceStatus === 'online' ? 'bg-green-500 animate-pulse' :
-                emp.presenceStatus === 'away' ? 'bg-yellow-500' : 'bg-gray-400'
-                }`} />
-              <span className={
-                emp.presenceStatus === 'online' ? 'text-green-500' :
-                  emp.presenceStatus === 'away' ? 'text-yellow-500' : ''
-              }>{
-                  emp.presenceStatus === 'online' ? 'Online' :
-                    emp.presenceStatus === 'away' ? 'Away' : 'Offline'
-                }</span>
-            </div>
-          </div>
+            );
+          })}
         </div>
       </div>
     );
@@ -505,12 +679,16 @@ export default function Employee() {
                 <Users className="w-6 h-6 text-white" />
               </div>
               <div>
-                <h1 className="text-2xl font-bold text-white">Team Directory</h1>
-                <p className="text-white/80 text-sm">Manage your organization's workforce</p>
+                <h1 className="text-2xl font-bold text-white">
+                  {isEmployeeRole ? "Colleagues Directory" : "Team Directory"}
+                </h1>
+                <p className="text-white/80 text-sm">
+                  {isEmployeeRole ? "Connect and collaborate with your teammates" : "Manage your organization's workforce"}
+                </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mt-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
               <div className="bg-white/15 backdrop-blur-md rounded-xl p-3 border border-white/30 shadow-lg hover:bg-white/20 transition-all">
                 <p className="text-3xl font-bold text-white">{stats.total}</p>
                 <p className="text-white/70 text-xs">Total Members</p>
@@ -533,44 +711,42 @@ export default function Employee() {
                 <p className="text-3xl font-bold text-white">{stats.active}</p>
                 <p className="text-white/70 text-xs">Active</p>
               </div>
-              <div className="bg-white/15 backdrop-blur-md rounded-xl p-3 border border-white/30 shadow-lg hover:bg-white/20 transition-all">
-                <p className="text-3xl font-bold text-white">{stats.inactive}</p>
-                <p className="text-white/70 text-xs">Inactive</p>
-              </div>
             </div>
           </div>
         </div>
 
         {/* Main Content */}
         <Tabs defaultValue="employees" className="w-full relative z-10">
-          <TabsList
-            className="mb-4 p-1 rounded-xl"
-            style={{
-              background: isDark ? "rgba(30, 30, 40, 0.6)" : "rgba(255, 255, 255, 0.7)",
-              backdropFilter: "blur(20px)",
-              border: isDark ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(200, 200, 200, 0.3)"
-            }}
-          >
-            <TabsTrigger
-              value="employees"
-              className="gap-2 px-4 py-2 rounded-lg data-[state=active]:shadow-md transition-all"
+          {(!isEmployeeRole || canViewAnalytics || canViewLogSheet) && (
+            <TabsList
+              className="mb-4 p-1 rounded-xl"
+              style={{
+                background: isDark ? "rgba(30, 30, 40, 0.6)" : "rgba(255, 255, 255, 0.7)",
+                backdropFilter: "blur(20px)",
+                border: isDark ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(200, 200, 200, 0.3)"
+              }}
             >
-              <Users className="w-4 h-4" />
-              Colleagues
-            </TabsTrigger>
-            {canViewAnalytics && (
-              <TabsTrigger value="analytics" className="gap-2 px-4 py-2 rounded-lg data-[state=active]:shadow-md transition-all">
-                <BarChart3 className="w-4 h-4" />
-                Analytics
+              <TabsTrigger
+                value="employees"
+                className="gap-2 px-4 py-2 rounded-lg data-[state=active]:shadow-md transition-all"
+              >
+                <Users className="w-4 h-4" />
+                Colleagues
               </TabsTrigger>
-            )}
-            {canViewLogSheet && (
-              <TabsTrigger value="logsheet" className="gap-2 px-4 py-2 rounded-lg data-[state=active]:shadow-md transition-all">
-                <Clock className="w-4 h-4" />
-                Log Sheet
-              </TabsTrigger>
-            )}
-          </TabsList>
+              {canViewAnalytics && (
+                <TabsTrigger value="analytics" className="gap-2 px-4 py-2 rounded-lg data-[state=active]:shadow-md transition-all">
+                  <BarChart3 className="w-4 h-4" />
+                  Analytics
+                </TabsTrigger>
+              )}
+              {canViewLogSheet && (
+                <TabsTrigger value="logsheet" className="gap-2 px-4 py-2 rounded-lg data-[state=active]:shadow-md transition-all">
+                  <Clock className="w-4 h-4" />
+                  Log Sheet
+                </TabsTrigger>
+              )}
+            </TabsList>
+          )}
 
           <TabsContent value="employees" className="mt-0">
             {/* Toolbar with Glass Effect */}
@@ -599,7 +775,37 @@ export default function Employee() {
                 />
               </div>
 
-              <div className="flex gap-2 w-full md:w-auto flex-wrap">
+              <div className="flex gap-2 w-full md:w-auto flex-wrap items-center">
+                {/* View Mode Toggle: Cards vs List */}
+                <div
+                  className="flex items-center rounded-lg p-0.5"
+                  style={{
+                    background: isDark ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.03)",
+                    border: isDark ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(0, 0, 0, 0.08)"
+                  }}
+                >
+                  <Button
+                    size="sm"
+                    variant={viewMode === "card" ? "solid" : "light"}
+                    isIconOnly
+                    onPress={() => handleViewModeChange("card")}
+                    className={cn("h-8 w-8 min-w-8", viewMode === "card" && "bg-blue-600 text-white shadow-sm font-semibold")}
+                    title="Card View"
+                  >
+                    <LayoutGrid size={15} />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={viewMode === "list" ? "solid" : "light"}
+                    isIconOnly
+                    onPress={() => handleViewModeChange("list")}
+                    className={cn("h-8 w-8 min-w-8", viewMode === "list" && "bg-blue-600 text-white shadow-sm font-semibold")}
+                    title="List View"
+                  >
+                    <ListIcon size={15} />
+                  </Button>
+                </div>
+
                 {/* Items Per Page */}
                 <Dropdown>
                   <DropdownTrigger>
@@ -645,27 +851,6 @@ export default function Employee() {
                   </DropdownMenu>
                 </Dropdown>
 
-                {/* Filter Dropdown */}
-                <Dropdown>
-                  <DropdownTrigger>
-                    <Button
-                      variant="flat"
-                      startContent={<Filter size={14} />}
-                      style={{
-                        background: isDark ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.02)",
-                        border: isDark ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(0, 0, 0, 0.08)"
-                      }}
-                    >
-                      {getFilterDisplayText()}
-                    </Button>
-                  </DropdownTrigger>
-                  <DropdownMenu onSelectionChange={handleFilterChange} selectedKeys={new Set([filterStatus || 'all'])} selectionMode="single" disallowEmptySelection>
-                    <DropdownItem key="all">All Status</DropdownItem>
-                    <DropdownItem key="active">Active</DropdownItem>
-                    <DropdownItem key="deleted">Deleted</DropdownItem>
-                  </DropdownMenu>
-                </Dropdown>
-
                 {userPermissions.canAdd && (
                   <>
                     <Button
@@ -702,7 +887,7 @@ export default function Employee() {
               </div>
             </div>
 
-            {/* Content */}
+            {/* Content: Card View vs List View */}
             <div className="min-h-[400px]">
               {loading ? (
                 <div className="flex justify-center py-20">
@@ -719,10 +904,12 @@ export default function Employee() {
                 >
                   <Users className={`w-16 h-16 ${isDark ? 'text-gray-500' : 'text-gray-400'} mb-4`} />
                   <p className={`font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>No colleagues found</p>
-                  <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>Try adjusting your search or filters</p>
+                  <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>Try adjusting your search</p>
                 </div>
+              ) : viewMode === "list" ? (
+                <EmployeeListView employees={employee} />
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
                   {employee.map((emp) => <EmployeeCard key={emp._id} user={emp} />)}
                 </div>
               )}

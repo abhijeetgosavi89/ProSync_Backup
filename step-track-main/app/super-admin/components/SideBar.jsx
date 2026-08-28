@@ -115,7 +115,6 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
       name: role === "super-admin" ? "Employee" : "Colleague",
       icon: MenuIcons.Employee,
       href: "employee",
-      permissionKey: "employee.view",
     },
     // Client (with children) - Super Admin only
     ...(isSuper ? [{
@@ -129,22 +128,22 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
         { id: "client-analytics", name: "Client Analytics", href: "client-analytics", permissionKey: "client_analytics.view" },
       ],
     }] : []),
-    // Projects
-    {
+    // Projects (Hidden for regular Employees)
+    ...(role !== "employee" && user?.userRole?.toLowerCase() !== "employee" ? [{
       id: "projects",
       name: "Projects",
       icon: MenuIcons.Projects,
       href: "projects",
       permissionKey: "project.view",
-    },
-    // Task Schedule
-    {
+    }] : []),
+    // Task Schedule (Hidden for regular Employees)
+    ...(role !== "employee" && user?.userRole?.toLowerCase() !== "employee" ? [{
       id: "task-schedule",
       name: "Task Schedule",
       icon: MenuIcons.TaskSchedule,
       href: "taskScheduleV2",
       permissionKey: "task_schedule.view",
-    },
+    }] : []),
     // Task Roles (prominent shortcut to Work Types management) - Super Admin only
     ...(isSuper ? [{
       id: "task-roles",
@@ -322,6 +321,7 @@ const TreeMenuItem = ({
   // Otherwise check if user has the specific permission
   const hasPermission =
     item.id === "dashboard" ||
+    item.id === "employee" ||
     !item.permissionKey ||
     isSuperAdmin ||
     (Array.isArray(userPermissions) && userPermissions.includes(item.permissionKey));

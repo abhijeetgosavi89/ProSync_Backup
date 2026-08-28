@@ -1,0 +1,78 @@
+# PROSync Build & Release Documentation
+Date: August 28, 2026
+Repository: https://github.com/abhijeetgosavi89/ProSync_Backup
+Branch: main
+
+---
+
+## 📋 Comprehensive List of Changes in this Build
+
+### 1. 👥 Employee Directory & Colleague View
+- **Dual View Modes (Card Grid & Compact Detail List):**
+  - Added a toggle between **Compact Cards** and a dense **Table/List View** so all key employee details are visible on a single screen without scrolling.
+  - Slimmed down card components by optimizing spacing, badge sizes, and typography for better screen real estate.
+- **Read-Only Access for Employees & Admins ("Colleague" Tab):**
+  - Enabled the Employee Directory for regular Employees and Admins under the **"Colleague"** sidebar/navbar menu.
+  - Enforced strict view-only permissions (Add, Edit, Delete, Inactive, and confidential actions are hidden).
+- **Role-Based Navigation & Tab Cleanup:**
+  - Automatically hidden "Log Sheet" and "All Status / Inactive" filter tabs for Employees.
+  - Preserved full **Log Sheet** access for Super Admins.
+  - Dynamically updated page titles and header breadcrumbs ("Employee Management" for Super Admins vs "Colleague Directory" for Employees/Admins).
+
+### 2. ⚠️ Read-Only Error Directory for Employees & Admins
+- **New Component: `ReadOnlyErrorList.jsx`:**
+  - Built a comprehensive read-only Error Codes directory accessible from `/employee/error` and `/super-admin/error`.
+  - **Category Tabs:** Filter error codes by category tabs (e.g. *Estimation*, *Panel Department*, *Drafting*, etc.) with matching category accent colors and item count badges.
+  - **"All Errors" Tab:** Placed at the very end of the tab list as requested.
+  - **Conditional Descriptions:** Descriptions are rendered only if added; empty descriptions are cleanly omitted.
+  - **Grid & Table View Modes:** One-click **Copy Error Code** button on cards, instant real-time search across codes, descriptions, and categories.
+- **Error Page Tabs:**
+  - Integrated top tab switcher between **Error List** (default) and **Error Synopsis** (personal quality analytics).
+
+### 3. 🛡️ Role-Based Sidebar Navigation (Projects & Task Schedule)
+- **Hidden Projects Page for Employees:**
+  - Hidden the **Projects** menu link from the sidebar for standard Employees.
+- **Hidden Task Schedule for Employees:**
+  - Hidden the **Task Schedule** menu link from the sidebar for standard Employees.
+  - Retained full access to Projects and Task Schedule for Admins and Super Admins.
+
+### 4. 📌 Frozen / Sticky Employee Columns in Unified Task Editor
+- **Multi-Day Task Editing Grid Enhancement:**
+  - In `UnifiedTaskEditor.jsx` (Team & Work Hours section), made the Employee identifier column (Delete action, Avatar, Name, Role selector) and the "Total" summary row header **sticky (frozen)** on the left edge with an opaque background, solid borders, and subtle drop shadow.
+  - When editing tasks spanning many days, horizontal scrolling keeps employee identities and totals pinned to the left edge for easy tracking.
+
+### 5. 📅 Direct Date Picker in Employee Task History
+- **Interactive Calendar Navigation in `/employee/taskHistory`:**
+  - Converted the date title (e.g. `Monday, January 5, 2026`) into an interactive button with a calendar icon.
+  - Opens a rich **Popover Date Picker** featuring:
+    - Visual interactive month calendar (`react-day-picker`) to pick any date.
+    - Quick shortcut buttons for **"Today"** and **"Yesterday"**.
+    - Direct HTML5 date input for keyboard entry or native date picker dropdown.
+  - Added a dedicated **"Choose Day"** button directly on the **Day View** card header for 1-click date switching.
+
+### 6. 📊 Task Schedule V2 & Modal Improvements
+- Added dedicated `EmployeeTaskView.jsx` supporting single-date / date-range filtering, approved leave status correlation, and workload capacity bars.
+- Improved `AddEmpModel.jsx`, `AddTaskModal.jsx`, `EnhancedModernTaskView.jsx`, and `TaskDataTable.jsx` for team member selection and data grid display.
+
+---
+
+## 📁 Modified & Created Files Summary
+
+| File | Status | Description |
+|---|---|---|
+| `app/employee/components/ReadOnlyErrorList.jsx` | **NEW** | Read-only categorized Error Codes directory component |
+| `app/super-admin/taskScheduleV2/components/EmployeeTaskView.jsx` | **NEW** | Date & range-based employee task overview component |
+| `app/employee/error/page.jsx` | **MODIFIED** | Tab switcher between Error List and Error Synopsis |
+| `app/super-admin/error/page.jsx` | **MODIFIED** | Tab switcher for Admin/SuperAdmin error view |
+| `app/employee/taskHistory/page.jsx` | **MODIFIED** | Interactive Popover Date Picker for Calendar View |
+| `app/super-admin/employee/components/Employee.jsx` | **MODIFIED** | Card/List dual view, compact cards, employee view-only access |
+| `app/super-admin/components/SideBar.jsx` | **MODIFIED** | Role-based sidebar menu (Colleague tab, Projects & Task Schedule hiding) |
+| `app/super-admin/components/NavBar.jsx` | **MODIFIED** | Role-aware breadcrumbs and navigation headers |
+| `app/super-admin/taskScheduleV2/components/UnifiedTaskEditor.jsx` | **MODIFIED** | Sticky/frozen employee and total columns for horizontal scrolling |
+| `app/super-admin/taskScheduleV2/components/AddEmpModel.jsx` | **MODIFIED** | Search and employee selection enhancements |
+| `app/super-admin/taskScheduleV2/components/EnhancedModernTaskView.jsx` | **MODIFIED** | Modern task view and tabs updates |
+| `app/super-admin/taskScheduleV2/components/TaskDataTable.jsx` | **MODIFIED** | Data table improvements |
+| `app/super-admin/taskScheduleV2/components/AddTaskModal.jsx` | **MODIFIED** | Modal adjustments |
+| `app/super-admin/taskScheduleV2/components/AddDevelopmentTaskModal.jsx` | **MODIFIED** | Development task modal updates |
+| `app/super-admin/taskScheduleV2/components/AddTrainingTaskModel.jsx` | **MODIFIED** | Training task modal updates |
+| `app/super-admin/taskScheduleV2/components/UnifiedTaskModal.jsx` | **MODIFIED** | Unified modal updates |

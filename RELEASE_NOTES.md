@@ -1,43 +1,50 @@
-# 🚀 PROSync v5.0.0 Release Notes
+# 🚀 PROSync Release Notes - Build August 28, 2026
 
-We are excited to announce the release of **PROSync v5.0.0**, a major update focusing on performance, scalability, and enhanced user experience.
+We are pleased to announce the latest updates for **PROSync**, focusing on enhanced employee and colleague directory access, categorized error management, task editor productivity improvements, and streamlined calendar navigation.
+
+---
 
 ## ✨ Highlights
 
-- **Complete UI/UX Overhaul**: A fresh, modern interface with improved navigation and dark mode support.
-- **Performance Boost**: backend optimized with PM2 clustering and MongoDB connection pooling, supporting 100+ concurrent users.
-- **New Notification System**: Real-time updates via Web Push and a centralized notification center.
-- **Advanced Reporting**: Deep insights into team productivity and project status.
+1. **👥 Colleague Directory & Dual View for Employees & Admins**
+   - **View Switcher:** Switch seamlessly between **Compact Cards** and **Dense Details List** to see all employees on one screen.
+   - **Read-Only Access:** Employees and Admins now have view-only access to browse fellow team members under the **"Colleague"** tab, while confidential fields, editing, and deletion controls are protected.
+   - **Role-Based Tab Visibility:** Cleaned up "All Status" / "Inactive" and "Log Sheet" tabs for employees while keeping full Log Sheet management for Super Admins.
+
+2. **⚠️ Read-Only Error Directory for Employees & Admins**
+   - **Categorized Tabs:** Browse error codes by category tabs (e.g. *Estimation*, *Panel Department*, *Drafting*, etc.) with matching accent dots and live counters, with **"All Errors"** conveniently at the end.
+   - **Smart Description Rendering:** Error descriptions only appear if added/non-empty.
+   - **Copy & Search:** 1-click **Copy Error Code** and instant real-time search across codes, categories, and descriptions.
+   - **Page Integration:** Direct tab switcher between **Error List** and personal **Error Synopsis** on `/employee/error` and `/super-admin/error`.
+
+3. **🛡️ Role-Based Navigation Restrictions for Employees**
+   - **Hidden Projects Page:** Hidden the **Projects** menu from sidebar navigation for standard Employees.
+   - **Hidden Task Schedule:** Hidden the **Task Schedule** menu from sidebar navigation for standard Employees while preserving access for Admins and Super Admins.
+
+4. **📌 Sticky/Frozen Employee Column in Multi-Day Task Editor**
+   - In the **Unified Task Editor** (`UnifiedTaskEditor.jsx`), the first columns (Delete icon, Employee Avatar, Name, Role selector) and the **Total** row header stay **frozen (sticky)** on the left edge with a subtle drop shadow when scrolling horizontally across multi-day dates.
+
+5. **📅 Interactive Date Picker in Employee Task History**
+   - In `/employee/taskHistory` Calendar View, the date heading is now an interactive button that opens a **Popover Date Picker** with a visual month calendar, quick "Today" / "Yesterday" presets, and direct date input.
+   - Added a **"Choose Day"** button directly to the Day View card for instant 1-click date picking.
+
+6. **📊 Task Schedule V2 Employee Overview**
+   - Introduced `EmployeeTaskView.jsx` supporting single-day and date-range views, approved leave status correlation, and workload capacity tracking.
 
 ---
 
-## 🆕 New Features
+## 📁 Key File Changes
 
-### Core Modules
-- **Employee Onboarding**: Streamlined digital onboarding for new hires.
-- **Leave Management**: Automated leave balance calculation and approval workflows.
-- **Project Coordination**: Better tools for coordinators to manage client deliverables.
-
-### productivity
-- **Smart Task Management**: Recurring tasks, sub-tasks, and dependency tracking.
-- **Email Digests**: Configurable daily and weekly summaries delivered to your inbox.
-- **AI Assistant**: Integrated AI bot for quick answers and system navigation.
-
-### Technical
-- **HTTPS Support**: Full SSL encryption for secure data transmission.
-- **Scalable Architecture**: Refactored backend to support horizontal scaling.
-
----
-
-## 🐛 Bug Fixes
-- Fixed an issue where task deadlines were not adjusting for timezone differences.
-- Resolved login timeout issues for users on slower connections.
-- Corrected calculation errors in the monthly timesheet report.
-- Fixed mobile responsiveness issues on the "My Tasks" page.
-
----
-
-## 🔮 What's Next?
-- mobile App: Native iOS and Android applications.
-- Enhanced AI: Predictive analytics for project delays.
-- Third-party Integrations: Slack and Microsoft Teams connectors.
+- **[NEW]** `app/employee/components/ReadOnlyErrorList.jsx`: Read-only categorized Error Codes directory component.
+- **[NEW]** `app/super-admin/taskScheduleV2/components/EmployeeTaskView.jsx`: Single date / date range employee task overview component.
+- **[MODIFIED]** `app/employee/error/page.jsx`: Error List and Error Synopsis tab switcher.
+- **[MODIFIED]** `app/super-admin/error/page.jsx`: Admin/SuperAdmin Error List and Synopsis tabs.
+- **[MODIFIED]** `app/employee/taskHistory/page.jsx`: Interactive Popover Date Picker in Calendar Navigation & Day View.
+- **[MODIFIED]** `app/super-admin/employee/components/Employee.jsx`: Card/List dual view, compact card redesign, employee view-only permissions.
+- **[MODIFIED]** `app/super-admin/components/SideBar.jsx`: Colleague tab display, Projects & Task Schedule role hiding.
+- **[MODIFIED]** `app/super-admin/components/NavBar.jsx`: Dynamic role breadcrumb navigation.
+- **[MODIFIED]** `app/super-admin/taskScheduleV2/components/UnifiedTaskEditor.jsx`: Sticky/frozen employee and total columns for horizontal scrolling.
+- **[MODIFIED]** `app/super-admin/taskScheduleV2/components/AddEmpModel.jsx`: Team member selection and search enhancements.
+- **[MODIFIED]** `app/super-admin/taskScheduleV2/components/EnhancedModernTaskView.jsx`: Modern task view improvements.
+- **[MODIFIED]** `app/super-admin/taskScheduleV2/components/TaskDataTable.jsx`: Task data table display updates.
+- **[MODIFIED]** `step-track-main/Build`: Comprehensive build notes.

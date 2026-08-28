@@ -68,6 +68,7 @@ interface IComment {
     userName: string;
     userRole: string;
     mentions: mongoose.Types.ObjectId[]; // Users mentioned via @
+    materials?: string[]; // Tagged materials via @material
     createdAt: Date;
 }
 
@@ -170,6 +171,8 @@ interface ITask extends Document {
     revisionNumber?: number;
     revisionCategory?: string;
     teams: mongoose.Types.ObjectId[];
+    // Tagged materials from comments/task
+    materials?: string[];
     // Comments - immutable discussion thread
     comments: IComment[];
     // ── Task Lifecycle & Actual Hours ──
@@ -269,6 +272,7 @@ const commentSchema = new Schema<IComment>({
     userName: { type: String, required: true, immutable: true },
     userRole: { type: String, required: true, immutable: true },
     mentions: [{ type: Schema.Types.ObjectId, ref: 'employees', immutable: true }],
+    materials: [{ type: String, trim: true }],
     createdAt: { type: Date, default: Date.now, immutable: true }
 });
 
@@ -347,6 +351,8 @@ const taskSchema = new Schema<ITask>({
     revisionNumber: { type: Number, required: false },
     revisionCategory: { type: String, required: false }, // "RWK By Co.", "RWK By Client", "RWK By Designer"
     teams: [{ type: Schema.Types.ObjectId, ref: 'Team' }],
+    // Tagged materials from comments
+    materials: [{ type: String, trim: true }],
     // Comments - immutable discussion thread
     comments: { type: [commentSchema], default: [] },
     // QC Workflow tracking

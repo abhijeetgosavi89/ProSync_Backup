@@ -57,7 +57,21 @@ Branch: main
     - Direct HTML5 date input for keyboard entry or native date picker dropdown.
   - Added a dedicated **"Choose Day"** button directly on the **Day View** card header for 1-click date switching.
 
-### 7. 📊 Task Schedule V2 & Modal Improvements
+### 7. 🏷️ `@material` Tagging in Task Comments & Instant Material Search
+- **Interactive Comment Box:**
+  - Added smart autocomplete suggestions when typing `@material` or `@mat` in the comment textarea with 1-click material presets (`+AP300`, `+Phenolic`, `+ACM`, `+Plate`, etc.).
+  - Added a dedicated **`@material`** button in the comment toolbar for quick tag insertion.
+- **Rich Visual Material Badges:**
+  - Comments containing `@material <name>` (e.g. `@material AP300`, `@Material Phenolic`) render with an eye-catching emerald Material Tag badge with tag icon.
+- **Flawless Search Matching in Task Schedule:**
+  - Updated `globalFilterFn` in `TaskDataTable.jsx` so searching for any material (e.g. `ap300`, `phenolic`, `@material AP300`) instantly matches tasks having that material in `task.materials` or within any comment.
+  - Preserved 100% of existing search capabilities (Project Name, Project Number, Linked Projects, Client Name, Task Type, Teams/Employees, and Coordinators).
+  - Displays tagged material pills directly under the Project column for immediate visual confirmation.
+- **Backend Persistence & Indexing:**
+  - Indexed `materials` field on `Task` and `IComment` schemas.
+  - Automatically extracts material tags on comment submission and updates `Task.materials` via `$addToSet`.
+
+### 8. 📊 Task Schedule V2 & Modal Improvements
 - Added dedicated `EmployeeTaskView.jsx` supporting single-date / date-range filtering, approved leave status correlation, and workload capacity bars.
 - Improved `AddEmpModel.jsx`, `AddTaskModal.jsx`, `EnhancedModernTaskView.jsx`, and `TaskDataTable.jsx` for team member selection and data grid display.
 
@@ -69,17 +83,15 @@ Branch: main
 |---|---|---|
 | `app/employee/components/ReadOnlyErrorList.jsx` | **NEW** | Read-only categorized Error Codes directory component |
 | `app/super-admin/taskScheduleV2/components/EmployeeTaskView.jsx` | **NEW** | Date & range-based employee task overview component |
+| `app/components/TaskComments.jsx` | **MODIFIED** | `@material` autocomplete, quick toolbar button, and rich badge rendering in task comments |
+| `app/super-admin/taskScheduleV2/components/TaskDataTable.jsx` | **MODIFIED** | Material search, comment search, material badges in table, opaque client ribbons, and color legend |
+| `src/models/taskModel/task.model.ts` (Backend) | **MODIFIED** | `materials` field added to `ITask`, `IComment`, `taskSchema`, and `commentSchema` |
+| `src/services/taskServices.ts` (Backend) | **MODIFIED** | Automatic `@material` extraction and task material array updating in `addTaskComment` |
 | `app/employee/error/page.jsx` | **MODIFIED** | Tab switcher between Error List and Error Synopsis |
 | `app/super-admin/error/page.jsx` | **MODIFIED** | Tab switcher for Admin/SuperAdmin error view |
 | `app/employee/taskHistory/page.jsx` | **MODIFIED** | Interactive Popover Date Picker for Calendar View |
 | `app/super-admin/employee/components/Employee.jsx` | **MODIFIED** | Card/List dual view, compact cards, employee view-only access |
-| `app/super-admin/components/SideBar.jsx` | **MODIFIED** | Role-based sidebar menu (Colleague tab, Projects & Task Schedule hiding) |
+| `app/super-admin/components/SideBar.jsx` | **MODIFIED** | Role-based sidebar menu (Colleague tab, Projects & Task Schedule role hiding) |
 | `app/super-admin/components/NavBar.jsx` | **MODIFIED** | Role-aware breadcrumbs and navigation headers |
-| `app/super-admin/taskScheduleV2/components/TaskDataTable.jsx` | **MODIFIED** | Opaque client ribbons & updated color legend (Removed Extended, Pending -> Not Started) |
 | `app/super-admin/taskScheduleV2/components/UnifiedTaskEditor.jsx` | **MODIFIED** | Sticky/frozen employee and total columns for horizontal scrolling |
-| `app/super-admin/taskScheduleV2/components/AddEmpModel.jsx` | **MODIFIED** | Search and employee selection enhancements |
-| `app/super-admin/taskScheduleV2/components/EnhancedModernTaskView.jsx` | **MODIFIED** | Modern task view and tabs updates |
-| `app/super-admin/taskScheduleV2/components/AddTaskModal.jsx` | **MODIFIED** | Modal adjustments |
-| `app/super-admin/taskScheduleV2/components/AddDevelopmentTaskModal.jsx` | **MODIFIED** | Development task modal updates |
-| `app/super-admin/taskScheduleV2/components/AddTrainingTaskModel.jsx` | **MODIFIED** | Training task modal updates |
-| `app/super-admin/taskScheduleV2/components/UnifiedTaskModal.jsx` | **MODIFIED** | Unified modal updates |
+

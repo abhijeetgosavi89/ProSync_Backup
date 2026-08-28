@@ -32,7 +32,13 @@ We are pleased to announce the latest updates for **PROSync**, focusing on enhan
    - In `/employee/taskHistory` Calendar View, the date heading is now an interactive button that opens a **Popover Date Picker** with a visual month calendar, quick "Today" / "Yesterday" presets, and direct date input.
    - Added a **"Choose Day"** button directly to the Day View card for instant 1-click date picking.
 
-7. **📊 Task Schedule V2 Employee Overview**
+7. **🏷️ `@material` Tagging in Task Comments & Instant Material Search**
+   - **Interactive Comment Box:** Type `@material <name>` (e.g. `@material AP300`, `@Material Phenolic`) with smart autocomplete helper, quick presets (`+AP300`, `+Phenolic`, `+ACM`, etc.), and a 1-click **`@material`** button in the comment toolbar.
+   - **Rich Visual Material Badges:** `@material <name>` comments render as distinct, bold emerald **Material Badges** with tag icons for crystal-clear readability.
+   - **Smart Task Schedule Search:** The **"Search tasks..."** box in the Task Schedule table matches material tags (e.g. searching `ap300`, `phenolic`, `@material AP300`), full comment history, and displays tagged material pills directly under the Project column, while keeping all existing searches (Project Name, Number, Linked Projects, Client, Type, Teams, Coordinators) working flawlessly.
+   - **Backend Extraction & Indexing:** Backend automatically extracts and indexes `@material` tags directly into MongoDB `Task.materials` for lightning-fast queries.
+
+8. **📊 Task Schedule V2 Employee Overview**
    - Introduced `EmployeeTaskView.jsx` supporting single-day and date-range views, approved leave status correlation, and workload capacity tracking.
 
 ---
@@ -41,14 +47,15 @@ We are pleased to announce the latest updates for **PROSync**, focusing on enhan
 
 - **[NEW]** `app/employee/components/ReadOnlyErrorList.jsx`: Read-only categorized Error Codes directory component.
 - **[NEW]** `app/super-admin/taskScheduleV2/components/EmployeeTaskView.jsx`: Single date / date range employee task overview component.
+- **[MODIFIED]** `app/components/TaskComments.jsx`: `@material` autocomplete, quick insertion button, and rich badge rendering in task comments.
+- **[MODIFIED]** `app/super-admin/taskScheduleV2/components/TaskDataTable.jsx`: Material tags table badges, comment/material search matching in `globalFilterFn`, opaque client ribbons, and updated color legend.
+- **[MODIFIED]** `src/models/taskModel/task.model.ts` (Backend): `materials` indexing on `Task` and `IComment`.
+- **[MODIFIED]** `src/services/taskServices.ts` (Backend): Automatic extraction of `@material` tags and `$addToSet` persistence on task comments.
 - **[MODIFIED]** `app/employee/error/page.jsx`: Error List and Error Synopsis tab switcher.
 - **[MODIFIED]** `app/super-admin/error/page.jsx`: Admin/SuperAdmin Error List and Synopsis tabs.
 - **[MODIFIED]** `app/employee/taskHistory/page.jsx`: Interactive Popover Date Picker in Calendar Navigation & Day View.
 - **[MODIFIED]** `app/super-admin/employee/components/Employee.jsx`: Card/List dual view, compact card redesign, employee view-only permissions.
 - **[MODIFIED]** `app/super-admin/components/SideBar.jsx`: Colleague tab display, Projects & Task Schedule role hiding.
 - **[MODIFIED]** `app/super-admin/components/NavBar.jsx`: Dynamic role breadcrumb navigation.
-- **[MODIFIED]** `app/super-admin/taskScheduleV2/components/TaskDataTable.jsx`: Opaque client ribbons & updated color legend (Removed Extended, Pending -> Not Started).
 - **[MODIFIED]** `app/super-admin/taskScheduleV2/components/UnifiedTaskEditor.jsx`: Sticky/frozen employee and total columns for horizontal scrolling.
-- **[MODIFIED]** `app/super-admin/taskScheduleV2/components/AddEmpModel.jsx`: Team member selection and search enhancements.
-- **[MODIFIED]** `app/super-admin/taskScheduleV2/components/EnhancedModernTaskView.jsx`: Modern task view improvements.
 - **[MODIFIED]** `step-track-main/Build`: Comprehensive build notes.

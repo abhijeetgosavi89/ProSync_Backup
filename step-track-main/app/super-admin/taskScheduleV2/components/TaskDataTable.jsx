@@ -82,6 +82,7 @@ import {
     ChevronsUpDown,
     MessageCircle,
     Copy,
+    Tag,
 } from "lucide-react";
 import { format, differenceInCalendarDays, startOfDay, parseISO, isAfter, isValid } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -394,6 +395,15 @@ const TaskDataTable = ({
                 ),
                 cell: ({ row }) => {
                     const project = row.original.project;
+                    const materials = Array.from(new Set([
+                        ...(row.original.materials || []),
+                        ...(row.original.comments || []).flatMap(c => {
+                            if (c?.materials?.length) return c.materials;
+                            const matches = Array.from((c?.text || '').matchAll(/@material\s+([A-Za-z0-9_\-\.]+)/gi));
+                            return matches.map(m => m[1]);
+                        })
+                    ])).filter(Boolean);
+
                     return (
                         <div className={cn("flex flex-col items-center text-center", compactMode ? "py-0 leading-snug" : "py-1")}>
                             <span className={cn("font-bold text-foreground truncate max-w-[200px]", compactMode ? "text-xs" : "text-sm")} title={project?.projectName}>
@@ -401,6 +411,20 @@ const TaskDataTable = ({
                             </span>
                             <span className={cn("text-blue-600 dark:text-blue-400 font-medium", compactMode ? "text-[10px]" : "text-xs")}>{project?.projectNumber}</span>
                             {!compactMode && <span className="text-[10px] text-muted-foreground truncate max-w-[200px]">{project?.clientName}</span>}
+                            {materials.length > 0 && (
+                                <div className="flex flex-wrap items-center justify-center gap-1 mt-1 max-w-[200px]">
+                                    {materials.map((mat, idx) => (
+                                        <span
+                                            key={idx}
+                                            className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 shadow-2xs"
+                                            title={`Material: ${mat}`}
+                                        >
+                                            <Tag className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                            <span className="uppercase">{mat}</span>
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     );
                 },
@@ -1179,25 +1203,45 @@ const TaskDataTable = ({
         },
 
         globalFilterFn: (row, columnId, filterValue) => {
+            if (!filterValue) return true;
+            const search = filterValue.trim().toLowerCase();
+            if (!search) return true;
+
             const project = row.original.project;
-            const search = filterValue.toLowerCase();
+            const isMatch = (str) => str?.toLowerCase().includes(search);
 
             // Check if search matches any linked projects
             const projectNumber = project?.projectNumber || "";
-            const isMatch = (str) => str?.toLowerCase().includes(search);
-
-            // Generate all linked project numbers and see if ANY of them match the search text.
-            // Alternatively, if the search text is a project number that's linked to this row's project!
             const allLinkedNumbers = getLinkedProjectNumbers(projectNumber);
             const matchesLinkedProject = allLinkedNumbers.some(isMatch);
 
-            // Teams Search
+            // Teams Search (support both emp.name and firstName lastName)
             const teams = row.original.employee || [];
-            const hasTeamMatch = teams.some(emp => isMatch(emp.name));
+            const hasTeamMatch = teams.some(emp =>
+                isMatch(emp.name) ||
+                isMatch(`${emp.firstName || ''} ${emp.lastName || ''}`.trim())
+            );
 
             // Coordinators Search
             const coordinators = row.original.coordinatorsList || [];
             const hasCoordinatorMatch = coordinators.some(isMatch);
+
+            // Material Tags and Comments Search (@material support)
+            const cleanMaterialSearch = search.replace(/^@material\s*/i, '').trim();
+            const taskMaterials = row.original.materials || [];
+            const hasMaterialTagMatch = taskMaterials.some(m =>
+                isMatch(m) || (cleanMaterialSearch && m?.toLowerCase().includes(cleanMaterialSearch))
+            );
+
+            const comments = row.original.comments || [];
+            const hasCommentMatch = comments.some(c => {
+                if (!c) return false;
+                const textMatch = isMatch(c.text) || (cleanMaterialSearch && c.text?.toLowerCase().includes(cleanMaterialSearch));
+                const commentMatMatch = (c.materials || []).some(m =>
+                    isMatch(m) || (cleanMaterialSearch && m?.toLowerCase().includes(cleanMaterialSearch))
+                );
+                return textMatch || commentMatMatch;
+            });
 
             return (
                 isMatch(project?.projectName) ||
@@ -1205,7 +1249,9 @@ const TaskDataTable = ({
                 isMatch(project?.clientName) ||
                 isMatch(row.original.taskType) ||
                 hasTeamMatch ||
-                hasCoordinatorMatch
+                hasCoordinatorMatch ||
+                hasMaterialTagMatch ||
+                hasCommentMatch
             );
         },
         state: {

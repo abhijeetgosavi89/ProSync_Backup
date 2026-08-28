@@ -2419,7 +2419,21 @@ export const addTaskComment = async (
       }
     }
 
-    // Create comment object with mentions
+    // ============================================
+    // 🏷️ EXTRACT MATERIAL TAGS (@material <name>)
+    // ============================================
+    const materialMatches = Array.from(text.matchAll(/@material\s+([A-Za-z0-9_\-\.]+)/gi));
+    const extractedMaterials: string[] = [];
+    for (const match of materialMatches) {
+      if (match[1]) {
+        const mat = match[1].trim();
+        if (mat && !extractedMaterials.some(m => m.toLowerCase() === mat.toLowerCase())) {
+          extractedMaterials.push(mat);
+        }
+      }
+    }
+
+    // Create comment object with mentions and material tags
     const newComment = {
       _id: new mongoose.Types.ObjectId(),
       text: text.trim(),
@@ -2427,13 +2441,21 @@ export const addTaskComment = async (
       userName: userName,
       userRole: userRole,
       mentions: validMentions,
+      materials: extractedMaterials,
       createdAt: new Date(),
     };
 
-    // Add comment using $push (immutable - no delete operation available)
+    // Add comment using $push and update Task.materials using $addToSet
+    const updateOps: any = {
+      $push: { comments: newComment }
+    };
+    if (extractedMaterials.length > 0) {
+      updateOps.$addToSet = { materials: { $each: extractedMaterials } };
+    }
+
     const updatedTask = await Task.findByIdAndUpdate(
       taskId,
-      { $push: { comments: newComment } },
+      updateOps,
       { new: true }
     ).lean();
 

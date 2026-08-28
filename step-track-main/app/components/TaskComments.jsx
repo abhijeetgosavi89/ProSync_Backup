@@ -8,7 +8,7 @@ import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { ScrollShadow } from "@heroui/scroll-shadow";
 import { toast } from "sonner";
-import { MessageCircle, Send, Clock, AtSign, ChevronDown, ChevronUp } from "lucide-react";
+import { MessageCircle, Send, Clock, AtSign, ChevronDown, ChevronUp, Tag } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { GetCall } from "@/app/assets/apicall";
 
@@ -55,7 +55,12 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
         fetchEmployees();
     }, [user?.token]);
 
-    // Filter employees based on search
+    // Common material shortcuts for quick selection
+    const COMMON_MATERIALS = ["AP300", "Phenolic", "ACM", "Single Skin", "Perforated", "Terracotta", "Plate", "Zinc", "T&G"];
+
+    // Filter employees and material options based on search
+    const isMaterialSearch = mentionSearch.toLowerCase().startsWith("m") || mentionSearch.toLowerCase().startsWith("mat");
+    
     const filteredEmployees = mentionSearch
         ? employees.filter(emp =>
             emp.name?.toLowerCase().includes(mentionSearch.toLowerCase()) ||
@@ -72,7 +77,7 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
         // Detect @ trigger
         const cursorPos = e.target.selectionStart;
         const textBeforeCursor = value.substring(0, cursorPos);
-        const atMatch = textBeforeCursor.match(/@(\w*)$/);
+        const atMatch = textBeforeCursor.match(/@([\w\-]*)$/);
 
         if (atMatch) {
             setMentionSearch(atMatch[1]);
@@ -85,23 +90,47 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
         }
     };
 
+    // Quick insert @material tag
+    const handleInsertMaterialTag = (matName = "") => {
+        const insertText = matName ? `@material ${matName} ` : `@material `;
+        setNewComment(prev => {
+            const trimmed = prev.trim();
+            return trimmed ? `${trimmed} ${insertText}` : insertText;
+        });
+        setShowMentionPopup(false);
+        setMentionSearch("");
+        setTimeout(() => {
+            if (textareaRef.current) {
+                textareaRef.current.focus();
+            }
+        }, 50);
+    };
+
     // Handle keyboard navigation in mention popup
     const handleKeyDown = (e) => {
-        if (!showMentionPopup || filteredEmployees.length === 0) return;
+        const totalItems = filteredEmployees.length + (isMaterialSearch ? 1 : 0);
+        if (!showMentionPopup || totalItems === 0) return;
 
         if (e.key === "ArrowDown") {
             e.preventDefault();
             setSelectedMentionIndex(prev =>
-                prev < filteredEmployees.length - 1 ? prev + 1 : 0
+                prev < totalItems - 1 ? prev + 1 : 0
             );
         } else if (e.key === "ArrowUp") {
             e.preventDefault();
             setSelectedMentionIndex(prev =>
-                prev > 0 ? prev - 1 : filteredEmployees.length - 1
+                prev > 0 ? prev - 1 : totalItems - 1
             );
         } else if (e.key === "Enter" && showMentionPopup) {
             e.preventDefault();
-            handleSelectMention(filteredEmployees[selectedMentionIndex]);
+            if (isMaterialSearch && selectedMentionIndex === 0) {
+                handleInsertMaterialTag();
+            } else {
+                const empIndex = isMaterialSearch ? selectedMentionIndex - 1 : selectedMentionIndex;
+                if (filteredEmployees[empIndex]) {
+                    handleSelectMention(filteredEmployees[empIndex]);
+                }
+            }
         } else if (e.key === "Escape") {
             setShowMentionPopup(false);
         }
@@ -223,18 +252,42 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
         return colors[index];
     };
 
-    // Render mention text with highlighted @mentions
+    // Render mention text with highlighted @mentions and @material tags
     const renderCommentText = (text) => {
+        if (!text) return null;
+        // Split by @material <name> OR @mention <name>
+        const parts = text.split(/(@material\s+[A-Za-z0-9_\-\.]+|@\w+(?:\s\w+)?)/gi);
+
         return (
             <span className="whitespace-pre-wrap break-words">
-                {text.split(/(@\w+(?:\s\w+)?)/g).map((part, i) => {
+                {parts.map((part, i) => {
+                    if (!part) return null;
+
+                    // Match @material <name>
+                    const materialMatch = part.match(/^@material\s+([A-Za-z0-9_\-\.]+)$/i);
+                    if (materialMatch) {
+                        const matName = materialMatch[1];
+                        return (
+                            <span
+                                key={i}
+                                className="inline-flex items-center gap-1.5 font-bold text-xs px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/70 shadow-xs mx-0.5 align-middle select-all"
+                                title={`Material Tag: ${matName}`}
+                            >
+                                <Tag className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                <span className="uppercase tracking-wide font-black">{matName}</span>
+                            </span>
+                        );
+                    }
+
+                    // Regular @mention
                     if (part.startsWith('@')) {
                         return (
-                            <span key={i} className="text-blue-400 font-medium bg-blue-500/10 px-1 rounded">
+                            <span key={i} className="text-blue-500 dark:text-blue-400 font-semibold bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/50 px-1.5 py-0.5 rounded text-xs mx-0.5">
                                 {part}
                             </span>
                         );
                     }
+
                     return part;
                 })}
             </span>
@@ -273,7 +326,7 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
                 <div className="relative">
                     <Textarea
                         ref={textareaRef}
-                        placeholder="Add a comment... (type @ to mention someone)"
+                        placeholder="Add a comment... (type @ to mention a person or @material <name> to tag a material)"
                         value={newComment}
                         onChange={handleTextChange}
                         onKeyDown={handleKeyDown}
@@ -286,50 +339,86 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
                         }}
                     />
 
-                    {/* @Mention Popup - Positioned below textarea */}
-                    {showMentionPopup && filteredEmployees.length > 0 && (
+                    {/* @Mention & @Material Popup - Positioned below textarea */}
+                    {showMentionPopup && (filteredEmployees.length > 0 || isMaterialSearch) && (
                         <div
                             ref={mentionPopupRef}
-                            className="absolute top-full left-0 mt-1 w-72 bg-content1 border border-default-200 rounded-xl shadow-2xl overflow-hidden"
+                            className="absolute top-full left-0 mt-1 w-80 bg-content1 border border-default-200 rounded-xl shadow-2xl overflow-hidden"
                             style={{ zIndex: 9999 }}
                         >
-                            <div className="p-2 border-b border-default-100 bg-default-50">
+                            {/* Special Material Tag Option if typing @m / @mat */}
+                            {isMaterialSearch && (
+                                <div className="p-2 border-b border-emerald-200/50 dark:border-emerald-900/40 bg-emerald-50/70 dark:bg-emerald-950/40">
+                                    <button
+                                        type="button"
+                                        onClick={() => handleInsertMaterialTag()}
+                                        className="w-full flex items-center justify-between p-2 rounded-lg bg-emerald-100/80 dark:bg-emerald-900/40 hover:bg-emerald-200 dark:hover:bg-emerald-900/60 transition-colors text-left text-emerald-800 dark:text-emerald-200 font-medium text-xs group"
+                                    >
+                                        <span className="flex items-center gap-1.5 font-bold">
+                                            <Tag className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                            Tag Material (@material)
+                                        </span>
+                                        <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono group-hover:underline">
+                                            Insert
+                                        </span>
+                                    </button>
+
+                                    {/* Quick Material presets */}
+                                    <div className="flex flex-wrap gap-1 mt-1.5 pt-1.5 border-t border-emerald-200/40 dark:border-emerald-900/30">
+                                        {COMMON_MATERIALS.slice(0, 5).map(mat => (
+                                            <button
+                                                key={mat}
+                                                type="button"
+                                                onClick={() => handleInsertMaterialTag(mat)}
+                                                className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white dark:bg-gray-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/50 transition-all shadow-xs"
+                                            >
+                                                +{mat}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="p-2 border-b border-default-100 bg-default-50 flex items-center justify-between">
                                 <p className="text-xs text-default-500 flex items-center gap-1">
                                     <AtSign className="w-3 h-3" />
                                     Mention a team member
                                 </p>
                             </div>
-                            <div className="max-h-56 overflow-y-auto">
-                                {filteredEmployees.map((emp, index) => (
-                                    <button
-                                        key={emp._id}
-                                        onClick={() => handleSelectMention(emp)}
-                                        className={`w-full flex items-center gap-3 p-3 transition-colors text-left border-b border-default-50 last:border-0
-                                            ${index === selectedMentionIndex
-                                                ? 'bg-primary-100 dark:bg-primary-900/30'
-                                                : 'hover:bg-default-100'
-                                            }`}
-                                    >
-                                        <div
-                                            className="w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0"
-                                            style={{ backgroundColor: getAvatarColor(emp.name || emp.firstName) }}
+                            <div className="max-h-52 overflow-y-auto">
+                                {filteredEmployees.map((emp, index) => {
+                                    const itemIdx = isMaterialSearch ? index + 1 : index;
+                                    return (
+                                        <button
+                                            key={emp._id}
+                                            onClick={() => handleSelectMention(emp)}
+                                            className={`w-full flex items-center gap-3 p-2.5 transition-colors text-left border-b border-default-50 last:border-0
+                                                ${itemIdx === selectedMentionIndex
+                                                    ? 'bg-primary-100 dark:bg-primary-900/30'
+                                                    : 'hover:bg-default-100'
+                                                }`}
                                         >
-                                            {(emp.name || emp.firstName)?.charAt(0)?.toUpperCase() || "?"}
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                            <p className="text-sm font-medium truncate text-foreground">
-                                                {emp.name || `${emp.firstName} ${emp.lastName}`}
-                                            </p>
-                                            <p className="text-xs text-default-500 truncate">
-                                                {emp.designation || emp.role || "Employee"}
-                                            </p>
-                                        </div>
-                                    </button>
-                                ))}
+                                            <div
+                                                className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
+                                                style={{ backgroundColor: getAvatarColor(emp.name || emp.firstName) }}
+                                            >
+                                                {(emp.name || emp.firstName)?.charAt(0)?.toUpperCase() || "?"}
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <p className="text-xs font-semibold truncate text-foreground">
+                                                    {emp.name || `${emp.firstName} ${emp.lastName}`}
+                                                </p>
+                                                <p className="text-[10px] text-default-500 truncate">
+                                                    {emp.designation || emp.role || "Employee"}
+                                                </p>
+                                            </div>
+                                        </button>
+                                    );
+                                })}
                             </div>
-                            <div className="p-2 border-t border-default-100 bg-default-50">
+                            <div className="p-1.5 border-t border-default-100 bg-default-50">
                                 <p className="text-[10px] text-default-400 text-center">
-                                    ↑↓ to navigate • Enter to select • Esc to close
+                                    ↑↓ navigate • Enter select • Esc close
                                 </p>
                             </div>
                         </div>
@@ -337,16 +426,29 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
                 </div>
 
                 {/* Action bar */}
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2.5 flex-wrap">
                         <span className={`text-xs ${charColor}`}>
                             {charCount}/2000
                         </span>
+
+                        {/* Quick Tag Material Button */}
+                        <button
+                            type="button"
+                            onClick={() => handleInsertMaterialTag()}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 px-2 py-1 rounded-md transition-all shadow-xs cursor-pointer"
+                            title="Insert @material tag to tag a material"
+                        >
+                            <Tag className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                            <span>@material</span>
+                        </button>
+
                         <span className="text-xs text-default-400 flex items-center gap-1">
                             <AtSign className="w-3 h-3" />
                             Type @ to mention
                         </span>
                     </div>
+
                     <Button
                         size="sm"
                         color="primary"

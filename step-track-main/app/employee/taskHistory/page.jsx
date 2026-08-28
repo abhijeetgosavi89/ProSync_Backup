@@ -68,6 +68,13 @@ import {
 import Link from "next/link";
 import MiniTaskCard from "../components/MiniTaskCard";
 import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+} from "@/components/ui/popover";
+import { Calendar as CalendarPicker } from "@/components/ui/calendar";
+import { subDays } from "date-fns";
+import {
     ResponsiveContainer,
     AreaChart,
     Area,
@@ -114,6 +121,7 @@ function TaskHistory() {
     const [calendarDate, setCalendarDate] = useState(new Date()); // anchors the displayed period
     const [calendarView, setCalendarView] = useState("month"); // "day" | "week" | "month" | "year"
     const [selectedCalendarDay, setSelectedCalendarDay] = useState(null); // "YYYY-MM-DD"
+    const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
     useEffect(() => {
         fetchAllTasks();
@@ -450,6 +458,13 @@ function TaskHistory() {
     const goToToday = () => {
         setCalendarDate(new Date());
         setSelectedCalendarDay(null);
+    };
+
+    const handleDateSelect = (newDate) => {
+        if (!newDate) return;
+        setCalendarDate(newDate);
+        setSelectedCalendarDay(null);
+        setIsDatePickerOpen(false);
     };
 
     // Calendar period label
@@ -1458,16 +1473,81 @@ function TaskHistory() {
                     <Card className="border-none shadow-sm">
                         <CardBody className="p-3">
                             <div className="flex flex-wrap items-center justify-between gap-3">
-                                {/* Prev / Title / Next / Today */}
-                                <div className="flex items-center gap-2">
-                                    <Button size="sm" variant="flat" isIconOnly onPress={() => navigateCalendar(-1)}>
+                                {/* Prev / Title with Interactive Calendar Picker / Next / Today */}
+                                <div className="flex items-center gap-1.5 sm:gap-2">
+                                    <Button size="sm" variant="flat" isIconOnly onPress={() => navigateCalendar(-1)} title="Previous">
                                         <ChevronDown className="h-4 w-4 rotate-90" />
                                     </Button>
-                                    <h3 className="font-bold text-base min-w-[200px] text-center">{calendarTitle}</h3>
-                                    <Button size="sm" variant="flat" isIconOnly onPress={() => navigateCalendar(1)}>
+
+                                    {/* Date Picker Popover */}
+                                    <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
+                                        <PopoverTrigger asChild>
+                                            <button
+                                                type="button"
+                                                className="flex items-center gap-2 px-3 py-1.5 rounded-lg font-bold text-sm sm:text-base hover:bg-gray-100 dark:hover:bg-gray-800 transition-all border border-transparent hover:border-gray-200 dark:hover:border-gray-700 min-w-[180px] sm:min-w-[220px] justify-center text-gray-900 dark:text-gray-100 group shadow-xs cursor-pointer"
+                                                title="Click to open calendar and choose a date"
+                                            >
+                                                <Calendar className="h-4 w-4 text-primary shrink-0 transition-transform group-hover:scale-110" />
+                                                <span>{calendarTitle}</span>
+                                                <ChevronDown className="h-3.5 w-3.5 text-gray-400 group-hover:text-primary transition-colors ml-0.5" />
+                                            </button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-auto p-0 z-50 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl rounded-2xl overflow-hidden" align="center">
+                                            <div className="p-3 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 flex items-center justify-between gap-2">
+                                                <span className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
+                                                    <Calendar className="h-3.5 w-3.5 text-primary" />
+                                                    Select Date
+                                                </span>
+                                                <div className="flex items-center gap-1">
+                                                    <Button
+                                                        size="sm"
+                                                        variant="flat"
+                                                        className="h-7 px-2.5 text-xs font-semibold"
+                                                        onPress={() => handleDateSelect(new Date())}
+                                                    >
+                                                        Today
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="flat"
+                                                        className="h-7 px-2.5 text-xs font-semibold"
+                                                        onPress={() => handleDateSelect(subDays(new Date(), 1))}
+                                                    >
+                                                        Yesterday
+                                                    </Button>
+                                                </div>
+                                            </div>
+
+                                            <div className="p-2 flex justify-center">
+                                                <CalendarPicker
+                                                    mode="single"
+                                                    selected={calendarDate}
+                                                    onSelect={(date) => date && handleDateSelect(date)}
+                                                    initialFocus
+                                                />
+                                            </div>
+
+                                            <div className="px-4 py-2.5 bg-gray-50/50 dark:bg-gray-800/30 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-3">
+                                                <span className="text-xs text-gray-500 font-medium">Or enter date:</span>
+                                                <input
+                                                    type="date"
+                                                    value={toKey(calendarDate)}
+                                                    onChange={(e) => {
+                                                        if (e.target.value) {
+                                                            const [y, m, d] = e.target.value.split('-').map(Number);
+                                                            handleDateSelect(new Date(y, m - 1, d));
+                                                        }
+                                                    }}
+                                                    className="text-xs px-2.5 py-1 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 outline-none focus:ring-1 focus:ring-primary shadow-xs cursor-pointer"
+                                                />
+                                            </div>
+                                        </PopoverContent>
+                                    </Popover>
+
+                                    <Button size="sm" variant="flat" isIconOnly onPress={() => navigateCalendar(1)} title="Next">
                                         <ChevronDown className="h-4 w-4 -rotate-90" />
                                     </Button>
-                                    <Button size="sm" variant="flat" onPress={goToToday} className="ml-2">Today</Button>
+                                    <Button size="sm" variant="flat" onPress={goToToday} className="ml-1 sm:ml-2">Today</Button>
                                 </div>
 
                                 {/* Day / Week / Month / Year */}
@@ -1644,19 +1724,83 @@ function TaskHistory() {
                         return (
                             <Card className="border-none shadow-sm">
                                 <CardHeader className={`pb-2 ${isToday ? "bg-primary/5" : ""}`}>
-                                    <div className="flex items-center gap-3">
-                                        <div className={`w-12 h-12 rounded-xl flex flex-col items-center justify-center text-white font-bold shadow-md ${isToday ? "bg-primary" : "bg-gray-500"}`}>
-                                            <span className="text-xs uppercase">{calendarDate.toLocaleDateString("en-US", { month: "short" })}</span>
-                                            <span className="text-xl leading-none">{calendarDate.getDate()}</span>
+                                    <div className="flex flex-wrap items-center justify-between w-full gap-3">
+                                        <div className="flex items-center gap-3">
+                                            <div className={`w-12 h-12 rounded-xl flex flex-col items-center justify-center text-white font-bold shadow-md ${isToday ? "bg-primary" : "bg-gray-500"}`}>
+                                                <span className="text-xs uppercase">{calendarDate.toLocaleDateString("en-US", { month: "short" })}</span>
+                                                <span className="text-xl leading-none">{calendarDate.getDate()}</span>
+                                            </div>
+                                            <div>
+                                                <p className="font-bold text-base">{calendarDate.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</p>
+                                                {dayData ? (
+                                                    <p className="text-sm text-primary font-semibold">
+                                                        {dayData.totalHours.toFixed(1)}h drafting + {dayData.totalQcHours.toFixed(1)}h QC ({dayData.entries.length} task{dayData.entries.length > 1 ? 's' : ''})
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-xs text-gray-500">No hours logged on this day</p>
+                                                )}
+                                            </div>
                                         </div>
-                                        <div>
-                                            <p className="font-bold text-base">{calendarDate.toLocaleDateString("en-US", { weekday: "long" })}</p>
-                                            {dayData && (
-                                                <p className="text-sm text-primary font-semibold">
-                                                    {dayData.totalHours.toFixed(1)}h drafting + {dayData.totalQcHours.toFixed(1)}h QC
-                                                </p>
-                                            )}
-                                        </div>
+
+                                        {/* Quick Choose Day Button */}
+                                        <Popover>
+                                            <PopoverTrigger asChild>
+                                                <Button size="sm" variant="flat" color="primary" className="font-semibold gap-1.5 shadow-xs">
+                                                    <Calendar className="h-4 w-4" />
+                                                    Choose Day
+                                                </Button>
+                                            </PopoverTrigger>
+                                            <PopoverContent className="w-auto p-0 z-50 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl rounded-2xl overflow-hidden" align="end">
+                                                <div className="p-3 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 flex items-center justify-between gap-2">
+                                                    <span className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
+                                                        <Calendar className="h-3.5 w-3.5 text-primary" />
+                                                        Select Date
+                                                    </span>
+                                                    <div className="flex items-center gap-1">
+                                                        <Button
+                                                            size="sm"
+                                                            variant="flat"
+                                                            className="h-7 px-2.5 text-xs font-semibold"
+                                                            onPress={() => handleDateSelect(new Date())}
+                                                        >
+                                                            Today
+                                                        </Button>
+                                                        <Button
+                                                            size="sm"
+                                                            variant="flat"
+                                                            className="h-7 px-2.5 text-xs font-semibold"
+                                                            onPress={() => handleDateSelect(subDays(new Date(), 1))}
+                                                        >
+                                                            Yesterday
+                                                        </Button>
+                                                    </div>
+                                                </div>
+
+                                                <div className="p-2 flex justify-center">
+                                                    <CalendarPicker
+                                                        mode="single"
+                                                        selected={calendarDate}
+                                                        onSelect={(date) => date && handleDateSelect(date)}
+                                                        initialFocus
+                                                    />
+                                                </div>
+
+                                                <div className="px-4 py-2.5 bg-gray-50/50 dark:bg-gray-800/30 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between gap-3">
+                                                    <span className="text-xs text-gray-500 font-medium">Or enter date:</span>
+                                                    <input
+                                                        type="date"
+                                                        value={toKey(calendarDate)}
+                                                        onChange={(e) => {
+                                                            if (e.target.value) {
+                                                                const [y, m, d] = e.target.value.split('-').map(Number);
+                                                                handleDateSelect(new Date(y, m - 1, d));
+                                                            }
+                                                        }}
+                                                        className="text-xs px-2.5 py-1 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 outline-none focus:ring-1 focus:ring-primary shadow-xs cursor-pointer"
+                                                    />
+                                                </div>
+                                            </PopoverContent>
+                                        </Popover>
                                     </div>
                                 </CardHeader>
                                 <CardBody className="pt-0">

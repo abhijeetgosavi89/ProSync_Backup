@@ -431,14 +431,17 @@ function NavBar({ setHandelSideBar, navbarData, refreshNavbarData }) {
   return (
     <>
       <nav className="sticky top-0 z-40 w-full bg-white/60 dark:bg-slate-900/60 backdrop-blur-md border-b border-gray-200/50 dark:border-slate-700/30">
-        <div className="px-6 py-3 flex items-center justify-between">
-          <div className="flex items-center space-x-4">
+        <div className="px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center space-x-4 flex-shrink-0">
             <NavButton onClick={toggleSidebar}>
               <Menu size={20} className="text-muted-foreground" />
             </NavButton>
           </div>
 
-          <div className="flex items-center space-x-3">
+          {/* Center Slot for Page-Specific Injectable Headers (e.g., Task Schedule Stats Strip) */}
+          <div id="navbar-center-slot" className="flex-1 min-w-0 mx-2 flex items-center justify-start overflow-hidden" />
+
+          <div className="flex items-center space-x-3 flex-shrink-0">
 
             {/* Notification Bell */}
             <TooltipProvider>

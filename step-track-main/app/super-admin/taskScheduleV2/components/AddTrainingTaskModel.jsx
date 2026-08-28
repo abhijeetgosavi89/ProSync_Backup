@@ -555,6 +555,7 @@ const AddTrainingTaskModel = ({
         addSelectedEmployee={taskData?.employee}
         setAddSelectedEmployee={setTaskData}
         from={For === "edit" ? "Edit" : ""}
+        selectedDate={taskData?.assignDate || taskData?.assignedDate}
       />
       <SelectProjectModal
         isOpen={selectProjectModal}

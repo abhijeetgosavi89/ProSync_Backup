@@ -2003,6 +2003,7 @@ const AddTaskModal = ({
           onClose={() => setEmpIsOpen(false)}
           addSelectedEmployee={taskData?.employee}
           setAddSelectedEmployee={setTaskData}
+          selectedDate={taskData?.assignDate || taskData?.assignedDate}
         />
       )}
 

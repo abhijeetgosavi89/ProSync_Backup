@@ -2490,15 +2490,15 @@ export default function UnifiedTaskEditor({
 
                                     <CardContent className="p-0 overflow-x-auto max-w-[85vw]">
                                         <div className="min-w-max">
-                                            <table className="w-full">
+                                            <table className="w-full border-separate border-spacing-0">
                                                 <thead>
                                                     <tr className="border-b bg-muted/40">
-                                                        <th className="w-10 p-2"></th>
-                                                        <th className="text-left p-3 min-w-[150px] font-medium text-xs text-muted-foreground">EMPLOYEE</th>
+                                                        <th className="w-10 min-w-[40px] max-w-[40px] p-2 sticky left-0 z-30 bg-gray-50 dark:bg-gray-800 border-b"></th>
+                                                        <th className="text-left p-3 min-w-[170px] font-medium text-xs text-muted-foreground sticky left-[40px] z-30 bg-gray-50 dark:bg-gray-800 border-b border-r border-border shadow-[4px_0_8px_-4px_rgba(0,0,0,0.15)]">EMPLOYEE</th>
                                                         {visibleDates.map((date) => {
                                                             const d = parseISO(date);
                                                             return (
-                                                                <th key={date} className="p-2 min-w-[100px] text-center border-l bg-muted/5">
+                                                                <th key={date} className="p-2 min-w-[100px] text-center border-l border-b bg-muted/5">
                                                                     <div className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-tighter">
                                                                         {format(d, "MMM d")}
                                                                     </div>
@@ -2512,15 +2512,15 @@ export default function UnifiedTaskEditor({
                                                                 </th>
                                                             );
                                                         })}
-                                                        <th className="p-2 min-w-[60px] text-center border-l">
+                                                        <th className="p-2 min-w-[60px] text-center border-l border-b">
                                                             <span className="text-xs font-bold text-blue-600">HRS</span>
                                                         </th>
                                                         {!isITProject && (
                                                             <>
-                                                                <th className="p-2 min-w-[60px] text-center border-l">
+                                                                <th className="p-2 min-w-[60px] text-center border-l border-b">
                                                                     <span className="text-xs font-bold text-purple-600">QC</span>
                                                                 </th>
-                                                                <th className="p-2 min-w-[60px] text-center border-l">
+                                                                <th className="p-2 min-w-[60px] text-center border-l border-b">
                                                                     <span className="text-xs font-bold text-orange-600">ERR</span>
                                                                 </th>
                                                             </>
@@ -2530,8 +2530,8 @@ export default function UnifiedTaskEditor({
                                                 <tbody>
                                                     {employees.length > 0 ? (
                                                         employees.map((emp, empIndex) => (
-                                                            <tr key={emp._id || empIndex} className="border-b hover:bg-muted/5 transition-colors group">
-                                                                <td className="p-2 text-center">
+                                                            <tr key={emp._id || empIndex} className="hover:bg-muted/5 transition-colors group">
+                                                                <td className="p-2 text-center w-10 min-w-[40px] max-w-[40px] sticky left-0 z-20 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b">
                                                                     <button
                                                                         onClick={() => handleRemoveEmployee(empIndex)}
                                                                         className="p-1.5 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors opacity-0 group-hover:opacity-100"
@@ -2539,10 +2539,10 @@ export default function UnifiedTaskEditor({
                                                                         <MdDelete size={16} />
                                                                     </button>
                                                                 </td>
-                                                                <td className="p-3">
+                                                                <td className="p-3 min-w-[170px] sticky left-[40px] z-20 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b border-r border-border shadow-[4px_0_8px_-4px_rgba(0,0,0,0.15)]">
                                                                     <div className="flex items-center gap-3">
                                                                         <div
-                                                                            className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-sm ring-1 ring-white dark:ring-gray-800 cursor-help"
+                                                                            className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-sm ring-1 ring-white dark:ring-gray-800 cursor-help shrink-0"
                                                                             style={{ backgroundColor: emp.color || "#6366f1" }}
                                                                         >
                                                                             <TooltipProvider>
@@ -2608,7 +2608,7 @@ export default function UnifiedTaskEditor({
                                                                             key={date}
                                                                             title={avail ? `${avail.reason}${isBlocked && hasBookedHours ? " — hours are booked on this day" : ""}` : undefined}
                                                                             className={cn(
-                                                                                "p-2 text-center border-l group-hover:bg-transparent relative",
+                                                                                "p-2 text-center border-l border-b group-hover:bg-transparent relative",
                                                                                 // Tint the day so unavailability is visible at a glance
                                                                                 // while scanning across the row.
                                                                                 avail?.severity === "unavailable"
@@ -2677,19 +2677,19 @@ export default function UnifiedTaskEditor({
                                                                     );
                                                                 })}
 
-                                                                <td className="p-2 text-center border-l">
+                                                                <td className="p-2 text-center border-l border-b">
                                                                     <span className="text-sm font-bold text-blue-600 block">
                                                                         {emp.workLogs?.reduce((sum, log) => sum + (parseFloat(log.hours) || 0), 0).toFixed(1)}
                                                                     </span>
                                                                 </td>
                                                                 {!isITProject && (
                                                                     <>
-                                                                        <td className="p-2 text-center border-l">
+                                                                        <td className="p-2 text-center border-l border-b">
                                                                             <span className="text-sm font-bold text-purple-600 block">
                                                                                 {emp.workLogs?.reduce((sum, log) => sum + (parseFloat(log.qcHours) || 0), 0).toFixed(1)}
                                                                             </span>
                                                                         </td>
-                                                                        <td className="p-2 text-center border-l">
+                                                                        <td className="p-2 text-center border-l border-b">
                                                                             <TooltipProvider>
                                                                                 <Tooltip>
                                                                                     <TooltipTrigger asChild>
@@ -2762,7 +2762,7 @@ export default function UnifiedTaskEditor({
                                                 {employees.length > 0 && (
                                                     <tfoot className="bg-muted/20 font-medium">
                                                         <tr className="border-t-2">
-                                                            <td className="p-3" colSpan={2}>
+                                                            <td className="p-3 sticky left-0 z-20 bg-gray-50 dark:bg-gray-800 border-t-2 border-r border-border shadow-[4px_0_8px_-4px_rgba(0,0,0,0.15)]" colSpan={2}>
                                                                 <span className="text-xs uppercase font-bold text-muted-foreground tracking-wider">Total</span>
                                                             </td>
                                                             {visibleDates.map((date) => {
@@ -2776,7 +2776,7 @@ export default function UnifiedTaskEditor({
                                                                 }, 0);
 
                                                                 return (
-                                                                    <td key={date} className="p-2 text-center border-l">
+                                                                    <td key={date} className="p-2 text-center border-l border-t-2 border-b">
                                                                         <div className="flex gap-1 justify-center text-xs">
                                                                             <span className={cn("text-blue-600 font-bold", isITProject ? "w-20" : "w-10")}>{dayHours.toFixed(1)}</span>
                                                                             {!isITProject && <span className="w-10 text-purple-600 font-bold">{dayQC.toFixed(1)}</span>}
@@ -2784,15 +2784,15 @@ export default function UnifiedTaskEditor({
                                                                     </td>
                                                                 );
                                                             })}
-                                                            <td className="p-2 text-center border-l">
+                                                            <td className="p-2 text-center border-l border-t-2 border-b">
                                                                 <span className="text-sm font-bold text-blue-600">{insights.totalHours.toFixed(1)}</span>
                                                             </td>
                                                             {!isITProject && (
                                                                 <>
-                                                                    <td className="p-2 text-center border-l">
+                                                                    <td className="p-2 text-center border-l border-t-2 border-b">
                                                                         <span className="text-sm font-bold text-purple-600">{insights.totalQCHours.toFixed(1)}</span>
                                                                     </td>
-                                                                    <td className="p-2 text-center border-l">
+                                                                    <td className="p-2 text-center border-l border-t-2 border-b">
                                                                         <span className="text-sm font-bold text-orange-600">{insights.totalErrors}</span>
                                                                     </td>
                                                                 </>
@@ -2943,7 +2943,7 @@ export default function UnifiedTaskEditor({
                 setAddSelectedEmployee={(emp) => handleAddEmployee(emp)}
                 addSelectedEmployee={employees}
                 from={For === "edit" ? "Edit" : "add"}
-                selectedDate={taskData.assignDate}
+                selectedDate={taskData.assignDate || taskData.assignedDate || tableHeaderDates?.[0]}
             />
 
             {/* Error Modal */}

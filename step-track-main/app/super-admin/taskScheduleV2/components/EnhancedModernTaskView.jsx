@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 
 /** Persisted collapse state for the metrics panel. */
 const STATS_PANEL_KEY = "prosync-schedule-stats-open";
@@ -31,7 +32,7 @@ import {
     Timer,
     Users,
     FilterX,
-    Kanban,
+    Rows3,
     Activity,
     Terminal, // Added for IT Tasks
     ChevronUp,
@@ -40,6 +41,7 @@ import {
 import {
     differenceInCalendarDays,
     startOfDay,
+    endOfDay,
     isToday,
     isThisWeek,
     isThisMonth,
@@ -117,11 +119,11 @@ function getScheduleDateRangeYmd(dateFilter, customDateRange) {
 import { canManageCompletedTasks } from "@/app/utilities/permissions";
 import TaskDataTable from "./TaskDataTable";
 import TaskGanttView from "./TaskGanttView";
-import TaskKanbanView from "./TaskKanbanView";
 import TaskCalendarView from "./TaskCalendarView";
 import TaskHistoryModal from "./TaskHistoryModal";
 import TaskActivityFeed from "./TaskActivityFeed";
 import TaskDetailDrawer from "./TaskDetailDrawer";
+import EmployeeTaskView from "./EmployeeTaskView";
 import {
     Select,
     SelectContent,
@@ -194,8 +196,10 @@ export default function EnhancedModernTaskView({
      * every day, not once per session.
      */
     const [statsPanelOpen, setStatsPanelOpen] = useState(true);
+    const [mounted, setMounted] = useState(false);
 
     useEffect(() => {
+        setMounted(true);
         const saved = localStorage.getItem(STATS_PANEL_KEY);
         if (saved !== null) setStatsPanelOpen(saved === "true");
     }, []);
@@ -566,7 +570,10 @@ export default function EnhancedModernTaskView({
                 return isThisYear(date);
             case "custom":
                 if (customDateRange.from && customDateRange.to) {
-                    return isWithinInterval(date, { start: customDateRange.from, end: customDateRange.to });
+                    return isWithinInterval(date, {
+                        start: startOfDay(customDateRange.from),
+                        end: endOfDay(customDateRange.to)
+                    });
                 }
                 return false;
             default:
@@ -699,33 +706,41 @@ export default function EnhancedModernTaskView({
                 // Status/Priority Filters (Bypassed on frontend because server-side filtering is active)
                 // The server query now perfectly filters tasks before returning them, ensuring alignment.
 
-                // Date filter: completed-only view is already scoped by server (startDate/endDate).
-                if (match && dateFilter !== "all" && quickFilter !== "completed") {
-                    const date = getTaskDateForDateFilter(task);
-                    if (!date) return false;
-                    const today = new Date();
-                    switch (dateFilter) {
-                        case "today": match = match && isToday(date); break;
-                        case "last7days": match = match && isWithinInterval(date, { start: subDays(today, 7), end: today }); break;
-                        case "month": match = match && isThisMonth(date); break;
-                        case "lastMonth": {
-                            const ref = subMonths(today, 1);
-                            match = match && isWithinInterval(date, { start: startOfMonth(ref), end: endOfMonth(ref) });
-                            break;
-                        }
-                        case "quarter": match = match && isThisQuarter(date); break;
-                        case "lastQuarter": {
-                            const ref = subQuarters(today, 1);
-                            match = match && isWithinInterval(date, { start: startOfQuarter(ref), end: endOfQuarter(ref) });
-                            break;
-                        }
-                        case "year": match = match && isThisYear(date); break;
-                        case "custom":
-                            if (customDateRange.from && customDateRange.to) {
-                                match = match && isWithinInterval(date, { start: customDateRange.from, end: customDateRange.to });
+                // Date filter: completed tasks are already scoped by server API when showCompletedTasks is active
+                if (match && dateFilter !== "all") {
+                    const isCompleted = isTaskCompleted(task);
+                    if (isCompleted && showCompletedTasks === true) {
+                        // Already filtered by server (startDate/endDate)
+                    } else {
+                        const date = getTaskDateForDateFilter(task);
+                        if (!date) return false;
+                        const today = new Date();
+                        switch (dateFilter) {
+                            case "today": match = match && isToday(date); break;
+                            case "last7days": match = match && isWithinInterval(date, { start: subDays(today, 7), end: today }); break;
+                            case "month": match = match && isThisMonth(date); break;
+                            case "lastMonth": {
+                                const ref = subMonths(today, 1);
+                                match = match && isWithinInterval(date, { start: startOfMonth(ref), end: endOfMonth(ref) });
+                                break;
                             }
-                            break;
-                        default: break;
+                            case "quarter": match = match && isThisQuarter(date); break;
+                            case "lastQuarter": {
+                                const ref = subQuarters(today, 1);
+                                match = match && isWithinInterval(date, { start: startOfQuarter(ref), end: endOfQuarter(ref) });
+                                break;
+                            }
+                            case "year": match = match && isThisYear(date); break;
+                            case "custom":
+                                if (customDateRange.from && customDateRange.to) {
+                                    match = match && isWithinInterval(date, {
+                                        start: startOfDay(customDateRange.from),
+                                        end: endOfDay(customDateRange.to)
+                                    });
+                                }
+                                break;
+                            default: break;
+                        }
                     }
                 }
 
@@ -852,7 +867,10 @@ export default function EnhancedModernTaskView({
                 case "year": return isThisYear(date);
                 case "custom":
                     if (customDateRange.from && customDateRange.to) {
-                        return isWithinInterval(date, { start: customDateRange.from, end: customDateRange.to });
+                        return isWithinInterval(date, {
+                            start: startOfDay(customDateRange.from),
+                            end: endOfDay(customDateRange.to)
+                        });
                     }
                     return false;
                 default: return true;
@@ -1027,7 +1045,10 @@ export default function EnhancedModernTaskView({
                             case "year": matches = isThisYear(logDate); break;
                             case "custom":
                                 if (customDateRange.from && customDateRange.to) {
-                                    matches = isWithinInterval(logDate, { start: customDateRange.from, end: customDateRange.to });
+                                    matches = isWithinInterval(logDate, {
+                                        start: startOfDay(customDateRange.from),
+                                        end: endOfDay(customDateRange.to)
+                                    });
                                 }
                                 break;
                             default: matches = true; break;
@@ -1110,47 +1131,138 @@ export default function EnhancedModernTaskView({
         }
     };
 
+    // Minimized stats & client pills element (mounted into top navbar when collapsed)
+    const renderMinimizedStatsStrip = (inNavbar = false) => (
+        <div className={cn(
+            "w-full flex flex-col gap-1 overflow-hidden transition-all duration-300 animate-in fade-in",
+            inNavbar ? "py-0 px-1" : "px-3 py-2 rounded-xl bg-white/50 dark:bg-gray-900/40 backdrop-blur-2xl border border-white/20 dark:border-gray-800/50"
+        )}>
+            {/* Row 1: Toggle + Mini Stats */}
+            <div className="flex items-center gap-2.5">
+                <button
+                    type="button"
+                    onClick={toggleStatsPanel}
+                    className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors bg-gray-100/90 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/20 px-2 py-0.5 rounded-md flex-shrink-0 border border-gray-200/50 dark:border-white/10"
+                    title="Show full stats dashboard"
+                >
+                    <ChevronDown className="w-3.5 h-3.5" />
+                    Stats
+                </button>
+
+                <div className="flex-1 flex items-center gap-3 overflow-x-auto no-scrollbar text-[11px]">
+                    <span className="whitespace-nowrap">
+                        <span className="font-black text-blue-600 dark:text-blue-400">{displayMetrics.dueToday || 0}</span>
+                        <span className="text-gray-500 ml-0.5 text-[10px]">due today</span>
+                    </span>
+                    <span className="whitespace-nowrap">
+                        <span className={cn("font-black", (displayMetrics.overdueCount || 0) > 0 ? "text-red-600 dark:text-red-400" : "text-gray-400")}>
+                            {displayMetrics.overdueCount || 0}
+                        </span>
+                        <span className="text-gray-500 ml-0.5 text-[10px]">overdue</span>
+                    </span>
+                    <span className="whitespace-nowrap">
+                        <span className="font-black text-gray-700 dark:text-gray-300">{displayMetrics.total || 0}</span>
+                        <span className="text-gray-500 ml-0.5 text-[10px]">tasks</span>
+                    </span>
+                    <span className="whitespace-nowrap">
+                        <span className="font-black text-indigo-600 dark:text-indigo-400">
+                            {Math.round((hourDistribution?.totalHours || 0) * 10) / 10}h
+                        </span>
+                        <span className="text-gray-500 ml-0.5 text-[10px]">total</span>
+                    </span>
+                    <span className="whitespace-nowrap">
+                        <span className="font-black text-blue-500 dark:text-blue-300">
+                            {Math.round((hourDistribution?.taskHours || 0) * 10) / 10}h
+                        </span>
+                        <span className="text-gray-500 ml-0.5 text-[10px]">task</span>
+                    </span>
+                    <span className="whitespace-nowrap">
+                        <span className="font-black text-purple-600 dark:text-purple-400">
+                            {Math.round((hourDistribution?.qcHours || 0) * 10) / 10}h
+                        </span>
+                        <span className="text-gray-500 ml-0.5 text-[10px]">QC</span>
+                    </span>
+                </div>
+            </div>
+
+            {/* Row 2: Client Breakdown Pills */}
+            {hourDistribution.clientHours && hourDistribution.clientHours.length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scrollbar-hide py-0.5">
+                    <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-gray-100/90 dark:bg-white/10 border border-gray-200/50 dark:border-white/10 flex-shrink-0">
+                        <Users className="w-2.5 h-2.5 text-gray-500" />
+                        <span className="text-[8.5px] font-black text-gray-600 dark:text-gray-400 uppercase tracking-wider">Clients</span>
+                    </div>
+                    {hourDistribution.clientHours.map((client, idx) => {
+                        const color = getClientColor(client.name, idx);
+                        const roundedTotal = Math.round(client.total * 10) / 10;
+                        return (
+                            <TooltipProvider key={client.name} delayDuration={150}>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <div
+                                            className={cn(
+                                                "flex items-center gap-1 px-2 py-0.5 rounded-full cursor-pointer transition-all duration-200 hover:scale-105 border shadow-sm flex-shrink-0",
+                                                clientFilter !== "all" && clientFilter !== client.name && "opacity-30 grayscale blur-[0.5px]"
+                                            )}
+                                            style={{
+                                                background: color.bg,
+                                                borderColor: clientFilter === client.name ? color.text : color.border,
+                                            }}
+                                            onClick={() => setClientFilter(clientFilter === client.name ? "all" : client.name)}
+                                        >
+                                            <span className="text-[9.5px] font-black" style={{ color: color.text }}>
+                                                {client.shortName}
+                                            </span>
+                                            <div className="w-px h-2.5 bg-black/10 dark:bg-white/10" />
+                                            <span className="text-[9.5px] font-black text-gray-700 dark:text-white/90">
+                                                {roundedTotal}h
+                                            </span>
+                                        </div>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="bottom" className="p-3 rounded-xl border border-white/20 backdrop-blur-xl bg-white/90 dark:bg-gray-900/95 shadow-2xl z-50">
+                                        <div className="space-y-2">
+                                            <div className="flex items-center justify-between gap-4 border-b border-gray-100 dark:border-white/10 pb-1">
+                                                <span className="font-black text-sm text-gray-900 dark:text-white">{client.name}</span>
+                                                <Badge variant="secondary" className="text-[10px] font-bold">{client.count || 0} Tasks</Badge>
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                                                <div className="flex items-center justify-between text-[11px]">
+                                                    <span className="text-gray-500">Task Hours:</span>
+                                                    <span className="font-bold text-blue-500">{client.task?.toFixed(1) || '0.0'}h</span>
+                                                </div>
+                                                <div className="flex items-center justify-between text-[11px]">
+                                                    <span className="text-gray-500">QC Hours:</span>
+                                                    <span className="font-bold text-purple-500">{client.qc?.toFixed(1) || '0.0'}h</span>
+                                                </div>
+                                                <div className="col-span-2 pt-1 mt-1 border-t border-gray-100 dark:border-white/10 flex items-center justify-between text-[12px]">
+                                                    <span className="font-bold text-gray-700 dark:text-gray-300">Total:</span>
+                                                    <span className="font-black text-indigo-600 dark:text-indigo-400">{roundedTotal}h</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </TooltipContent>
+                                </Tooltip>
+                            </TooltipProvider>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
+    );
+
+    const navbarCenterSlot = mounted && typeof document !== "undefined"
+        ? document.getElementById("navbar-center-slot")
+        : null;
+
     return (
         <div className="flex flex-col gap-4 animate-in fade-in duration-300">
-            {/* === CONSOLIDATED HIGH-DENSITY DASHBOARD (collapsible) === */}
+            {/* === STATS PANEL: PORTALED TO NAVBAR WHEN COLLAPSED, EXPANDED IN PAGE WHEN OPEN === */}
             {!statsPanelOpen ? (
-                /* Collapsed: one slim strip. The four numbers people actually
-                   act on stay visible — hiding them entirely just forces an
-                   expand/collapse cycle every time someone needs a count. */
-                <div className="w-full flex items-center gap-3 px-3 py-2 rounded-xl bg-white/50 dark:bg-gray-900/40 backdrop-blur-2xl border border-white/20 dark:border-gray-800/50">
-                    <button
-                        type="button"
-                        onClick={toggleStatsPanel}
-                        className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors"
-                        title="Show stats panel"
-                    >
-                        <ChevronDown className="w-4 h-4" />
-                        Stats
-                    </button>
-
-                    <div className="flex-1 flex items-center gap-4 overflow-x-auto no-scrollbar text-[11px]">
-                        <span className="whitespace-nowrap">
-                            <span className="font-black text-blue-600 dark:text-blue-400">{displayMetrics.dueToday || 0}</span>
-                            <span className="text-gray-500 ml-1">due today</span>
-                        </span>
-                        <span className="whitespace-nowrap">
-                            <span className={cn("font-black", (displayMetrics.overdueCount || 0) > 0 ? "text-red-600 dark:text-red-400" : "text-gray-400")}>
-                                {displayMetrics.overdueCount || 0}
-                            </span>
-                            <span className="text-gray-500 ml-1">overdue</span>
-                        </span>
-                        <span className="whitespace-nowrap">
-                            <span className="font-black text-gray-700 dark:text-gray-300">{displayMetrics.total || 0}</span>
-                            <span className="text-gray-500 ml-1">tasks</span>
-                        </span>
-                        <span className="whitespace-nowrap">
-                            <span className="font-black text-indigo-600 dark:text-indigo-400">
-                                {Math.round((hourDistribution?.totalHours || 0) * 10) / 10}h
-                            </span>
-                            <span className="text-gray-500 ml-1">total</span>
-                        </span>
-                    </div>
-                </div>
+                navbarCenterSlot ? (
+                    createPortal(renderMinimizedStatsStrip(true), navbarCenterSlot)
+                ) : (
+                    renderMinimizedStatsStrip(false)
+                )
             ) : (
                 <div className="w-full flex flex-col gap-3 p-3 rounded-2xl bg-white/50 dark:bg-gray-900/40 backdrop-blur-2xl border border-white/20 dark:border-gray-800/50 shadow-[0_8px_32px_rgba(0,0,0,0.08)] overflow-hidden transition-all duration-500">
 
@@ -1628,20 +1740,40 @@ export default function EnhancedModernTaskView({
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <Button
-                                        variant={viewMode === "kanban" ? "default" : "ghost"}
+                                        variant={viewMode === "consolidated" ? "default" : "ghost"}
                                         size="sm"
-                                        onClick={() => setViewMode("kanban")}
+                                        onClick={() => setViewMode("consolidated")}
                                         className={cn(
                                             "h-8 w-8 p-0",
-                                            viewMode === "kanban"
+                                            viewMode === "consolidated"
                                                 ? "bg-primary text-primary-foreground shadow-sm"
                                                 : "text-muted-foreground hover:text-foreground"
                                         )}
                                     >
-                                        <Kanban className="w-4 h-4" />
+                                        <Rows3 className="w-4 h-4" />
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent>Kanban Board</TooltipContent>
+                                <TooltipContent>Consolidated View</TooltipContent>
+                            </Tooltip>
+                        </TooltipProvider>
+                        <TooltipProvider>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button
+                                        variant={viewMode === "employee" ? "default" : "ghost"}
+                                        size="sm"
+                                        onClick={() => setViewMode("employee")}
+                                        className={cn(
+                                            "h-8 w-8 p-0",
+                                            viewMode === "employee"
+                                                ? "bg-primary text-primary-foreground shadow-sm"
+                                                : "text-muted-foreground hover:text-foreground"
+                                        )}
+                                    >
+                                        <Users className="w-4 h-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Employee View</TooltipContent>
                             </Tooltip>
                         </TooltipProvider>
                         {/* Live Sync Indicator */}
@@ -1819,16 +1951,44 @@ export default function EnhancedModernTaskView({
                         totalCount={isCompletedView ? completedTotalCount : activeTotalCount}
                         apiPagination={true}
                     />
-                ) : viewMode === "kanban" ? (
-                    <TaskKanbanView
-                        tasks={displayTasks}
+                ) : viewMode === "consolidated" ? (
+                    <TaskDataTable
+                        data={displayTasks}
                         loading={loading}
                         reLoad={reLoad}
+                        realTimeUserData={realTimeUserData}
+                        setRealTimeUserData={setRealTimeUserData}
                         onEdit={onEdit}
                         onDelete={onDelete}
                         onComplete={onComplete}
+                        onQuickClone={onQuickClone}
+                        currentUser={currentUser}
                         permissions={permissions}
                         canEditCompleted={canEditCompleted}
+                        quickFilter={quickFilter}
+                        groupByClient={groupByClient}
+                        onViewHistory={(task) => {
+                            setHistoryTaskId(task._id);
+                            setHistoryTaskName(task.project?.projectNumber || task.project?.projectName || 'Task');
+                            setHistoryModalOpen(true);
+                        }}
+                        onRowClick={setDetailTask}
+                        searchTerm={searchTerm}
+                        onSearchChange={onSearchChange}
+                        page={isCompletedView ? completedPage : activePage}
+                        onPageChange={isCompletedView ? onCompletedPageChange : onActivePageChange}
+                        limit={isCompletedView ? completedLimit : activeLimit}
+                        onLimitChange={isCompletedView ? onCompletedLimitChange : onActiveLimitChange}
+                        totalCount={isCompletedView ? completedTotalCount : activeTotalCount}
+                        apiPagination={true}
+                        compactMode={true}
+                    />
+                ) : viewMode === "employee" ? (
+                    <EmployeeTaskView
+                        tasks={[...flatTasks, ...flatCompletedTasks]}
+                        loading={loading}
+                        onEdit={onEdit}
+                        currentUser={currentUser}
                     />
                 ) : viewMode === "calendar" ? (
                     <TaskCalendarView

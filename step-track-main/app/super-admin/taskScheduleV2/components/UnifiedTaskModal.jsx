@@ -736,6 +736,7 @@ export default function UnifiedTaskModal({
                                 handleFieldChange({ employee: updater.employee || updater });
                             }
                         }}
+                        selectedDate={taskData?.assignDate || taskData?.assignedDate}
                     />
                 )
             }

@@ -399,35 +399,25 @@ export async function generateAdvancedTaskReport(
             let empPeriodHours = 0;
             const rowData: any = {};
 
+            // Populate task metadata on ALL employee rows so Excel filtering and sorting work reliably
+            rowData.pn = t.project?.projectNumber || "";
+            rowData.jn = t.project?.projectName || "";
+            rowData.cn = t.project?.clientName || "";
+            rowData.rc = fmtOrder(t.orderType);
+            rowData.pr = t.priority || "";
+            rowData.tt = t.taskType || "";
+            rowData.wt = t.workType || "";
+            const rawDue = t.dueDateByClient || t.dueDate;
+            rowData.ad = t.assignedDate ? moment(t.assignedDate).format("DD-MMM-YY") : "";
+            rowData.dd = rawDue ? moment(rawDue).format("DD-MMM-YY") : "";
+            rowData.c1 = t.coordinatorId?.fullName || "";
+            rowData.c2 = ""; 
+
+            // Estimated total and variance are task-level, kept on the primary row to prevent duplicate summation
             if (idx === 0) {
-                // Populate task metadata only on the first row
-                rowData.pn = t.project?.projectNumber;
-                rowData.jn = t.project?.projectName;
-                rowData.cn = t.project?.clientName;
-                rowData.rc = fmtOrder(t.orderType);
-                rowData.pr = t.priority;
-                rowData.tt = t.taskType;
-                rowData.wt = t.workType;
-                const rawDue = t.dueDateByClient || t.dueDate;
-                rowData.ad = t.assignedDate ? moment(t.assignedDate).format("DD-MMM-YY") : "";
-                rowData.dd = rawDue ? moment(rawDue).format("DD-MMM-YY") : "";
-                rowData.c1 = t.coordinatorId?.fullName;
-                rowData.c2 = ""; 
-                rowData.et = 0;  // Est. Total
-                rowData.var = 0; // Variance
+                rowData.et = t.estimatedTotalHours || 0;
+                rowData.var = 0;
             } else {
-                // Blank metadata columns for subsequent rows
-                rowData.pn = "";
-                rowData.jn = "";
-                rowData.cn = "";
-                rowData.rc = "";
-                rowData.pr = "";
-                rowData.tt = "";
-                rowData.wt = "";
-                rowData.ad = "";
-                rowData.dd = "";
-                rowData.c1 = "";
-                rowData.c2 = "";
                 rowData.et = "";
                 rowData.var = "";
             }
@@ -454,29 +444,93 @@ export async function generateAdvancedTaskReport(
                 }
             });
 
-            // Set actual total for the row
+            // Set actual total for this employee row
             rowData.at = emp.name ? +empPeriodHours.toFixed(1) : 0;
 
             const row = ws1.addRow(rowData);
             lastDataRowIndex = row.number;
+            row.height = idx === 0 ? 20 : 19;
 
-            // Center align all cells in this row
-            row.eachCell({ includeEmpty: true }, (cell) => {
+            const isPrimary = idx === 0;
+            const isLastEmployee = idx === employees.length - 1;
+
+            // Apply visual hierarchy: Primary row is bold and high-contrast; secondary rows use soft muted ghost styling
+            row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
                 cell.alignment = { horizontal: "center", vertical: "middle" };
-            });
 
-            // Apply premium badge styling to the Resource cell
-            if (emp.name && resColIdx > 0) {
-                const resCell = row.getCell(resColIdx);
-                const palette = resolveEmployeeColor(emp);
-                resCell.fill = fill(palette.bg);
-                resCell.font = {
-                    name: "Segoe UI",
-                    size: 10,
-                    bold: true,
-                    color: clr(palette.fg)
-                };
-            }
+                // Columns 1 to 11: Metadata Columns A-K
+                if (colNumber <= 11) {
+                    if (isPrimary) {
+                        cell.font = {
+                            name: "Segoe UI",
+                            size: 10,
+                            bold: true,
+                            color: clr(C.NAVY) // Crisp dark navy
+                        };
+                    } else {
+                        cell.font = {
+                            name: "Segoe UI",
+                            size: 9.5,
+                            bold: false,
+                            color: clr("FF94A3B8") // Soft muted slate gray
+                        };
+                    }
+
+                    cell.border = {
+                        top: isPrimary ? { style: "thin", color: clr("FFCBD5E1") } : { style: "hair", color: clr("FFF1F5F9") },
+                        bottom: isLastEmployee ? { style: "thin", color: clr("FFCBD5E1") } : { style: "hair", color: clr("FFF1F5F9") },
+                        left: { style: "thin", color: clr("FFE2E8F0") },
+                        right: { style: "thin", color: clr("FFE2E8F0") },
+                    };
+                }
+                // Column 12: Resource Column L (Pill Badge)
+                else if (colNumber === resColIdx) {
+                    if (emp.name) {
+                        const palette = resolveEmployeeColor(emp);
+                        cell.fill = fill(palette.bg);
+                        cell.font = {
+                            name: "Segoe UI",
+                            size: 10,
+                            bold: true,
+                            color: clr(palette.fg)
+                        };
+                    } else {
+                        cell.font = { name: "Segoe UI", size: 10 };
+                    }
+
+                    cell.border = {
+                        top: isPrimary ? { style: "thin", color: clr("FFCBD5E1") } : { style: "hair", color: clr("FFF1F5F9") },
+                        bottom: isLastEmployee ? { style: "thin", color: clr("FFCBD5E1") } : { style: "hair", color: clr("FFF1F5F9") },
+                        left: { style: "thin", color: clr("FFE2E8F0") },
+                        right: { style: "thin", color: clr("FFE2E8F0") },
+                    };
+                }
+                // Columns 13+: Hours and Numeric Columns M to End
+                else {
+                    if (isPrimary) {
+                        cell.font = {
+                            name: "Segoe UI",
+                            size: 10,
+                            bold: true,
+                            color: clr(C.NAVY)
+                        };
+                    } else {
+                        cell.font = {
+                            name: "Segoe UI",
+                            size: 9.5,
+                            bold: false,
+                            color: clr("FF334155")
+                        };
+                    }
+
+                    cell.border = {
+                        top: isPrimary ? { style: "thin", color: clr("FFCBD5E1") } : { style: "hair", color: clr("FFF1F5F9") },
+                        bottom: isLastEmployee ? { style: "thin", color: clr("FFCBD5E1") } : { style: "hair", color: clr("FFF1F5F9") },
+                        left: { style: "thin", color: clr("FFE2E8F0") },
+                        right: { style: "thin", color: clr("FFE2E8F0") },
+                    };
+                }
+            });
         });
 
         // Add a thin, beautiful task separator row

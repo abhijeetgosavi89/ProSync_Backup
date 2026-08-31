@@ -64,4 +64,3 @@ We are pleased to announce the latest updates for **PROSync**, focusing on enhan
 - **[MODIFIED]** `app/super-admin/components/SideBar.jsx`: Colleague tab display, Projects & Task Schedule role hiding.
 - **[MODIFIED]** `app/super-admin/components/NavBar.jsx`: Dynamic role breadcrumb navigation.
 - **[MODIFIED]** `app/super-admin/taskScheduleV2/components/UnifiedTaskEditor.jsx`: Sticky/frozen employee and total columns for horizontal scrolling.
-- **[MODIFIED]** `step-track-main/Build`: Comprehensive build notes.

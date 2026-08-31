@@ -573,18 +573,34 @@ export const getAllTasks = async (page: number = 1, limit: number = 100, search:
       ];
     }
 
-    if (search) {
-      const searchRegex = new RegExp(search.trim(), "i");
+    if (search && search.trim()) {
+      const cleanSearch = search.trim();
+      const escapedSearch = cleanSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escapedSearch, "i");
+
+      const cleanMatSearch = cleanSearch.replace(/^@material\s*/i, '').trim();
+      const escapedMat = cleanMatSearch ? cleanMatSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null;
+      const matRegex = escapedMat ? new RegExp(escapedMat, "i") : null;
 
       const orConditions: any[] = [
         { "project.projectName": searchRegex },
         { "project.projectNumber": searchRegex },
         { "project.clientName": searchRegex },
-        { "employee.name": searchRegex }
+        { "employee.name": searchRegex },
+        { "taskType": searchRegex },
+        { "materials": searchRegex },
+        { "comments.text": searchRegex },
+        { "comments.materials": searchRegex },
       ];
 
+      if (matRegex) {
+        orConditions.push({ "materials": matRegex });
+        orConditions.push({ "comments.materials": matRegex });
+        orConditions.push({ "comments.text": matRegex });
+      }
+
       // Expand search for linked projects
-      const expandedNumbers = await getExpandedProjectNumbers(search);
+      const expandedNumbers = await getExpandedProjectNumbers(cleanSearch);
       expandedNumbers.forEach(num => {
         if (num) orConditions.push({ "project.projectNumber": new RegExp(num, "i") });
       });
@@ -1109,7 +1125,13 @@ export const getCompletedTask = async (
 
     const searchMatchStages: PipelineStage[] = [];
     if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), "i");
+      const cleanSearch = search.trim();
+      const escapedSearch = cleanSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escapedSearch, "i");
+
+      const cleanMatSearch = cleanSearch.replace(/^@material\s*/i, '').trim();
+      const escapedMat = cleanMatSearch ? cleanMatSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null;
+      const matRegex = escapedMat ? new RegExp(escapedMat, "i") : null;
 
       const searchOrArray = [
         { "project.projectName": searchRegex },
@@ -1117,10 +1139,19 @@ export const getCompletedTask = async (
         { "project.clientName": searchRegex },
         { "taskType": searchRegex },
         { "employee.name": searchRegex },
+        { "materials": searchRegex },
+        { "comments.text": searchRegex },
+        { "comments.materials": searchRegex },
       ];
 
+      if (matRegex) {
+        searchOrArray.push({ "materials": matRegex });
+        searchOrArray.push({ "comments.materials": matRegex });
+        searchOrArray.push({ "comments.text": matRegex });
+      }
+
       // Expand search for linked projects
-      const expandedNumbers = await getExpandedProjectNumbers(search);
+      const expandedNumbers = await getExpandedProjectNumbers(cleanSearch);
       expandedNumbers.forEach(num => {
         if (num) searchOrArray.push({ "project.projectNumber": new RegExp(num, "i") });
       });
@@ -2631,6 +2662,157 @@ export const getTaskComments = async (taskId: string) => {
   } catch (error) {
     console.error("Error fetching task comments:", error);
     return { error: "Error fetching comments" };
+  }
+};
+
+/**
+ * 🏷️ Get distinct material tags used across all tasks and comments
+ */
+export const getDistinctMaterials = async (): Promise<string[]> => {
+  try {
+    const distinctFromDb: string[] = await Task.distinct("materials");
+    const defaultMaterials = [
+      "AP300",
+      "Phenolic",
+      "ACM",
+      "Single Skin",
+      "Perforated",
+      "Terracotta",
+      "Plate",
+      "Zinc",
+      "Insulated",
+      "T&G"
+    ];
+    const combined = Array.from(
+      new Set([
+        ...defaultMaterials,
+        ...(distinctFromDb || []).filter(m => m && typeof m === "string" && m.trim().length > 0)
+      ])
+    ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    return combined;
+  } catch (error) {
+    console.error("Error fetching distinct materials:", error);
+    return ["AP300", "Phenolic", "ACM", "Single Skin", "Perforated", "Terracotta", "Plate", "Zinc", "Insulated", "T&G"];
+  }
+};
+
+/**
+ * 🗑️ Delete a comment from a task
+ * Authorized for: Super-Developer role OR user Nitin Chalke (nitin.chalke@stepron.com)
+ */
+export const deleteTaskComment = async (
+  taskId: string,
+  commentId: string,
+  currentUser: any
+) => {
+  try {
+    if (!taskId || taskId.length !== 24) {
+      return { error: "Invalid task ID" };
+    }
+    if (!commentId || commentId.length !== 24) {
+      return { error: "Invalid comment ID" };
+    }
+
+    // Check authorization: Super Developer role OR nitin.chalke@stepron.com
+    const userRole = (currentUser?.userRole || currentUser?.role || "").toLowerCase().replace(/[-_]/g, ' ');
+    const userEmail = (currentUser?.email || "").toLowerCase().trim();
+    const isSuperDev = userRole === "super developer";
+    const isNitinChalke = userEmail === "nitin.chalke@stepron.com";
+
+    if (!isSuperDev && !isNitinChalke) {
+      return { error: "Unauthorized. Only Super Developer or Nitin Chalke can delete comments." };
+    }
+
+    const task = await Task.findById(taskId);
+    if (!task) {
+      return { error: "Task not found" };
+    }
+
+    const commentToDelete = (task.comments || []).find(
+      (c: any) => c._id?.toString() === commentId
+    );
+    if (!commentToDelete) {
+      return { error: "Comment not found" };
+    }
+
+    // Remove comment from task
+    const commentObjectId = new mongoose.Types.ObjectId(commentId);
+    const updatedTaskDoc = await Task.findByIdAndUpdate(
+      taskId,
+      {
+        $pull: { comments: { _id: commentObjectId } }
+      },
+      { new: true }
+    );
+
+    if (!updatedTaskDoc) {
+      return { error: "Failed to delete comment" };
+    }
+
+    // Recalculate remaining materials from remaining comments
+    const remainingMaterials = Array.from(
+      new Set(
+        (updatedTaskDoc.comments || []).flatMap((c: any) => {
+          if (c.materials && c.materials.length > 0) return c.materials;
+          const matches = Array.from((c.text || '').matchAll(/@material\s+([A-Za-z0-9_\-\.]+)/gi));
+          return matches.map((m: any) => m[1]);
+        })
+      )
+    ).filter(Boolean);
+
+    // Update Task.materials
+    updatedTaskDoc.materials = remainingMaterials as any;
+    await updatedTaskDoc.save();
+
+    const updatedTask = updatedTaskDoc.toObject ? updatedTaskDoc.toObject() : updatedTaskDoc;
+
+    // Create audit log
+    try {
+      const { createAuditLog } = await import("./auditLogService");
+      const userName = currentUser?.firstName
+        ? `${currentUser.firstName} ${currentUser.lastName || ""}`.trim()
+        : currentUser?.userName || currentUser?.email || "User";
+
+      await createAuditLog({
+        entityType: "task",
+        entityId: taskId,
+        entityName: (task.project as any)?.projectNumber || "Task",
+        action: "DELETE",
+        actionDescription: `Comment deleted by ${userName}`,
+        changes: [
+          {
+            field: "comments",
+            fieldLabel: "Task Comment",
+            previousValue: commentToDelete.text?.substring(0, 100) || "Comment",
+            newValue: null,
+            changeType: "removed",
+          },
+        ],
+        userId: currentUser?._id || currentUser?.userId,
+        userName: userName,
+        userEmail: currentUser?.email || "user@prosync.com",
+        userRole: currentUser?.userRole || currentUser?.role || "Employee",
+        metadata: {
+          projectId: (task.project as any)?._id,
+          projectName: (task.project as any)?.projectName,
+          notes: `Deleted comment ID: ${commentId}`,
+        },
+      });
+    } catch (auditError) {
+      console.error("Audit log error on comment deletion (non-fatal):", auditError);
+    }
+
+    // Broadcast WebSocket event for real-time sync across connected clients
+    WebSocketService.broadcastTaskEvent('task_updated', updatedTask, currentUser?._id || currentUser?.userId);
+
+    return {
+      message: "Comment deleted successfully",
+      totalComments: (updatedTask.comments || []).length,
+      materials: remainingMaterials,
+    };
+  } catch (error) {
+    console.error("Error deleting task comment:", error);
+    return { error: "Error deleting comment" };
   }
 };
 

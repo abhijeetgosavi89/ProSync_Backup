@@ -17,6 +17,8 @@ import {
     updateTaskQuickLinks,
     addTaskComment,
     getTaskComments,
+    getDistinctMaterials,
+    deleteTaskComment,
 } from '../services/taskServices';
 import { canManageCompletedTasks } from '../utils/completedTaskAccess';
 
@@ -614,6 +616,54 @@ export const getTaskCommentsController = async (req: Request, res: Response) => 
         });
     } catch (error) {
         console.error("Error in getTaskCommentsController:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+/**
+ * Controller to get all distinct material tags across tasks
+ * Endpoint: GET /task/materials/distinct
+ */
+export const getDistinctMaterialsController = async (req: Request, res: Response) => {
+    try {
+        const materials = await getDistinctMaterials();
+        res.status(200).json({ materials });
+    } catch (error) {
+        console.error("Error in getDistinctMaterialsController:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+/**
+ * Controller to delete a comment from a task
+ * Endpoint: DELETE /task/:taskId/comment/:commentId
+ */
+export const deleteTaskCommentController = async (req: Request, res: Response) => {
+    try {
+        const { taskId, commentId } = req.params;
+        const currentUser = (req as any).user;
+
+        if (!taskId || !commentId) {
+            res.status(400).json({ message: "Task ID and Comment ID are required" });
+            return;
+        }
+
+        const result = await deleteTaskComment(taskId, commentId, currentUser);
+
+        if (result.error) {
+            if (result.error.includes("Unauthorized")) {
+                res.status(403).json({ message: result.error });
+            } else if (result.error === "Task not found" || result.error === "Comment not found") {
+                res.status(404).json({ message: result.error });
+            } else {
+                res.status(400).json({ message: result.error });
+            }
+            return;
+        }
+
+        res.status(200).json(result);
+    } catch (error) {
+        console.error("Error in deleteTaskCommentController:", error);
         res.status(500).json({ message: "Internal server error" });
     }
 };

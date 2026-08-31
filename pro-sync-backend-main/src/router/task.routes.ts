@@ -18,6 +18,8 @@ import {
     updateTaskQuickLinksController,
     addTaskCommentController,
     getTaskCommentsController,
+    getDistinctMaterialsController,
+    deleteTaskCommentController,
     getEmployeeMentionsController,
     getEmployeeErrorSynopsisController,
     suggestRevisionNumberController,
@@ -52,6 +54,14 @@ router.put(
     requestLoggerMiddleware,
     authMiddleware,
     updateTaskController
+);
+
+// Distinct material tags across tasks
+router.get(
+    '/task/materials/distinct',
+    requestLoggerMiddleware,
+    authMiddleware,
+    getDistinctMaterialsController
 );
 
 router.get(
@@ -137,6 +147,14 @@ router.get(
     requestLoggerMiddleware,
     authMiddleware,
     getTaskCommentsController
+);
+
+// Delete task comment - Super Developer or Nitin Chalke only
+router.delete(
+    '/task/:taskId/comment/:commentId',
+    requestLoggerMiddleware,
+    authMiddleware,
+    deleteTaskCommentController
 );
 
 // Employee mentions - for @mention autocomplete in comments

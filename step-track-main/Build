@@ -1,5 +1,5 @@
 # PROSync Build & Release Documentation
-Date: August 28, 2026
+Date: August 31, 2026
 Repository: https://github.com/abhijeetgosavi89/ProSync_Backup
 Branch: main
 
@@ -7,7 +7,29 @@ Branch: main
 
 ## 📋 Comprehensive List of Changes in this Build
 
-### 1. 👥 Employee Directory & Colleague View
+### 1. 🏷️ Dynamic Existing Materials Dropdown on `@material`
+- **Existing Materials Autocomplete:**
+  - When typing `@material` in the comment textarea (or typing `@material <filter>` or clicking the `@material` toolbar button), an autocomplete dropdown opens showcasing all existing materials across the system (e.g. `AP300`, `Phenolic`, `ACM`, `Single Skin`, `Perforated`, `Terracotta`, `Plate`, `Zinc`, `Insulated`, `T&G`).
+  - Fetches distinct materials dynamically from the backend (`GET /task/materials/distinct`).
+  - Supports 1-click selection, keyboard navigation (ArrowUp, ArrowDown, Enter, Tab, Escape) to enforce uniform naming standards across all team members and prevent duplicate variations.
+  - Allows creating new custom materials via `+ Use new material: "<name>"`.
+
+### 2. 🔍 Alphanumeric & Material Search Accuracy (`AP300`)
+- **Backend Search Integration (`getAllTasks` & `getCompletedTask`):**
+  - Updated MongoDB aggregation `$or` match queries in `taskServices.ts` to inspect `materials`, `comments.text`, and `comments.materials` alongside existing project/employee fields.
+  - Escapes special characters for safe and accurate alphanumeric matching (e.g. `AP300`, `AP-300`, `Robertson SS`, `MCE26611.1-SK2(A)`).
+  - Handles queries with or without `@material` prefix.
+  - Works seamlessly with both server-side pagination (`apiPagination: true`) and client-side table filtering.
+
+### 3. 🗑️ Authorized Comment Deletion
+- **Super-Developer & Nitin Chalke Exclusivity:**
+  - Added delete capability on task comments exclusively for users with role **Super Developer** (or `Super Developer`) and **Nitin Chalke** (`nitin.chalke@stepron.com`).
+  - Added backend route `DELETE /task/:taskId/comment/:commentId` with strict authorization validation.
+  - Automatically recalculates remaining `Task.materials` from remaining comments when a comment containing material tags is removed.
+  - Generates an immutable audit log entry for the deletion and broadcasts real-time WebSocket updates to all connected sessions.
+  - Provides sleek inline confirmation ("Delete? Yes / Cancel") to prevent accidental deletion.
+
+### 4. 👥 Employee Directory & Colleague View
 - **Dual View Modes (Card Grid & Compact Detail List):**
   - Added a toggle between **Compact Cards** and a dense **Table/List View** so all key employee details are visible on a single screen without scrolling.
   - Slimmed down card components by optimizing spacing, badge sizes, and typography for better screen real estate.
@@ -19,7 +41,7 @@ Branch: main
   - Preserved full **Log Sheet** access for Super Admins.
   - Dynamically updated page titles and header breadcrumbs ("Employee Management" for Super Admins vs "Colleague Directory" for Employees/Admins).
 
-### 2. ⚠️ Read-Only Error Directory for Employees & Admins
+### 5. ⚠️ Read-Only Error Directory for Employees & Admins
 - **New Component: `ReadOnlyErrorList.jsx`:**
   - Built a comprehensive read-only Error Codes directory accessible from `/employee/error` and `/super-admin/error`.
   - **Category Tabs:** Filter error codes by category tabs (e.g. *Estimation*, *Panel Department*, *Drafting*, etc.) with matching category accent colors and item count badges.
@@ -29,51 +51,30 @@ Branch: main
 - **Error Page Tabs:**
   - Integrated top tab switcher between **Error List** (default) and **Error Synopsis** (personal quality analytics).
 
-### 3. 🛡️ Role-Based Sidebar Navigation (Projects & Task Schedule)
+### 6. 🛡️ Role-Based Sidebar Navigation (Projects & Task Schedule)
 - **Hidden Projects Page for Employees:**
   - Hidden the **Projects** menu link from the sidebar for standard Employees.
 - **Hidden Task Schedule for Employees:**
   - Hidden the **Task Schedule** menu link from the sidebar for standard Employees.
   - Retained full access to Projects and Task Schedule for Admins and Super Admins.
 
-### 4. 🎨 Task Schedule V2 Table & Legend Enhancements
+### 7. 🎨 Task Schedule V2 Table & Legend Enhancements
 - **Opaque Gradient Client Ribbons:**
   - In "Per Client" mode, changed the client ribbon from transparent to a solid-backed theme gradient (`from-blue-100 via-indigo-100 to-blue-100` / dark `from-slate-900 via-indigo-950 to-slate-900`) so rows scrolling underneath are completely hidden and text stays crisp.
 - **Color Legend Refinements:**
   - Removed **Extended** from the bottom color legend.
   - Renamed **Pending** to **Not Started** in the bottom color legend.
 
-### 5. 📌 Frozen / Sticky Employee Columns in Unified Task Editor
+### 8. 📌 Frozen / Sticky Employee Columns in Unified Task Editor
 - **Multi-Day Task Editing Grid Enhancement:**
   - In `UnifiedTaskEditor.jsx` (Team & Work Hours section), made the Employee identifier column (Delete action, Avatar, Name, Role selector) and the "Total" summary row header **sticky (frozen)** on the left edge with an opaque background, solid borders, and subtle drop shadow.
   - When editing tasks spanning many days, horizontal scrolling keeps employee identities and totals pinned to the left edge for easy tracking.
 
-### 6. 📅 Direct Date Picker in Employee Task History
+### 9. 📅 Direct Date Picker in Employee Task History
 - **Interactive Calendar Navigation in `/employee/taskHistory`:**
-  - Converted the date title (e.g. `Monday, January 5, 2026`) into an interactive button with a calendar icon.
-  - Opens a rich **Popover Date Picker** featuring:
-    - Visual interactive month calendar (`react-day-picker`) to pick any date.
-    - Quick shortcut buttons for **"Today"** and **"Yesterday"**.
-    - Direct HTML5 date input for keyboard entry or native date picker dropdown.
-  - Added a dedicated **"Choose Day"** button directly on the **Day View** card header for 1-click date switching.
-
-### 7. 🏷️ `@material` Tagging in Task Comments & Instant Material Search
-- **Interactive Comment Box:**
-  - Added smart autocomplete suggestions when typing `@material` or `@mat` in the comment textarea with 1-click material presets (`+AP300`, `+Phenolic`, `+ACM`, `+Plate`, etc.).
-  - Added a dedicated **`@material`** button in the comment toolbar for quick tag insertion.
-- **Rich Visual Material Badges:**
-  - Comments containing `@material <name>` (e.g. `@material AP300`, `@Material Phenolic`) render with an eye-catching emerald Material Tag badge with tag icon.
-- **Flawless Search Matching in Task Schedule:**
-  - Updated `globalFilterFn` in `TaskDataTable.jsx` so searching for any material (e.g. `ap300`, `phenolic`, `@material AP300`) instantly matches tasks having that material in `task.materials` or within any comment.
-  - Preserved 100% of existing search capabilities (Project Name, Project Number, Linked Projects, Client Name, Task Type, Teams/Employees, and Coordinators).
-  - Displays tagged material pills directly under the Project column for immediate visual confirmation.
-- **Backend Persistence & Indexing:**
-  - Indexed `materials` field on `Task` and `IComment` schemas.
-  - Automatically extracts material tags on comment submission and updates `Task.materials` via `$addToSet`.
-
-### 8. 📊 Task Schedule V2 & Modal Improvements
-- Added dedicated `EmployeeTaskView.jsx` supporting single-date / date-range filtering, approved leave status correlation, and workload capacity bars.
-- Improved `AddEmpModel.jsx`, `AddTaskModal.jsx`, `EnhancedModernTaskView.jsx`, and `TaskDataTable.jsx` for team member selection and data grid display.
+  - Converted the date title into an interactive button with a calendar icon opening a Popover Date Picker.
+  - Visual interactive month calendar (`react-day-picker`), quick shortcut buttons ("Today", "Yesterday"), and direct HTML5 date input.
+  - Dedicated **"Choose Day"** button directly on the **Day View** card header for 1-click date switching.
 
 ---
 
@@ -83,10 +84,12 @@ Branch: main
 |---|---|---|
 | `app/employee/components/ReadOnlyErrorList.jsx` | **NEW** | Read-only categorized Error Codes directory component |
 | `app/super-admin/taskScheduleV2/components/EmployeeTaskView.jsx` | **NEW** | Date & range-based employee task overview component |
-| `app/components/TaskComments.jsx` | **MODIFIED** | `@material` autocomplete, quick toolbar button, and rich badge rendering in task comments |
+| `app/components/TaskComments.jsx` | **MODIFIED** | Dynamic existing materials popup on `@material`, keyboard navigation, and comment deletion for Super Developer & Nitin Chalke |
 | `app/super-admin/taskScheduleV2/components/TaskDataTable.jsx` | **MODIFIED** | Material search, comment search, material badges in table, opaque client ribbons, and color legend |
 | `src/models/taskModel/task.model.ts` (Backend) | **MODIFIED** | `materials` field added to `ITask`, `IComment`, `taskSchema`, and `commentSchema` |
-| `src/services/taskServices.ts` (Backend) | **MODIFIED** | Automatic `@material` extraction and task material array updating in `addTaskComment` |
+| `src/services/taskServices.ts` (Backend) | **MODIFIED** | Alphanumeric search matching on materials/comments in `getAllTasks` and `getCompletedTask`, `getDistinctMaterials`, and `deleteTaskComment` with material tag recalculation and audit logging |
+| `src/controller/task.controller.ts` (Backend) | **MODIFIED** | `getDistinctMaterialsController` and `deleteTaskCommentController` |
+| `src/router/task.routes.ts` (Backend) | **MODIFIED** | `GET /task/materials/distinct` and `DELETE /task/:taskId/comment/:commentId` routes |
 | `app/employee/error/page.jsx` | **MODIFIED** | Tab switcher between Error List and Error Synopsis |
 | `app/super-admin/error/page.jsx` | **MODIFIED** | Tab switcher for Admin/SuperAdmin error view |
 | `app/employee/taskHistory/page.jsx` | **MODIFIED** | Interactive Popover Date Picker for Calendar View |
@@ -94,4 +97,3 @@ Branch: main
 | `app/super-admin/components/SideBar.jsx` | **MODIFIED** | Role-based sidebar menu (Colleague tab, Projects & Task Schedule role hiding) |
 | `app/super-admin/components/NavBar.jsx` | **MODIFIED** | Role-aware breadcrumbs and navigation headers |
 | `app/super-admin/taskScheduleV2/components/UnifiedTaskEditor.jsx` | **MODIFIED** | Sticky/frozen employee and total columns for horizontal scrolling |
-

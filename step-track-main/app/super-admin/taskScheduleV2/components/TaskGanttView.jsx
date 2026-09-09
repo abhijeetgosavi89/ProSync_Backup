@@ -247,6 +247,24 @@ const TaskGanttView = ({
     const [density, setDensity] = useState("comfortable"); // "comfortable" | "compact"
     const [hoveredRowId, setHoveredRowId] = useState(null);
 
+    // Dynamic header height measurement for sticky client header positioning
+    const theadRef = useRef(null);
+    const [theadHeight, setTheadHeight] = useState(48);
+
+    useEffect(() => {
+        if (!theadRef.current) return;
+        const measure = () => {
+            const h = theadRef.current?.getBoundingClientRect().height;
+            if (h && h > 0) {
+                setTheadHeight(Math.round(h));
+            }
+        };
+        measure();
+        const ro = new ResizeObserver(measure);
+        ro.observe(theadRef.current);
+        return () => ro.disconnect();
+    }, []);
+
     // Keep local client filter synchronized with parent prop
     const effectiveClientFilter = clientFilter !== undefined ? clientFilter : localClientFilter;
     const effectiveGroupByClient = groupByClient !== undefined ? groupByClient : localGroupByClient;
@@ -471,6 +489,55 @@ const TaskGanttView = ({
     const taskRowsOnly = useMemo(() => {
         return tableData.filter(item => item.type === "row");
     }, [tableData]);
+
+    // Group rows by client for multi-tbody sticky header architecture
+    const clientSections = useMemo(() => {
+        if (!effectiveGroupByClient) {
+            return [{
+                clientName: null,
+                tasksCount: 0,
+                totalHours: 0,
+                rows: tableData.filter(item => item.type === "row")
+            }];
+        }
+
+        const sections = [];
+        let currentSection = null;
+
+        tableData.forEach(item => {
+            if (item.type === "clientHeader") {
+                currentSection = {
+                    clientName: item.clientName,
+                    rows: []
+                };
+                sections.push(currentSection);
+            } else if (item.type === "row") {
+                if (!currentSection) {
+                    currentSection = {
+                        clientName: item.clientName || "Other Projects",
+                        rows: []
+                    };
+                    sections.push(currentSection);
+                }
+                currentSection.rows.push(item);
+            }
+        });
+
+        return sections.map(sec => {
+            const uniqueTaskIds = new Set(sec.rows.map(r => r.task?._id).filter(Boolean));
+            const totalHours = Math.round(
+                sec.rows
+                    .filter(r => r.isFirstEmployee)
+                    .reduce((sum, r) => sum + (r.totalHours || 0), 0) * 10
+            ) / 10;
+
+            return {
+                ...sec,
+                tasksCount: uniqueTaskIds.size,
+                totalHours
+            };
+        });
+    }, [tableData, effectiveGroupByClient]);
 
     // Extract hours for a specific employee row on a specific day
     const getRowHoursForDay = useCallback((row, day) => {
@@ -780,7 +847,7 @@ const TaskGanttView = ({
                 <div className="w-full overflow-auto max-h-[calc(100vh-230px)] relative">
                     <table className="border-separate border-spacing-0 w-full text-left">
                         {/* Table Header with Dynamic Sticky Left Columns */}
-                        <thead>
+                        <thead ref={theadRef}>
                             <tr className="border-b bg-muted/60 dark:bg-gray-800/80">
                                 {/* FROZEN 1: Row / Edit */}
                                 {visibleColumns.edit && (
@@ -964,38 +1031,86 @@ const TaskGanttView = ({
                             </tr>
                         </thead>
 
-                        {/* Table Body */}
-                        <tbody className="divide-y divide-border">
-                            {tableData.length > 0 ? (
-                                tableData.map((item) => {
-                                    // Render Group Header if "Per Client" is ON
-                                    if (item.type === "clientHeader") {
-                                        return (
-                                            <tr key={item.id} className="bg-indigo-50/70 dark:bg-indigo-950/40 border-y border-indigo-200/80 dark:border-indigo-800/60">
+                        {/* Table Body (Grouped by Client with Multi-Tbody Native Sticky Headers) */}
+                        {taskRowsOnly.length === 0 ? (
+                            <tbody className="divide-y divide-border">
+                                <tr>
+                                    <td colSpan={columnOffsets.visibleCount + dateRange.days.length} className="text-center py-16 text-muted-foreground">
+                                        <div className="flex flex-col items-center justify-center gap-2">
+                                            <CalendarRange className="w-10 h-10 opacity-40 text-muted-foreground" />
+                                            <p className="font-semibold text-sm">No tasks found for the selected filters</p>
+                                            <p className="text-xs text-muted-foreground">Try adjusting search or changing date range</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        ) : (
+                            clientSections.map((section, sIdx) => {
+                                const hasClientHeader = Boolean(effectiveGroupByClient && section.clientName);
+                                return (
+                                    <tbody key={section.clientName || `section_${sIdx}`} className="divide-y divide-border">
+                                        {hasClientHeader && (
+                                            <tr className="border-y border-indigo-200/80 dark:border-indigo-800/60">
+                                                {/* FROZEN CLIENT HEADER CELL: Stays pinned at left: 0 and top: theadHeight */}
+                                                {columnOffsets.visibleCount > 0 && (
+                                                    <td
+                                                        colSpan={columnOffsets.visibleCount}
+                                                        style={{
+                                                            top: `${theadHeight}px`,
+                                                            left: 0,
+                                                            width: columnOffsets.totalFrozenWidth,
+                                                            minWidth: columnOffsets.totalFrozenWidth,
+                                                            maxWidth: columnOffsets.totalFrozenWidth
+                                                        }}
+                                                        className="sticky z-35 py-2 px-3 bg-gradient-to-r from-indigo-50/98 via-indigo-50/95 to-indigo-100/90 dark:from-indigo-950/98 dark:via-indigo-950/95 dark:to-indigo-900/90 backdrop-blur-md border-b border-indigo-200 dark:border-indigo-800 border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.14)]"
+                                                    >
+                                                        <div className="flex items-center justify-between">
+                                                            <div className="flex items-center gap-2 min-w-0">
+                                                                <span className="p-1 rounded-md bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 shrink-0 shadow-xs">
+                                                                    <Building2 className="w-3.5 h-3.5" />
+                                                                </span>
+                                                                <span className="text-xs font-black text-indigo-950 dark:text-indigo-100 truncate tracking-wide">
+                                                                    {section.clientName}
+                                                                </span>
+                                                            </div>
+                                                            <div className="flex items-center gap-1.5 shrink-0 pl-2">
+                                                                <Badge variant="secondary" className="text-[10px] font-bold px-1.5 py-0 h-4 bg-white/80 dark:bg-gray-800/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
+                                                                    {section.tasksCount} {section.tasksCount === 1 ? "task" : "tasks"}
+                                                                </Badge>
+                                                                {section.totalHours > 0 && (
+                                                                    <Badge variant="outline" className="text-[10px] font-bold px-1.5 py-0 h-4 text-muted-foreground border-border/80">
+                                                                        {section.totalHours}h
+                                                                    </Badge>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                )}
+
+                                                {/* TIMELINE CLIENT HEADER CELL: Stays pinned at top: theadHeight vertically */}
                                                 <td
-                                                    colSpan={columnOffsets.visibleCount + dateRange.days.length}
-                                                    className="sticky left-0 z-20 py-1.5 px-3 text-xs font-black text-indigo-900 dark:text-indigo-200"
+                                                    colSpan={dateRange.days.length}
+                                                    style={{
+                                                        top: `${theadHeight}px`
+                                                    }}
+                                                    className="sticky z-25 py-2 px-3 bg-indigo-50/80 dark:bg-indigo-950/80 backdrop-blur-md border-b border-indigo-200/80 dark:border-indigo-800/60"
                                                 >
-                                                    <div className="flex items-center gap-2">
-                                                        <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                                                        <span>{item.clientName}</span>
-                                                    </div>
+                                                    <div className="h-4" />
                                                 </td>
                                             </tr>
-                                        );
-                                    }
+                                        )}
 
-                                    // Standard Task Row
-                                    const row = item;
-                                    const {
-                                        rowId,
-                                        task,
-                                        employee,
-                                        isFirstEmployee,
-                                        dueDate,
-                                        assignedDate,
-                                        totalHours
-                                    } = row;
+                                        {/* Task Rows inside this client section */}
+                                        {section.rows.map((row) => {
+                                            const {
+                                                rowId,
+                                                task,
+                                                employee,
+                                                isFirstEmployee,
+                                                dueDate,
+                                                assignedDate,
+                                                totalHours
+                                            } = row;
 
                                     const isRowHovered = hoveredRowId === rowId;
                                     const statusStyle = STATUS_STYLES[task.draftingStatus] || STATUS_STYLES["Not Started"];
@@ -1407,19 +1522,11 @@ const TaskGanttView = ({
                                             })}
                                         </tr>
                                     );
-                                })
-                            ) : (
-                                <tr>
-                                    <td colSpan={columnOffsets.visibleCount + dateRange.days.length} className="text-center py-16 text-muted-foreground">
-                                        <div className="flex flex-col items-center justify-center gap-2">
-                                            <CalendarRange className="w-10 h-10 opacity-40 text-muted-foreground" />
-                                            <p className="font-semibold text-sm">No tasks found for the selected filters</p>
-                                            <p className="text-xs text-muted-foreground">Try adjusting search or changing date range</p>
-                                        </div>
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
+                                })}
+                            </tbody>
+                        );
+                    })
+                )}
 
                         {/* STICKY FOOTER: DAILY TOTAL (BOOKED) */}
                         <tfoot>

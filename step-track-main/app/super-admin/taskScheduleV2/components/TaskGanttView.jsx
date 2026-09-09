@@ -137,6 +137,23 @@ const TaskGanttView = ({
     const [localGroupByClient, setLocalGroupByClient] = useState(groupByClient);
     const [searchQuery, setSearchQuery] = useState("");
 
+    // Live update flash state for Gantt rows
+    const [flashingTaskId, setFlashingTaskId] = useState(null);
+
+    useEffect(() => {
+        const handleLiveUpdate = (e) => {
+            const taskId = e.detail?.data?._id;
+            if (taskId && e.detail?.eventType !== 'task_deleted') {
+                setFlashingTaskId(String(taskId));
+                setTimeout(() => {
+                    setFlashingTaskId(null);
+                }, 2000);
+            }
+        };
+        window.addEventListener('task-live-update', handleLiveUpdate);
+        return () => window.removeEventListener('task-live-update', handleLiveUpdate);
+    }, []);
+
     // Column Chooser state with localStorage persistence
     const [visibleColumns, setVisibleColumns] = useState({
         edit: true,
@@ -996,7 +1013,8 @@ const TaskGanttView = ({
                                             key={rowId}
                                             className={cn(
                                                 "transition-colors group",
-                                                isRowHovered ? "bg-indigo-50/40 dark:bg-indigo-950/20" : "hover:bg-muted/30"
+                                                isRowHovered ? "bg-indigo-50/40 dark:bg-indigo-950/20" : "hover:bg-muted/30",
+                                                flashingTaskId === String(task?._id) && "ring-2 ring-green-400 bg-green-50/80 dark:bg-green-900/40 transition-all duration-500"
                                             )}
                                             onMouseEnter={() => setHoveredRowId(rowId)}
                                             onMouseLeave={() => setHoveredRowId(null)}

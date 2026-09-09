@@ -84,9 +84,11 @@ function claimNotification(key, ttl, channel) {
  */
 function mergeCreatedTask(oldData, newTask) {
   if (!oldData || !Array.isArray(oldData)) return oldData;
+  if (!newTask) return oldData;
 
-  const clientName = newTask?.project?.clientName || "Unknown";
-  const departmentName = newTask?.project?.clientDepartment || "Unknown";
+  const taskId = newTask._id?.toString() || newTask._id;
+  const clientName = newTask?.project?.clientName || newTask?.clientName || "Unknown";
+  const departmentName = newTask?.project?.clientDepartment || newTask?.departmentName || "Unknown";
 
   // Deep clone to avoid mutating React Query cache directly
   const updated = oldData.map(group => ({
@@ -102,14 +104,14 @@ function mergeCreatedTask(oldData, newTask) {
   if (groupIndex !== -1) {
     // Add to existing group (avoid duplicates)
     const exists = updated[groupIndex].tasks.some(t =>
-      (t._id?.toString() || t._id) === (newTask._id?.toString() || newTask._id)
+      (t._id?.toString() || t._id) === taskId
     );
     if (!exists) {
-      updated[groupIndex].tasks.push(newTask);
+      updated[groupIndex].tasks.unshift(newTask);
     }
   } else {
     // Create new group
-    updated.push({
+    updated.unshift({
       clientName,
       departmentName,
       tasks: [newTask],
@@ -124,30 +126,99 @@ function mergeCreatedTask(oldData, newTask) {
  * Handles BOTH shapes:
  *   - Grouped: [{ clientName, departmentName, tasks: [...] }]  ← used by taskScheduleV2
  *   - Flat:   task[]                                           ← used by some dashboard widgets
+ * Handles department/client changes and insertion of newly active tasks.
  */
 function mergeUpdatedTask(oldData, updatedTask) {
   if (!oldData || !Array.isArray(oldData)) return oldData;
+  if (!updatedTask) return oldData;
 
   const taskId = updatedTask._id?.toString() || updatedTask._id;
+  const targetClient = (updatedTask?.project?.clientName || updatedTask?.clientName || "Unknown").trim();
+  const targetDept = (updatedTask?.project?.clientDepartment || updatedTask?.departmentName || "Unknown").trim();
 
-  // Detect grouped vs flat by checking if first element has a `.tasks` array
+  // If oldData is empty array of groups, create the group
+  if (oldData.length === 0) {
+    return [{
+      clientName: targetClient,
+      departmentName: targetDept,
+      tasks: [updatedTask]
+    }];
+  }
+
   const isGrouped = oldData.length > 0 && Array.isArray(oldData[0]?.tasks);
 
-  if (isGrouped) {
-    return oldData.map(group => ({
+  if (!isGrouped) {
+    let found = false;
+    const updated = oldData.map(t => {
+      const tId = t._id?.toString() || t._id;
+      if (tId === taskId) {
+        found = true;
+        return { ...t, ...updatedTask };
+      }
+      return t;
+    });
+    return found ? updated : [updatedTask, ...updated];
+  }
+
+  let taskFound = false;
+  let clientMoved = false;
+
+  let updated = oldData.map(group => {
+    const hasTask = (group.tasks || []).some(t => (t._id?.toString() || t._id) === taskId);
+    if (!hasTask) return group;
+
+    taskFound = true;
+    const currentClient = (group.clientName || "").trim();
+    const currentDept = (group.departmentName || "").trim();
+
+    // Check if client or department changed
+    if (currentClient !== targetClient || currentDept !== targetDept) {
+      clientMoved = true;
+      // Remove from old group
+      return {
+        ...group,
+        tasks: (group.tasks || []).filter(t => (t._id?.toString() || t._id) !== taskId)
+      };
+    }
+
+    // In-place update within same group
+    return {
       ...group,
       tasks: (group.tasks || []).map(t => {
         const tId = t._id?.toString() || t._id;
         return tId === taskId ? { ...t, ...updatedTask } : t;
       })
-    }));
-  } else {
-    // Flat task array
-    return oldData.map(t => {
-      const tId = t._id?.toString() || t._id;
-      return tId === taskId ? { ...t, ...updatedTask } : t;
-    });
+    };
+  });
+
+  // If task was not previously in the active groups (e.g. reactivated) or client/dept moved, insert into proper group
+  if (!taskFound || clientMoved) {
+    if (clientMoved) {
+      updated = updated.filter(g => (g.tasks || []).length > 0);
+    }
+    const targetGroupIndex = updated.findIndex(
+      g => (g.clientName || "").trim() === targetClient && (g.departmentName || "").trim() === targetDept
+    );
+    if (targetGroupIndex !== -1) {
+      const exists = updated[targetGroupIndex].tasks.some(
+        t => (t._id?.toString() || t._id) === taskId
+      );
+      if (!exists) {
+        updated[targetGroupIndex] = {
+          ...updated[targetGroupIndex],
+          tasks: [updatedTask, ...(updated[targetGroupIndex].tasks || [])]
+        };
+      }
+    } else {
+      updated.unshift({
+        clientName: targetClient,
+        departmentName: targetDept,
+        tasks: [updatedTask]
+      });
+    }
   }
+
+  return updated;
 }
 
 /**
@@ -156,6 +227,7 @@ function mergeUpdatedTask(oldData, updatedTask) {
  */
 function removeTaskFromCache(oldData, taskId) {
   if (!oldData || !Array.isArray(oldData)) return oldData;
+  if (!taskId) return oldData;
 
   const id = taskId?.toString() || taskId;
 
@@ -167,7 +239,7 @@ function removeTaskFromCache(oldData, taskId) {
         return tId !== id;
       })
     }))
-    .filter(group => group.tasks.length > 0); // Remove empty groups
+    .filter(group => (group.tasks || []).length > 0); // Remove empty groups
 }
 
 // ─── Flat-Array Cache Helpers (for myTasks which is a plain task[]) ─────
@@ -439,17 +511,18 @@ export const WebSocketProvider = ({ children }) => {
           const activeKey = isIT ? "itTasks" : "tasks";
           const completedKey = isIT ? "completedITTasks" : "completedTasks";
 
-          const isMaster = userId?.startsWith('Super-Prosync');
           const isAssigned = taskData?.employee?.some(e => {
             const empId = (e.employeeId?._id || e.employeeId || e._id)?.toString();
             return empId === userId;
           });
 
-          // Only update active/myTasks cache if user is an Admin or assigned to the task
-          if (isMaster || isAssigned) {
-            queryClient.setQueriesData({ queryKey: [activeKey] }, (old) =>
-              updateTaskQueryShape(old, (groupedTasks) => mergeCreatedTask(groupedTasks, taskData))
-            );
+          // ✅ 1. Always update active schedule for ALL users viewing the Task Schedule
+          queryClient.setQueriesData({ queryKey: [activeKey] }, (old) =>
+            updateTaskQueryShape(old, (groupedTasks) => mergeCreatedTask(groupedTasks, taskData))
+          );
+
+          // ✅ 2. Only update personal myTasks cache if this user is assigned
+          if (isAssigned) {
             refreshMyTasksCache(queryClient, {
               userId,
               isAssigned,
@@ -458,10 +531,13 @@ export const WebSocketProvider = ({ children }) => {
             });
           }
 
-          // Always remove from completed cache if relevant
+          // Always ensure not in completed cache
           queryClient.setQueriesData({ queryKey: [completedKey] }, (old) =>
             updateTaskQueryShape(old, (groupedTasks) => removeTaskFromCache(groupedTasks, taskData?._id))
           );
+
+          // Background invalidation to ensure server-side counts & page sync
+          queryClient.invalidateQueries({ queryKey: [activeKey], refetchType: 'active' });
 
           window.dispatchEvent(new CustomEvent('task-live-update', {
             detail: { data: taskData, eventType: 'task_created', triggeredBy: newData.triggeredBy }
@@ -498,19 +574,20 @@ export const WebSocketProvider = ({ children }) => {
           const activeKey = isIT ? "itTasks" : "tasks";
           const completedKey = isIT ? "completedITTasks" : "completedTasks";
 
-          const isMaster = userId?.startsWith('Super-Prosync');
           const isAssigned = taskData?.employee?.some(e => {
             const empId = (e.employeeId?._id || e.employeeId || e._id)?.toString();
             return empId === userId;
           });
 
-          // 1. Security Check: If user is no longer assigned (and not an admin), remove it from their view
-          if (!isMaster && !isAssigned) {
+          const isTaskNowCompleted = taskData?.draftingStatus === "Completed" || taskData?.isTaskDelivered === true;
+
+          // 1. Lifecycle Check: If task is now "Completed", move from active to completed cache
+          if (isTaskNowCompleted) {
             queryClient.setQueriesData({ queryKey: [activeKey] }, (old) =>
               updateTaskQueryShape(old, (groupedTasks) => removeTaskFromCache(groupedTasks, taskData._id))
             );
             queryClient.setQueriesData({ queryKey: [completedKey] }, (old) =>
-              updateTaskQueryShape(old, (groupedTasks) => removeTaskFromCache(groupedTasks, taskData._id))
+              updateTaskQueryShape(old, (groupedTasks) => mergeUpdatedTask(groupedTasks, taskData))
             );
             refreshMyTasksCache(queryClient, {
               userId,
@@ -518,41 +595,42 @@ export const WebSocketProvider = ({ children }) => {
               isIT,
               updater: (old) => removeFlatTaskFromCache(old, taskData._id),
             });
+            // Background invalidation to ensure server-side counts & page sync
+            queryClient.invalidateQueries({ queryKey: [activeKey], refetchType: 'active' });
+            queryClient.invalidateQueries({ queryKey: [completedKey], refetchType: 'active' });
           } 
-          // 2. Lifecycle Check: If task is now "Completed", move to completed cache
-          else if (taskData?.draftingStatus === "Completed") {
-            queryClient.setQueriesData({ queryKey: [activeKey] }, (old) =>
-              updateTaskQueryShape(old, (groupedTasks) => removeTaskFromCache(groupedTasks, taskData._id))
-            );
-            queryClient.setQueriesData({ queryKey: [completedKey] }, (old) =>
-              updateTaskQueryShape(old, (groupedTasks) => mergeCreatedTask(groupedTasks, taskData))
-            );
-            refreshMyTasksCache(queryClient, {
-              userId,
-              isAssigned,
-              isIT,
-              updater: (old) => removeFlatTaskFromCache(old, taskData._id),
-            });
-          } 
-          // 3. Update Check: Normal in-place update for assigned user
+          // 2. Normal In-Place Update: Task is active, update active schedule for ALL users
           else {
             queryClient.setQueriesData({ queryKey: [activeKey] }, (old) =>
               updateTaskQueryShape(old, (groupedTasks) => mergeUpdatedTask(groupedTasks, taskData))
             );
+            // In case task was uncompleted or reactivated, ensure removed from completed
             queryClient.setQueriesData({ queryKey: [completedKey] }, (old) =>
-              updateTaskQueryShape(old, (groupedTasks) => mergeUpdatedTask(groupedTasks, taskData))
+              updateTaskQueryShape(old, (groupedTasks) => removeTaskFromCache(groupedTasks, taskData._id))
             );
-            refreshMyTasksCache(queryClient, {
-              userId,
-              isAssigned,
-              isIT,
-              updater: (old) => mergeFlatUpdatedTask(old, taskData),
-            });
+            // Personal dashboard (myTasks) syncs based on assignment
+            if (isAssigned) {
+              refreshMyTasksCache(queryClient, {
+                userId,
+                isAssigned: true,
+                isIT,
+                updater: (old) => mergeFlatUpdatedTask(old, taskData),
+              });
+            } else {
+              refreshMyTasksCache(queryClient, {
+                userId,
+                isAssigned: true,
+                isIT,
+                updater: (old) => removeFlatTaskFromCache(old, taskData._id),
+              });
+            }
+            // Background invalidation to guarantee 100% server sync (metrics, pagination, aggregates)
+            queryClient.invalidateQueries({ queryKey: [activeKey], refetchType: 'active' });
           }
 
-          // Dispatch custom event for UI components
+          // Dispatch custom event for UI components (table row flash, Gantt re-evaluation, etc.)
           window.dispatchEvent(new CustomEvent('task-live-update', {
-            detail: { data: taskData, triggeredBy: newData.triggeredBy }
+            detail: { data: taskData, eventType: 'task_updated', triggeredBy: newData.triggeredBy }
           }));
         }
         else if (newData.type === "task_deleted") {
@@ -573,6 +651,9 @@ export const WebSocketProvider = ({ children }) => {
             isIT,
             updater: (old) => removeFlatTaskFromCache(old, newData.data._id),
           });
+          queryClient.invalidateQueries({ queryKey: [activeKey], refetchType: 'active' });
+          queryClient.invalidateQueries({ queryKey: [completedKey], refetchType: 'active' });
+
           window.dispatchEvent(new CustomEvent('task-live-update', {
             detail: { data: newData.data, eventType: 'task_deleted', triggeredBy: newData.triggeredBy }
           }));
@@ -612,7 +693,7 @@ export const WebSocketProvider = ({ children }) => {
             updateTaskQueryShape(old, (groupedTasks) => removeTaskFromCache(groupedTasks, taskData._id))
           );
           queryClient.setQueriesData({ queryKey: [completedKey] }, (old) =>
-            updateTaskQueryShape(old, (groupedTasks) => mergeCreatedTask(groupedTasks, taskData))
+            updateTaskQueryShape(old, (groupedTasks) => mergeUpdatedTask(groupedTasks, taskData))
           );
           refreshMyTasksCache(queryClient, {
             userId,
@@ -623,9 +704,27 @@ export const WebSocketProvider = ({ children }) => {
             isIT,
             updater: (old) => removeFlatTaskFromCache(old, taskData._id),
           });
-        }
+          queryClient.invalidateQueries({ queryKey: [activeKey], refetchType: 'active' });
+          queryClient.invalidateQueries({ queryKey: [completedKey], refetchType: 'active' });
 
-        // (Legacy refresh_schedule handler removed — all updates use broadcastTaskEvent)
+          window.dispatchEvent(new CustomEvent('task-live-update', {
+            detail: { data: taskData, eventType: 'task_completed', triggeredBy: newData.triggeredBy }
+          }));
+        }
+        // ─── Live Employee Hours & Worklog Update ────────────────
+        else if (newData.type === "employee_hours_update") {
+          if (newData.data) {
+            dispatch(setEmployeHours(newData.data));
+          }
+        }
+        // ─── Schedule Invalidation Signal ────────────────────────
+        else if (newData.type === "refresh_schedule") {
+          console.log('🔄 Live: refresh_schedule signal received — invalidating task caches');
+          queryClient.invalidateQueries({ queryKey: ["tasks"] });
+          queryClient.invalidateQueries({ queryKey: ["completedTasks"] });
+          queryClient.invalidateQueries({ queryKey: ["itTasks"] });
+          queryClient.invalidateQueries({ queryKey: ["completedITTasks"] });
+        }
 
         // ─── Notifications ──────────────────────────────────────
         else if (newData.type === "notification") {

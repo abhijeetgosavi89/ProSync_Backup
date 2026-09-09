@@ -113,6 +113,7 @@ class WebSocketService {
 
     // ✅ Start listening for cross-process events
     this.setupChangeStream();
+    this.startPubSubPollingFallback();
 
     // ✅ Start heartbeat to detect dead connections
     this.startHeartbeat();
@@ -706,6 +707,57 @@ class WebSocketService {
     }
   }
 
+  // ✅ Polling fallback for cross-process PubSub events when Change Stream is unavailable
+  private lastProcessedPubSubId: any = null;
+  private pubSubPollTimer: NodeJS.Timeout | null = null;
+
+  private startPubSubPollingFallback(): void {
+    if (this.pubSubPollTimer) return;
+
+    this.pubSubPollTimer = setInterval(async () => {
+      // If change stream is healthy and active, skip polling
+      if (this.changeStreamRef) return;
+
+      try {
+        const module = await import('../models/PubSubEvent.model');
+        const PubSubEvent = module.default;
+
+        const query: any = {
+          senderId: { $ne: this.instanceId }
+        };
+        if (this.lastProcessedPubSubId) {
+          query._id = { $gt: this.lastProcessedPubSubId };
+        } else {
+          // Initialize lastProcessedPubSubId to current latest to avoid processing stale past events
+          const latest = await PubSubEvent.findOne().sort({ _id: -1 }).select('_id').lean();
+          if (latest) {
+            this.lastProcessedPubSubId = latest._id;
+            return;
+          }
+        }
+
+        const events = await PubSubEvent.find(query).sort({ _id: 1 }).limit(20).lean();
+        for (const doc of events) {
+          this.lastProcessedPubSubId = doc._id;
+
+          if (doc.type === 'task_event') {
+            const { eventType, taskData, triggeredByUserId } = (doc as any).payload || {};
+            if (eventType && taskData) {
+              logger.info(`📡 [POLL-FALLBACK][PID:${process.pid}] Processing ${eventType} for task ${taskData._id}`);
+              this.broadcastTaskEvent(eventType, taskData, triggeredByUserId, true);
+            }
+          } else if (doc.type === 'schedule_refresh') {
+            this.broadcastScheduleRefresh(true);
+          } else if (doc.type === 'employee_hours_refresh') {
+            this.refreshEmployeeHoursForAll(true);
+          }
+        }
+      } catch (err: any) {
+        // Non-fatal, retry next cycle
+      }
+    }, 1500); // Poll every 1.5 seconds when Change Stream is inactive
+  }
+
   // ✅ NEW: Broadcast schedule refresh signal
   public async broadcastScheduleRefresh(fromPubSub: boolean = false): Promise<void> {
     try {
@@ -733,7 +785,7 @@ class WebSocketService {
     }
   }
 
-  // ✅ NEW: Broadcast live task event with full task data for in-place UI updates
+  // ✅ LIVE TASK EVENT BROADCAST (broadcasts to ALL connected clients for real-time dashboard sync)
   public async broadcastTaskEvent(
     eventType: 'task_created' | 'task_updated' | 'task_deleted' | 'task_completed',
     taskData: any,
@@ -741,6 +793,8 @@ class WebSocketService {
     fromPubSub: boolean = false
   ): Promise<void> {
     try {
+      if (!taskData) return;
+
       const message = JSON.stringify({
         type: eventType,
         data: taskData,
@@ -748,53 +802,13 @@ class WebSocketService {
         timestamp: Date.now()
       });
 
-      // 🎯 Precision Targeting:
-      // For Creation and Deletion, we broadcast to EVERYONE to keep the dashboard lists in sync.
-      // For Updates and Completion, we prioritize assigned users and Super Admins.
-      const assignedEmployeeIds = new Set<string>();
-      
-      const isListEvent = eventType === 'task_created' || eventType === 'task_deleted';
-
-      // Extract employee IDs from the task object
-      if (Array.isArray(taskData.employee)) {
-        taskData.employee.forEach((e: any) => {
-          const id = (e.employeeId?._id || e.employeeId || e._id)?.toString();
-          if (id) assignedEmployeeIds.add(id);
-        });
-      }
-
-      const allClients = new Map([...this.clients, ...this.masters]);
-      const sendPromises = Array.from(allClients.entries()).map(([connId, client]) => {
-        return new Promise<void>((resolve) => {
-          // Rule 1: Creation/Deletion goes to everyone (Dashboard consistency)
-          // Rule 2: Always send to Super-Prosync masters.
-          // Rule 3: For normal clients, only send if they are assigned to the task OR if they are the ones who triggered the update.
-          const isMaster = client.userId.startsWith('Super-Prosync');
-          const isAssigned = assignedEmployeeIds.has(client.userId);
-          const isTriggerUser = triggeredByUserId && client.userId === triggeredByUserId;
-
-          if (isListEvent || isMaster || isAssigned || isTriggerUser) {
-            if (client.ws.readyState === WebSocket.OPEN) {
-              client.ws.send(message, (err) => {
-                if (err) logger.error(`Error sending task event to ${connId}:`, err);
-                resolve();
-              });
-            } else {
-              resolve();
-            }
-          } else {
-            // Not relevant for this user
-            resolve();
-          }
-        });
-      });
-
-      await Promise.allSettled(sendPromises);
+      // 🎯 Broadcast to ALL connected clients so every user viewing the Task Schedule,
+      // Gantt View, Employee View, or Calendar View sees the update in real-time.
+      await this.sendToAllClients(message);
+      logger.info(`📡 Broadcasted ${eventType} to all ${this.clients.size + this.masters.size} client(s) (Task: ${taskData._id || 'N/A'})`);
 
       if (!fromPubSub) {
-        logger.info(`📡 Broadcasted LOCAL ${eventType} to relevant clients (Task ID: ${taskData._id})`);
-
-        // Publish to other processes via MongoDB
+        // Publish to other cluster instances via MongoDB PubSub
         import('../models/PubSubEvent.model').then((module) => {
           module.default.create({
             type: 'task_event',
@@ -803,6 +817,8 @@ class WebSocketService {
           }).catch(err => {
             logger.error(`❌ Failed to publish ${eventType} to PubSub:`, err);
           });
+        }).catch(err => {
+          logger.error('Failed to import PubSubEvent model for broadcast:', err);
         });
       }
     } catch (error) {

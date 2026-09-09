@@ -228,10 +228,42 @@ export const getProjectHistory = async (req: Request, res: Response): Promise<vo
     }
 };
 
+/**
+ * Create an audit log entry
+ * POST /api/audit-logs
+ */
+export const createAuditLog = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { action, entityId, entityType, user, details, changes, metadata } = req.body;
+        const log = await auditLogService.createAuditLog({
+            action: action || 'UPDATE',
+            entityId: entityId || req.body._id,
+            entityType: entityType || 'Task',
+            actionDescription: details || 'Action logged via API',
+            changes: changes || [],
+            userId: user?._id || (req as any).user?._id,
+            userName: user?.name || (req as any).user?.name || 'System',
+            userEmail: user?.email || (req as any).user?.email || 'system@prosync.com',
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent'] as string,
+            metadata: metadata || {}
+        });
+        res.status(201).json({ success: true, data: log });
+    } catch (error) {
+        console.error('Error creating audit log:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Failed to create audit log',
+            error: (error as Error).message
+        });
+    }
+};
+
 export default {
     getAuditLogs,
     getEntityAuditLogs,
     getUserActivityHistory,
     getTaskHistory,
-    getProjectHistory
+    getProjectHistory,
+    createAuditLog
 };

@@ -126,9 +126,11 @@ export default function Employee() {
 
     let wsUrl = process.env.NEXT_PUBLIC_SOCKET_BASE_URL;
     if (!wsUrl || wsUrl === "/api" || wsUrl.startsWith("/")) {
-      const protocol = typeof window !== "undefined" && window.location.protocol === "https:" ? "wss:" : "ws:";
+      const isHttps = typeof window !== "undefined" && window.location.protocol === "https:";
+      const protocol = isHttps ? "wss:" : "ws:";
       const host = typeof window !== "undefined" ? window.location.hostname : "localhost";
-      wsUrl = `${protocol}//${host}:8443`;
+      const wsPort = isHttps ? 8443 : 8080;
+      wsUrl = `${protocol}//${host}:${wsPort}`;
     }
 
     const ws = new WebSocket(wsUrl);

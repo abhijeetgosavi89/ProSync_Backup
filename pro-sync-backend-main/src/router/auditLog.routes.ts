@@ -11,6 +11,9 @@ const router = express.Router();
 // Get all audit logs with filters (admin only)
 router.get('/', authMiddleware, auditLogController.getAuditLogs);
 
+// Create audit log entry
+router.post('/', authMiddleware, auditLogController.createAuditLog);
+
 // Get audit logs for a specific entity
 router.get('/:entityType/:entityId', authMiddleware, auditLogController.getEntityAuditLogs);
 

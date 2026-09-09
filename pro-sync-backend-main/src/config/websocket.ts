@@ -14,38 +14,49 @@ export function setupWebSocket(
 ) {
   const WS_PORT = 8443;
 
-  if (credentials.key && credentials.cert) {
-    // Create a minimal HTTPS server just for WebSocket (WSS)
-    const wssHttpsServer = https.createServer(credentials as { key: string; cert: string });
-    const wss = new WebSocketServer({ server: wssHttpsServer });
-    WebSocketService.initialize(wss);
-    app.locals.webSocketService = WebSocketService.getInstance();
+  // Use noServer: true so the same WebSocketServer handles connection events
+  // from both the main HTTP/HTTPS server (port 8080) and dedicated WSS (port 8443).
+  const wss = new WebSocketServer({ noServer: true });
+  WebSocketService.initialize(wss);
+  app.locals.webSocketService = WebSocketService.getInstance();
 
-    // Only allow the first instance in cluster mode to bind to the dedicated WSS port
+  // 1. Always attach upgrade listener to the main server (port 8080)
+  server.on('upgrade', (request: any, socket: any, head: any) => {
+    wss.handleUpgrade(request, socket, head, (ws: any) => {
+      wss.emit('connection', ws, request);
+    });
+  });
+
+  // 2. If SSL credentials exist, ALSO run the dedicated WSS server on port 8443
+  if (credentials.key && credentials.cert) {
+    const wssHttpsServer = https.createServer(credentials as { key: string; cert: string });
+
+    wssHttpsServer.on('upgrade', (request: any, socket: any, head: any) => {
+      wss.handleUpgrade(request, socket, head, (ws: any) => {
+        wss.emit('connection', ws, request);
+      });
+    });
+
     const isFirstInstance = !process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0';
 
     if (isFirstInstance) {
       wssHttpsServer.listen(WS_PORT, () => {
-        console.log(`🔒 WSS Server running on wss://localhost:${WS_PORT}`);
+        console.log(`🔒 Dedicated WSS Server running on wss://localhost:${WS_PORT}`);
       });
     } else {
-      console.log(`ℹ️ [WSS] Cluster instance ${process.env.NODE_APP_INSTANCE} skipping dedicated port 8443 bind`);
+      console.log(`ℹ️ [WSS] Cluster instance ${process.env.NODE_APP_INSTANCE} skipping dedicated port ${WS_PORT} bind`);
     }
 
     wssHttpsServer.on('error', (err: any) => {
       if (err.code === 'EADDRINUSE') {
-        console.error(`❌ WSS port ${WS_PORT} already in use, falling back to HTTP WS on main server`);
-        // Fallback: attach WS to the main HTTP server
-        const wssFallback = new WebSocketServer({ server });
-        WebSocketService.initialize(wssFallback);
-        app.locals.webSocketService = WebSocketService.getInstance();
+        console.warn(`⚠️ WSS port ${WS_PORT} already in use, clients will connect via main server port`);
+      } else {
+        console.error(`❌ WSS server error:`, err);
       }
     });
+
+    console.log(`🌐 WS Server attached to HTTP server (port 8080) and WSS server (port ${WS_PORT})`);
   } else {
-    // No certs available — attach WS to the main HTTP server
-    const wss = new WebSocketServer({ server });
-    WebSocketService.initialize(wss);
-    app.locals.webSocketService = WebSocketService.getInstance();
-    console.log('🌐 WS Server attached to HTTP server (no SSL certs for WSS)');
+    console.log('🌐 WS Server attached to HTTP server on port 8080 (no SSL certs for WSS)');
   }
 }

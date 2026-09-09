@@ -392,13 +392,15 @@ export const WebSocketProvider = ({ children }) => {
 
     // Build WebSocket URL dynamically.
     // Next.js rewrites (/api -> backend) do NOT support WebSocket upgrade,
-    // so we connect directly to the backend's dedicated WSS server on port 8443.
+    // so we connect directly to the backend.
+    // In production (HTTPS with SSL certs), backend serves WSS on dedicated port 8443.
+    // In development (HTTP without SSL certs), backend attaches WS to main server on port 8080.
     let wsUrl = process.env.NEXT_PUBLIC_SOCKET_BASE_URL;
     if (!wsUrl || wsUrl === '/api' || wsUrl.startsWith('/')) {
-      // Derive direct backend WSS URL from current page location
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const host = window.location.hostname; // e.g. "localhost" or "192.168.10.248"
-      const wsPort = 8443; // Dedicated WSS port on backend
+      const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
+      const protocol = isHttps ? 'wss:' : 'ws:';
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+      const wsPort = isHttps ? 8443 : 8080;
       wsUrl = `${protocol}//${host}:${wsPort}`;
     }
     console.log('🔌 WebSocket connecting to:', wsUrl);

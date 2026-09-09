@@ -91,14 +91,30 @@ try {
     console.log(`✅ [SSL SUCCESS] Certificates loaded from: ${sslCertPath}`);
   } else {
     console.warn("⚠️ [SSL FALLBACK] Let's Encrypt files not found. Checking local certs...");
-    const localKeyPath = "./certificates/localhost+3-key.pem";
-    const localCertPath = "./certificates/localhost+3.pem";
-    if (fs.existsSync(localKeyPath) && fs.existsSync(localCertPath)) {
+    const possibleKeys = [
+      "./certificates/localhost+3-key.pem",
+      path.resolve(__dirname, "../certificates/localhost+3-key.pem"),
+      path.resolve(__dirname, "../../step-track-main/certificates/localhost+3-key.pem"),
+      path.resolve(process.cwd(), "certificates/localhost+3-key.pem"),
+      path.resolve(process.cwd(), "../step-track-main/certificates/localhost+3-key.pem"),
+      path.resolve(process.cwd(), "step-track-main/certificates/localhost+3-key.pem")
+    ];
+    const possibleCerts = [
+      "./certificates/localhost+3.pem",
+      path.resolve(__dirname, "../certificates/localhost+3.pem"),
+      path.resolve(__dirname, "../../step-track-main/certificates/localhost+3.pem"),
+      path.resolve(process.cwd(), "certificates/localhost+3.pem"),
+      path.resolve(process.cwd(), "../step-track-main/certificates/localhost+3.pem"),
+      path.resolve(process.cwd(), "step-track-main/certificates/localhost+3.pem")
+    ];
+    const foundKey = possibleKeys.find(p => fs.existsSync(p));
+    const foundCert = possibleCerts.find(p => fs.existsSync(p));
+    if (foundKey && foundCert) {
       credentials = {
-        key: fs.readFileSync(localKeyPath, "utf8"),
-        cert: fs.readFileSync(localCertPath, "utf8"),
+        key: fs.readFileSync(foundKey, "utf8"),
+        cert: fs.readFileSync(foundCert, "utf8"),
       };
-      console.log("✅ Local development SSL certificates loaded");
+      console.log(`✅ Local development SSL certificates loaded from: ${foundKey}`);
     } else {
       console.warn("⚠️ SSL Certificates not found. HTTPS will be disabled.");
     }

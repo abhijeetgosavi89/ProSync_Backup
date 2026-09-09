@@ -746,7 +746,7 @@ export default function EnhancedModernTaskView({
 
                 // Client Filter
                 if (match && clientFilter !== "all") {
-                    const clientName = task.project?.clientName || task.clientName || "Unknown";
+                    const clientName = (task.project?.clientName || task.clientName || "").trim();
                     const isTraining = isTaskTraining(task);
                     const isManagement = isTaskManagement(task);
                     const isIT = isTaskIT(task);
@@ -759,7 +759,7 @@ export default function EnhancedModernTaskView({
                         match = match && isIT;
                     } else {
                         // Regular client filter - exclude if the task is training/mgmt/it to keep them isolated in their own buckets
-                        match = match && clientName === clientFilter && !isTraining && !isManagement && !isIT;
+                        match = match && !isTraining && !isManagement && !isIT && clientName.toLowerCase() === clientFilter.trim().toLowerCase();
                     }
                 }
 
@@ -771,6 +771,24 @@ export default function EnhancedModernTaskView({
         return filteredResult;
 
     }, [tasks, completedTasks, quickFilter, dateFilter, customDateRange, showCompletedTasks, clientFilter, isTaskTraining, isTaskManagement, isTaskIT]);
+
+    // === MASTER CLIENTS LIST (for robust filtering) ===
+    const allClientsList = useMemo(() => {
+        const clientSet = new Set();
+        const allGroups = [...tasks, ...completedTasks];
+        allGroups.forEach(dept => {
+            if (dept.clientName && dept.clientName !== "Unknown" && dept.clientName !== "TRAINING" && dept.clientName !== "MGMT" && dept.clientName !== "IT") {
+                clientSet.add(dept.clientName.trim());
+            }
+            (dept.tasks || []).forEach(task => {
+                const cName = (task.project?.clientName || task.clientName || "").trim();
+                if (cName && cName !== "Unknown" && !isTaskTraining(task) && !isTaskManagement(task) && !isTaskIT(task)) {
+                    clientSet.add(cName);
+                }
+            });
+        });
+        return Array.from(clientSet).sort((a, b) => a.localeCompare(b));
+    }, [tasks, completedTasks, isTaskTraining, isTaskManagement, isTaskIT]);
 
     // === CLIENT HOURS HELPER ===
     const getClientShortName = (fullName) => {
@@ -1645,6 +1663,28 @@ export default function EnhancedModernTaskView({
                         </Badge>
                     )}
 
+                    {/* Dedicated Client Dropdown */}
+                    <div className="hidden sm:flex items-center">
+                        <Select value={clientFilter} onValueChange={setClientFilter}>
+                            <SelectTrigger className="w-[140px] h-9 bg-gray-50 dark:bg-gray-700 border-gray-200 dark:border-gray-600 text-xs">
+                                <SelectValue placeholder="All Clients" />
+                            </SelectTrigger>
+                            <SelectContent className="max-h-[300px]">
+                                <SelectItem value="all">All Clients</SelectItem>
+                                <SelectItem value="TRAINING">Training</SelectItem>
+                                <SelectItem value="MGMT">Management</SelectItem>
+                                {(currentUser?.userRole === 'Super' || currentUser?.userRole === 'Super Developer') && (
+                                    <SelectItem value="IT">IT</SelectItem>
+                                )}
+                                {allClientsList.map((client) => (
+                                    <SelectItem key={client} value={client}>
+                                        {client}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+
                     {/* ✅ NEW: Tasks per Client Toggle */}
                     <div className="hidden sm:flex items-center space-x-2 border-l pl-3 ml-2 border-gray-300 dark:border-gray-600">
                         <Switch
@@ -1760,6 +1800,26 @@ export default function EnhancedModernTaskView({
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <Button
+                                        variant={viewMode === "timeline" ? "default" : "ghost"}
+                                        size="sm"
+                                        onClick={() => setViewMode("timeline")}
+                                        className={cn(
+                                            "h-8 w-8 p-0",
+                                            viewMode === "timeline"
+                                                ? "bg-primary text-primary-foreground shadow-sm"
+                                                : "text-muted-foreground hover:text-foreground"
+                                        )}
+                                    >
+                                        <CalendarClock className="w-4 h-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Gantt Timeline</TooltipContent>
+                            </Tooltip>
+                        </TooltipProvider>
+                        <TooltipProvider>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button
                                         variant={viewMode === "employee" ? "default" : "ghost"}
                                         size="sm"
                                         onClick={() => setViewMode("employee")}
@@ -1841,26 +1901,6 @@ export default function EnhancedModernTaskView({
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent>Calendar View</TooltipContent>
-                            </Tooltip>
-                        </TooltipProvider>
-                        <TooltipProvider>
-                            <Tooltip>
-                                <TooltipTrigger asChild>
-                                    <Button
-                                        variant={viewMode === "timeline" ? "default" : "ghost"}
-                                        size="sm"
-                                        onClick={() => setViewMode("timeline")}
-                                        className={cn(
-                                            "h-8 w-8 p-0",
-                                            viewMode === "timeline"
-                                                ? "bg-primary text-primary-foreground shadow-sm"
-                                                : "text-muted-foreground hover:text-foreground"
-                                        )}
-                                    >
-                                        <CalendarClock className="w-4 h-4" />
-                                    </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>Gantt Timeline</TooltipContent>
                             </Tooltip>
                         </TooltipProvider>
                         <TooltipProvider>
@@ -2001,7 +2041,18 @@ export default function EnhancedModernTaskView({
                 ) : viewMode === "activity" ? (
                     <TaskActivityFeed tasks={displayTasks} />
                 ) : (
-                    <TaskGanttView tasks={displayTasks} onEdit={onEdit} />
+                    <TaskGanttView
+                        tasks={showCompletedTasks === 'both' ? [...tasks, ...completedTasks] : showCompletedTasks ? completedTasks : tasks}
+                        onEdit={onEdit}
+                        onRowClick={setDetailTask}
+                        clientFilter={clientFilter}
+                        onClientFilterChange={setClientFilter}
+                        allClientsList={allClientsList}
+                        groupByClient={groupByClient}
+                        onGroupByClientChange={setGroupByClient}
+                        currentUser={currentUser}
+                        permissions={permissions}
+                    />
                 )}
             </div>
 

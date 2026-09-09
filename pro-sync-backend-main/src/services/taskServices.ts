@@ -259,6 +259,7 @@ export const createTask = async (taskData: any, createdByUser?: any) => {
     // ✅ Push full task data for live UI updates (no page refresh needed)
     await invalidateTaskCountCaches();
     await WebSocketService.broadcastTaskEvent('task_created', task.toObject ? task.toObject() : task, createdByUser?._id?.toString());
+    WebSocketService.refreshEmployeeHours().catch(err => console.error('Error refreshing employee hours after create:', err));
 
     return task._id;
   } catch (error) {
@@ -480,6 +481,7 @@ export const editTask = async (taskId: string, taskData: any, user?: any) => {
     // ✅ Push full updated task data for live UI updates
     await invalidateTaskCountCaches();
     WebSocketService.broadcastTaskEvent('task_updated', updatedTask, user?._id?.toString());
+    WebSocketService.refreshEmployeeHours().catch(err => console.error('Error refreshing employee hours after edit:', err));
 
     return updatedTask._id;
   } catch (error) {
@@ -500,6 +502,7 @@ export const removeTask = async (taskId: string) => {
     // ✅ Push delete event for live UI updates
     await invalidateTaskCountCaches();
     WebSocketService.broadcastTaskEvent('task_deleted', { _id: taskId });
+    WebSocketService.refreshEmployeeHours().catch(err => console.error('Error refreshing employee hours after remove:', err));
     return "Task removed successfully";
   } catch (error) {
     console.error("Error removing task:", error);

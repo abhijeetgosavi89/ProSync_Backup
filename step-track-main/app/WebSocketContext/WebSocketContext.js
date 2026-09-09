@@ -2,7 +2,7 @@
 // Handles: task events (create/update/delete), worklog, notifications, online users
 // Uses queryClient.setQueryData for surgical in-place cache updates (no page refresh)
 
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { setEmployeHours, setUnderEditTask } from "../redux/userSlice";
 import { addToast } from "@heroui/toast";
@@ -261,10 +261,16 @@ function mergeFlatCreatedTask(oldData, newTask) {
 function mergeFlatUpdatedTask(oldData, updatedTask) {
   if (!Array.isArray(oldData)) return oldData;
   const taskId = updatedTask?._id?.toString() || updatedTask?._id;
-  return oldData.map(t => {
+  let found = false;
+  const updated = oldData.map(t => {
     const tId = t._id?.toString() || t._id;
-    return tId === taskId ? { ...t, ...updatedTask } : t;
+    if (tId === taskId) {
+      found = true;
+      return { ...t, ...updatedTask };
+    }
+    return t;
   });
+  return found ? updated : [updatedTask, ...updated];
 }
 
 /**
@@ -277,18 +283,15 @@ function removeFlatTaskFromCache(oldData, taskId) {
 }
 
 /**
- * Keep myTasks in sync for assigned users. IT tasks refetch from API (full shape);
- * regular tasks use surgical cache merges.
+ * Keep myTasks in sync for assigned users. Both merges surgically for instant UI
+ * and invalidates myTasks cache to refetch server-calculated aggregates (userHours, workLogs, dueState).
  */
 function refreshMyTasksCache(queryClient, { userId, isAssigned, isIT, updater }) {
   if (!userId || !isAssigned) return;
-  if (isIT) {
-    queryClient.invalidateQueries({ queryKey: ["myTasks"] });
-    return;
-  }
   if (typeof updater === "function") {
     queryClient.setQueriesData({ queryKey: ["myTasks"] }, updater);
   }
+  queryClient.invalidateQueries({ queryKey: ["myTasks"], refetchType: 'active' });
 }
 
 /**
@@ -405,6 +408,8 @@ export const WebSocketProvider = ({ children }) => {
     }
     console.log('🔌 WebSocket connecting to:', wsUrl);
     const socket = new WebSocket(wsUrl);
+    wsRef.current = socket;
+    setWs(socket);
 
     socket.onopen = () => {
       socket.send(JSON.stringify({ userId: userIdRef.current }));
@@ -435,6 +440,7 @@ export const WebSocketProvider = ({ children }) => {
     socket.onclose = (event) => {
       console.log("WebSocket disconnected", event.code, event.reason);
       wsRef.current = null;
+      setWs(null);
       setIsConnected(false);
 
       // ✅ Clear ping interval on disconnect
@@ -628,6 +634,7 @@ export const WebSocketProvider = ({ children }) => {
             }
             // Background invalidation to guarantee 100% server sync (metrics, pagination, aggregates)
             queryClient.invalidateQueries({ queryKey: [activeKey], refetchType: 'active' });
+            queryClient.invalidateQueries({ queryKey: ["myTasks"], refetchType: 'active' });
           }
 
           // Dispatch custom event for UI components (table row flash, Gantt re-evaluation, etc.)
@@ -842,8 +849,27 @@ export const WebSocketProvider = ({ children }) => {
     };
   }, [connectWebSocket]);
 
+  const contextValue = useMemo(() => {
+    const rawWs = wsRef.current || ws;
+    return {
+      ws: rawWs,
+      socket: rawWs,
+      isConnected,
+      send: (data) => {
+        const target = wsRef.current || ws;
+        if (target && target.readyState === WebSocket.OPEN) {
+          target.send(typeof data === "string" ? data : JSON.stringify(data));
+        }
+      },
+      get readyState() {
+        const target = wsRef.current || ws;
+        return target ? target.readyState : (typeof WebSocket !== "undefined" ? WebSocket.CLOSED : 3);
+      }
+    };
+  }, [isConnected, ws]);
+
   return (
-    <WebSocketContext.Provider value={{ ws: wsRef.current, isConnected }}>{children}</WebSocketContext.Provider>
+    <WebSocketContext.Provider value={contextValue}>{children}</WebSocketContext.Provider>
   );
 };
 

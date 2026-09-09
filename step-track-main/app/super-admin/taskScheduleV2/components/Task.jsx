@@ -293,7 +293,7 @@ function Task() {
   }
 
   return (
-    <div className="flex flex-col gap-4 p-4 h-full w-full min-h-screen relative overflow-hidden">
+    <div className="flex flex-col gap-1 p-1 h-full w-full relative overflow-hidden flex-1 min-h-0">
       {/* Background gradient decoration */}
       <div
         className="absolute bottom-0 left-0 right-0 h-64 pointer-events-none"
@@ -306,7 +306,7 @@ function Task() {
 
 
       {/* Enhanced Modern Task View */}
-      <div className="relative z-10">
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col h-full overflow-hidden">
         <Suspense fallback={
           <div className="flex items-center justify-center h-64 rounded-xl bg-gray-100 dark:bg-gray-800/50 animate-pulse">
             <div className="text-gray-400 text-sm">Loading task view…</div>

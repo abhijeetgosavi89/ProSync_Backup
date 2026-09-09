@@ -2,7 +2,7 @@
 
 import { PostCall } from "@/app/assets/apicall";
 import isAuth from "@/components/hooksandhoc/IsAuth";
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useSelector } from "react-redux";
 import moment from "moment";
 import { useMyTasks } from "@/app/hooks/useTaskData";
@@ -95,6 +95,16 @@ function DashBoard() {
   // ✅ Date range values for child components
   const [filterDates, setFilterDates] = useState({ startDate: null, endDate: null });
 
+  // 🔒 Keep latest values in refs to avoid stale closures in WebSocket event listeners
+  const userRef = useRef(user);
+  useEffect(() => { userRef.current = user; }, [user]);
+
+  const dateFilterRef = useRef(dateFilter);
+  useEffect(() => { dateFilterRef.current = dateFilter; }, [dateFilter]);
+
+  const customDateRangeRef = useRef(customDateRange);
+  useEffect(() => { customDateRangeRef.current = customDateRange; }, [customDateRange]);
+
   // ✅ Helper to check if a task is scheduled for today
   // Compared on the IST calendar day: `toDateString()` uses the browser's zone,
   // so a worklog stored at 19:00 IST read as "tomorrow" for a UTC-set machine.
@@ -109,16 +119,18 @@ function DashBoard() {
   // the object identity re-fired this effect (and both network calls) on every
   // unrelated setState that recreated it.
   useEffect(() => {
-    getData();
-    getTaskData();
+    if (user?._id && user?.token) {
+      getData();
+      getTaskData(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dateFilter, customDateRange.start, customDateRange.end]);
+  }, [user?._id, user?.token, dateFilter, customDateRange.start, customDateRange.end]);
 
   // ✅ Real-Time Live WebSocket Listener (No refresh needed when admin updates tasks/hours)
   useEffect(() => {
     const handleLiveUpdate = () => {
       refetchTasks();
-      getTaskData();
+      getTaskData(true); // Silent update — no full page reload or UI flicker
     };
     window.addEventListener("task-live-update", handleLiveUpdate);
     return () => window.removeEventListener("task-live-update", handleLiveUpdate);
@@ -151,10 +163,13 @@ function DashBoard() {
   };
 
   const getData = async () => {
+    const currentUser = userRef.current || user;
+    if (!currentUser?._id || !currentUser?.token) return;
+
     try {
-      let obj = { id: user._id };
+      let obj = { id: currentUser._id };
       // Use correct backend route: /leave-by-employee
-      let res = await PostCall("leave-by-employee", obj, user.token);
+      let res = await PostCall("leave-by-employee", obj, currentUser.token);
 
       if (res.status === 200) {
         // Handle the leave-by-employee response format
@@ -173,25 +188,26 @@ function DashBoard() {
     }
   };
 
-  const getTaskData = async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
+  const getTaskData = async (silent = false) => {
+    const currentUser = userRef.current || user;
+    if (!currentUser?._id || !currentUser?.token) return;
 
-      // Date ranges are anchored to IST, not to the browser's timezone.
-      //
-      // These boundaries used to be built with `new Date(y, m, d)` + `.toISOString()`,
-      // which resolves in the *viewer's* local zone. A user whose PC is set to
-      // anything other than IST (or who travels) got a "This month" window shifted
-      // by their UTC offset, so tasks near either edge of the month silently
-      // dropped out of their dashboard totals.
+    try {
+      if (!silent) {
+        setIsLoading(true);
+        setError(null);
+      }
+
+      const activeDateFilter = dateFilterRef.current || dateFilter;
+      const activeCustomRange = customDateRangeRef.current || customDateRange;
+
       let startDate = null;
       let endDate = null;
 
-      if (dateFilter === "custom") {
-        const from = customDateRange.start;
+      if (activeDateFilter === "custom") {
+        const from = activeCustomRange.start;
         if (from) {
-          const bounds = istDayBounds(from, customDateRange.end || from);
+          const bounds = istDayBounds(from, activeCustomRange.end || from);
           startDate = bounds.startDate;
           endDate = bounds.endDate;
         } else {
@@ -199,19 +215,19 @@ function DashBoard() {
           ({ startDate, endDate } = istDayBounds(startKey, endKey));
         }
       } else {
-        const { startKey, endKey } = istRangeForPreset(dateFilter);
+        const { startKey, endKey } = istRangeForPreset(activeDateFilter);
         if (startKey && endKey) {
           ({ startDate, endDate } = istDayBounds(startKey, endKey));
         }
       }
 
       const statsPayload = {
-        userId: user._id,
+        userId: currentUser._id,
         ...(startDate && { startDate }),
         ...(endDate && { endDate })
       };
 
-      const statsRes = await PostCall("user-task-stats", statsPayload, user.token);
+      const statsRes = await PostCall("user-task-stats", statsPayload, currentUser.token);
 
       if (statsRes.status === 200) {
         setTaskStats(statsRes.data.stats);
@@ -219,21 +235,24 @@ function DashBoard() {
           setRoleStats(statsRes.data.stats.roleStats);
         }
         setFilterDates({ startDate, endDate });
+        if (silent) setError(null);
       } else if (statsRes.status === 400) {
         console.log("Stats error:", statsRes.message);
-        setError(statsRes.message);
+        if (!silent) setError(statsRes.message);
         return;
       } else {
         console.log("Failed to get task stats:", statsRes.message);
-        setError("Failed to load task statistics");
+        if (!silent) setError("Failed to load task statistics");
         return;
       }
 
     } catch (err) {
       console.log("Error fetching stats data:", err);
-      setError("Failed to load task stats");
+      if (!silent) setError("Failed to load task stats");
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   };
 

@@ -40,6 +40,16 @@ class WebSocketService {
     await instance.broadcastCompleteDataToAll();
   }
 
+  // ✅ Static wrapper for live employee hours refresh
+  static async refreshEmployeeHours(): Promise<void> {
+    try {
+      const instance = WebSocketService.getInstance();
+      await instance.refreshEmployeeHoursForAll();
+    } catch (error) {
+      logger.error('Error refreshing employee hours:', error);
+    }
+  }
+
   // ✅ NEW: Static wrapper for schedule refresh
   static async broadcastScheduleRefresh(): Promise<void> {
     const instance = WebSocketService.getInstance();

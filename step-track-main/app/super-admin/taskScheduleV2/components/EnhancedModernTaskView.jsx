@@ -1273,7 +1273,7 @@ export default function EnhancedModernTaskView({
         : null;
 
     return (
-        <div className="flex flex-col gap-4 animate-in fade-in duration-300">
+        <div className="flex flex-col gap-1 animate-in fade-in duration-300 h-full flex-1 min-h-0 overflow-hidden">
             {/* === STATS PANEL: PORTALED TO NAVBAR WHEN COLLAPSED, EXPANDED IN PAGE WHEN OPEN === */}
             {!statsPanelOpen ? (
                 navbarCenterSlot ? (
@@ -1571,7 +1571,7 @@ export default function EnhancedModernTaskView({
 
             {/* === ROW 2: ACTIONS === */}
             <div
-                className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between p-3 rounded-xl"
+                className="flex flex-col sm:flex-row gap-2 items-start sm:items-center justify-between py-1.5 px-3 rounded-xl flex-shrink-0"
                 style={Object.keys(glassStyle).length > 0 ? glassStyle : {
                     background: isDark ? "rgba(30, 30, 40, 0.6)" : "rgba(255, 255, 255, 0.7)",
                     backdropFilter: "blur(20px)",
@@ -1949,7 +1949,7 @@ export default function EnhancedModernTaskView({
 
             {/* === TASK LIST / TIMELINE === */}
             <div
-                className="rounded-xl overflow-hidden"
+                className="rounded-xl overflow-hidden flex-1 min-h-0 flex flex-col"
                 style={Object.keys(glassStyle).length > 0 ? glassStyle : {
                     background: isDark ? "rgba(30, 30, 40, 0.6)" : "rgba(255, 255, 255, 0.7)",
                     backdropFilter: "blur(20px)",

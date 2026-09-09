@@ -56,7 +56,11 @@ import {
     SlidersHorizontal,
     Building2,
     Check,
-    RotateCcw
+    RotateCcw,
+    ArrowUpDown,
+    ArrowUp,
+    ArrowDown,
+    X
 } from "lucide-react";
 
 // Status badge styling
@@ -244,8 +248,49 @@ const TaskGanttView = ({
 
     // UI state
     const [columnChooserOpen, setColumnChooserOpen] = useState(false);
-    const [density, setDensity] = useState("comfortable"); // "comfortable" | "compact"
+    const [density, setDensity] = useState(() => {
+        if (typeof window !== "undefined") {
+            return localStorage.getItem("prosync_gantt_density") || "compact";
+        }
+        return "compact";
+    });
+    const handleToggleDensity = useCallback(() => {
+        setDensity(prev => {
+            const next = prev === "compact" ? "comfortable" : "compact";
+            try {
+                localStorage.setItem("prosync_gantt_density", next);
+            } catch (e) {}
+            return next;
+        });
+    }, []);
     const [hoveredRowId, setHoveredRowId] = useState(null);
+
+    // Sort state: key ('project' | 'type' | 'priority' | 'status' | 'orderType' | 'timeline' | 'coordinators' | 'hours' | 'employee') | null
+    // direction: 'asc' | 'desc' | null
+    const [sortConfig, setSortConfig] = useState({ key: null, direction: null });
+
+    const handleSort = useCallback((columnKey) => {
+        setSortConfig(prev => {
+            if (prev.key !== columnKey) {
+                return { key: columnKey, direction: "asc" };
+            }
+            if (prev.direction === "asc") {
+                return { key: columnKey, direction: "desc" };
+            }
+            return { key: null, direction: null };
+        });
+    }, []);
+
+    const renderSortIcon = useCallback((columnKey) => {
+        const isSorted = sortConfig.key === columnKey;
+        if (isSorted && sortConfig.direction === "asc") {
+            return <ArrowUp className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />;
+        }
+        if (isSorted && sortConfig.direction === "desc") {
+            return <ArrowDown className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />;
+        }
+        return <ArrowUpDown className="w-3 h-3 text-muted-foreground/40 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />;
+    }, [sortConfig]);
 
     // Dynamic header height measurement for sticky client header positioning
     const theadRef = useRef(null);
@@ -415,14 +460,78 @@ const TaskGanttView = ({
     const tableData = useMemo(() => {
         let tasksToProcess = [...filteredTasks];
 
-        // Sort tasks: if grouping by client, sort by client first
+        // Priority weighting map for sort
+        const priorityWeights = { urgent: 4, high: 3, normal: 2, medium: 2, low: 1 };
+
+        const compareTasks = (a, b) => {
+            if (!sortConfig.key || !sortConfig.direction) return 0;
+            const dir = sortConfig.direction === "asc" ? 1 : -1;
+
+            switch (sortConfig.key) {
+                case "project": {
+                    const nameA = (a.project?.projectName || a.projectName || a.project?.projectNumber || "").toLowerCase();
+                    const nameB = (b.project?.projectName || b.projectName || b.project?.projectNumber || "").toLowerCase();
+                    return nameA.localeCompare(nameB) * dir;
+                }
+                case "type": {
+                    const tA = (a.project?.projectType || a.scheduleType || "").toLowerCase();
+                    const tB = (b.project?.projectType || b.scheduleType || "").toLowerCase();
+                    return tA.localeCompare(tB) * dir;
+                }
+                case "priority": {
+                    const wA = priorityWeights[(a.priority || "normal").toLowerCase()] || 0;
+                    const wB = priorityWeights[(b.priority || "normal").toLowerCase()] || 0;
+                    return (wA - wB) * dir;
+                }
+                case "status": {
+                    const sA = (a.status || "").toLowerCase();
+                    const sB = (b.status || "").toLowerCase();
+                    return sA.localeCompare(sB) * dir;
+                }
+                case "orderType": {
+                    const otA = (Array.isArray(a.orderType) ? a.orderType.join(" ") : String(a.orderType || "")).toLowerCase();
+                    const otB = (Array.isArray(b.orderType) ? b.orderType.join(" ") : String(b.orderType || "")).toLowerCase();
+                    return otA.localeCompare(otB) * dir;
+                }
+                case "timeline": {
+                    const dateA = a.dueDateByClient ? new Date(a.dueDateByClient).getTime() : a.dueDate ? new Date(a.dueDate).getTime() : 0;
+                    const dateB = b.dueDateByClient ? new Date(b.dueDateByClient).getTime() : b.dueDate ? new Date(b.dueDate).getTime() : 0;
+                    return (dateA - dateB) * dir;
+                }
+                case "coordinators": {
+                    const cA = (a.coordinators || []).map(c => c.name || "").join(" ").toLowerCase();
+                    const cB = (b.coordinators || []).map(c => c.name || "").join(" ").toLowerCase();
+                    return cA.localeCompare(cB) * dir;
+                }
+                case "hours": {
+                    const hA = (parseFloat(a.draftingHours) || 0) + (parseFloat(a.qcHours) || 0);
+                    const hB = (parseFloat(b.draftingHours) || 0) + (parseFloat(b.qcHours) || 0);
+                    return (hA - hB) * dir;
+                }
+                case "employee": {
+                    const empA = (a.employee?.[0]?.name || "").toLowerCase();
+                    const empB = (b.employee?.[0]?.name || "").toLowerCase();
+                    return empA.localeCompare(empB) * dir;
+                }
+                default:
+                    return 0;
+            }
+        };
+
+        // Sort tasks: if grouping by client, group by client first then sort within each group
         if (effectiveGroupByClient) {
             tasksToProcess.sort((a, b) => {
                 const cA = getTaskClientName(a);
                 const cB = getTaskClientName(b);
                 if (cA !== cB) return cA.localeCompare(cB);
+                if (sortConfig.key && sortConfig.direction) {
+                    const cmp = compareTasks(a, b);
+                    if (cmp !== 0) return cmp;
+                }
                 return (a.project?.projectName || "").localeCompare(b.project?.projectName || "");
             });
+        } else if (sortConfig.key && sortConfig.direction) {
+            tasksToProcess.sort(compareTasks);
         }
 
         const items = [];
@@ -483,7 +592,7 @@ const TaskGanttView = ({
         });
 
         return items;
-    }, [filteredTasks, effectiveGroupByClient, getTaskClientName]);
+    }, [filteredTasks, effectiveGroupByClient, getTaskClientName, sortConfig]);
 
     // Extract only standard task rows from tableData
     const taskRowsOnly = useMemo(() => {
@@ -648,9 +757,9 @@ const TaskGanttView = ({
     const dayColWidthClass = viewMode === "month" ? "min-w-[46px] w-[46px]" : viewMode === "week" ? "min-w-[100px] w-[100px]" : "min-w-[140px] w-[140px]";
 
     return (
-        <div className="w-full flex flex-col gap-2.5">
+        <div className="w-full flex flex-col gap-1 flex-1 min-h-0 h-full overflow-hidden">
             {/* Top Toolbar (Clean Single-Row Layout without redundant filter row) */}
-            <div className="w-full flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-md border border-border shadow-xs">
+            <div className="w-full flex flex-wrap items-center justify-between gap-2.5 py-1.5 px-3 rounded-xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-md border border-border shadow-xs flex-shrink-0">
                 {/* Left: Navigation & Period */}
                 <div className="flex items-center gap-2.5 flex-wrap">
                     <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-1 border border-border/50">
@@ -705,6 +814,20 @@ const TaskGanttView = ({
                             Per Client
                         </Label>
                     </div>
+
+                    {/* Active Sort Indicator */}
+                    {sortConfig.key && (
+                        <div className="flex items-center gap-1.5 pl-2 border-l border-border">
+                            <button
+                                onClick={() => setSortConfig({ key: null, direction: null })}
+                                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors cursor-pointer shadow-xs"
+                                title="Click to clear sorting"
+                            >
+                                <span>Sorted: <strong className="capitalize">{sortConfig.key}</strong> ({sortConfig.direction === "asc" ? "↑ Asc" : "↓ Desc"})</span>
+                                <X className="w-3 h-3 text-blue-600 dark:text-blue-400 opacity-70 hover:opacity-100" />
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 {/* Right: Search, Column Chooser, Views & Density */}
@@ -833,18 +956,18 @@ const TaskGanttView = ({
                     <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => setDensity(d => d === "comfortable" ? "compact" : "comfortable")}
+                        onClick={handleToggleDensity}
                         className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                        title={density === "comfortable" ? "Switch to Compact Mode" : "Switch to Comfortable Mode"}
+                        title={density === "compact" ? "Switch to Comfortable Mode" : "Switch to Compact Mode"}
                     >
-                        {density === "comfortable" ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                        {density === "compact" ? <Maximize2 className="w-4 h-4" /> : <Minimize2 className="w-4 h-4" />}
                     </Button>
                 </div>
             </div>
 
             {/* Main Unified Table Container with Dynamic Frozen Columns */}
-            <div className="w-full border rounded-xl overflow-hidden bg-white dark:bg-gray-900 border-border shadow-md">
-                <div className="w-full overflow-auto max-h-[calc(100vh-230px)] relative">
+            <div className="w-full border rounded-xl overflow-hidden bg-white dark:bg-gray-900 border-border shadow-md flex-1 min-h-0 flex flex-col">
+                <div className="w-full overflow-auto flex-1 min-h-0 relative">
                     <table className="border-separate border-spacing-0 w-full text-left">
                         {/* Table Header with Dynamic Sticky Left Columns */}
                         <thead ref={theadRef}>
@@ -866,16 +989,26 @@ const TaskGanttView = ({
                                 {visibleColumns.project && (
                                     <th
                                         style={{ left: columnOffsets.offsets.project }}
+                                        onClick={() => handleSort("project")}
                                         className={cn(
-                                            "sticky top-0 z-40 w-52 min-w-[210px] max-w-[210px] p-2.5 bg-gray-100 dark:bg-gray-800 border-b border-r border-border",
+                                            "sticky top-0 z-40 w-52 min-w-[210px] max-w-[210px] p-2.5 bg-gray-100 dark:bg-gray-800 border-b border-r border-border cursor-pointer select-none hover:bg-gray-200/70 dark:hover:bg-gray-700/70 transition-colors group",
                                             "project" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
+                                        title="Click to sort by Project"
                                     >
                                         <div className="flex items-center justify-between">
-                                            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Project</span>
-                                            {searchQuery && (
-                                                <span className="w-2 h-2 rounded-full bg-blue-500" title="Search Filter Active" />
-                                            )}
+                                            <span className={cn(
+                                                "text-[11px] font-bold uppercase tracking-wider transition-colors",
+                                                sortConfig.key === "project" ? "text-blue-600 dark:text-blue-400 font-extrabold" : "text-muted-foreground group-hover:text-foreground"
+                                            )}>
+                                                Project
+                                            </span>
+                                            <div className="flex items-center gap-1">
+                                                {renderSortIcon("project")}
+                                                {searchQuery && (
+                                                    <span className="w-2 h-2 rounded-full bg-blue-500" title="Search Filter Active" />
+                                                )}
+                                            </div>
                                         </div>
                                     </th>
                                 )}
@@ -884,12 +1017,22 @@ const TaskGanttView = ({
                                 {visibleColumns.type && (
                                     <th
                                         style={{ left: columnOffsets.offsets.type }}
+                                        onClick={() => handleSort("type")}
                                         className={cn(
-                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center cursor-pointer select-none hover:bg-gray-200/70 dark:hover:bg-gray-700/70 transition-colors group",
                                             "type" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
+                                        title="Click to sort by Type"
                                     >
-                                        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Type</span>
+                                        <div className="flex items-center justify-center gap-1">
+                                            <span className={cn(
+                                                "text-[11px] font-bold uppercase tracking-wider transition-colors",
+                                                sortConfig.key === "type" ? "text-blue-600 dark:text-blue-400 font-extrabold" : "text-muted-foreground group-hover:text-foreground"
+                                            )}>
+                                                Type
+                                            </span>
+                                            {renderSortIcon("type")}
+                                        </div>
                                     </th>
                                 )}
 
@@ -897,12 +1040,22 @@ const TaskGanttView = ({
                                 {visibleColumns.priority && (
                                     <th
                                         style={{ left: columnOffsets.offsets.priority }}
+                                        onClick={() => handleSort("priority")}
                                         className={cn(
-                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center cursor-pointer select-none hover:bg-gray-200/70 dark:hover:bg-gray-700/70 transition-colors group",
                                             "priority" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
+                                        title="Click to sort by Priority (Urgent → Low)"
                                     >
-                                        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Priority</span>
+                                        <div className="flex items-center justify-center gap-1">
+                                            <span className={cn(
+                                                "text-[11px] font-bold uppercase tracking-wider transition-colors",
+                                                sortConfig.key === "priority" ? "text-blue-600 dark:text-blue-400 font-extrabold" : "text-muted-foreground group-hover:text-foreground"
+                                            )}>
+                                                Priority
+                                            </span>
+                                            {renderSortIcon("priority")}
+                                        </div>
                                     </th>
                                 )}
 
@@ -910,12 +1063,22 @@ const TaskGanttView = ({
                                 {visibleColumns.status && (
                                     <th
                                         style={{ left: columnOffsets.offsets.status }}
+                                        onClick={() => handleSort("status")}
                                         className={cn(
-                                            "sticky top-0 z-40 w-24 min-w-[95px] max-w-[95px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-24 min-w-[95px] max-w-[95px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center cursor-pointer select-none hover:bg-gray-200/70 dark:hover:bg-gray-700/70 transition-colors group",
                                             "status" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
+                                        title="Click to sort by Status"
                                     >
-                                        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Status</span>
+                                        <div className="flex items-center justify-center gap-1">
+                                            <span className={cn(
+                                                "text-[11px] font-bold uppercase tracking-wider transition-colors",
+                                                sortConfig.key === "status" ? "text-blue-600 dark:text-blue-400 font-extrabold" : "text-muted-foreground group-hover:text-foreground"
+                                            )}>
+                                                Status
+                                            </span>
+                                            {renderSortIcon("status")}
+                                        </div>
                                     </th>
                                 )}
 
@@ -923,12 +1086,22 @@ const TaskGanttView = ({
                                 {visibleColumns.orderType && (
                                     <th
                                         style={{ left: columnOffsets.offsets.orderType }}
+                                        onClick={() => handleSort("orderType")}
                                         className={cn(
-                                            "sticky top-0 z-40 w-28 min-w-[110px] max-w-[110px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-28 min-w-[110px] max-w-[110px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center cursor-pointer select-none hover:bg-gray-200/70 dark:hover:bg-gray-700/70 transition-colors group",
                                             "orderType" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
+                                        title="Click to sort by Order Type"
                                     >
-                                        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Order Type</span>
+                                        <div className="flex items-center justify-center gap-1">
+                                            <span className={cn(
+                                                "text-[11px] font-bold uppercase tracking-wider transition-colors",
+                                                sortConfig.key === "orderType" ? "text-blue-600 dark:text-blue-400 font-extrabold" : "text-muted-foreground group-hover:text-foreground"
+                                            )}>
+                                                Order Type
+                                            </span>
+                                            {renderSortIcon("orderType")}
+                                        </div>
                                     </th>
                                 )}
 
@@ -936,12 +1109,22 @@ const TaskGanttView = ({
                                 {visibleColumns.timeline && (
                                     <th
                                         style={{ left: columnOffsets.offsets.timeline }}
+                                        onClick={() => handleSort("timeline")}
                                         className={cn(
-                                            "sticky top-0 z-40 w-28 min-w-[115px] max-w-[115px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-28 min-w-[115px] max-w-[115px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center cursor-pointer select-none hover:bg-gray-200/70 dark:hover:bg-gray-700/70 transition-colors group",
                                             "timeline" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
+                                        title="Click to sort by Due Date"
                                     >
-                                        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Timeline</span>
+                                        <div className="flex items-center justify-center gap-1">
+                                            <span className={cn(
+                                                "text-[11px] font-bold uppercase tracking-wider transition-colors",
+                                                sortConfig.key === "timeline" ? "text-blue-600 dark:text-blue-400 font-extrabold" : "text-muted-foreground group-hover:text-foreground"
+                                            )}>
+                                                Timeline
+                                            </span>
+                                            {renderSortIcon("timeline")}
+                                        </div>
                                     </th>
                                 )}
 
@@ -949,12 +1132,22 @@ const TaskGanttView = ({
                                 {visibleColumns.coordinators && (
                                     <th
                                         style={{ left: columnOffsets.offsets.coordinators }}
+                                        onClick={() => handleSort("coordinators")}
                                         className={cn(
-                                            "sticky top-0 z-40 w-32 min-w-[125px] max-w-[125px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-32 min-w-[125px] max-w-[125px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center cursor-pointer select-none hover:bg-gray-200/70 dark:hover:bg-gray-700/70 transition-colors group",
                                             "coordinators" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
+                                        title="Click to sort by Coordinator"
                                     >
-                                        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Coordinators</span>
+                                        <div className="flex items-center justify-center gap-1">
+                                            <span className={cn(
+                                                "text-[11px] font-bold uppercase tracking-wider transition-colors",
+                                                sortConfig.key === "coordinators" ? "text-blue-600 dark:text-blue-400 font-extrabold" : "text-muted-foreground group-hover:text-foreground"
+                                            )}>
+                                                Coordinators
+                                            </span>
+                                            {renderSortIcon("coordinators")}
+                                        </div>
                                     </th>
                                 )}
 
@@ -962,12 +1155,22 @@ const TaskGanttView = ({
                                 {visibleColumns.hours && (
                                     <th
                                         style={{ left: columnOffsets.offsets.hours }}
+                                        onClick={() => handleSort("hours")}
                                         className={cn(
-                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center cursor-pointer select-none hover:bg-gray-200/70 dark:hover:bg-gray-700/70 transition-colors group",
                                             "hours" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
+                                        title="Click to sort by Hours"
                                     >
-                                        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Hours</span>
+                                        <div className="flex items-center justify-center gap-1">
+                                            <span className={cn(
+                                                "text-[11px] font-bold uppercase tracking-wider transition-colors",
+                                                sortConfig.key === "hours" ? "text-blue-600 dark:text-blue-400 font-extrabold" : "text-muted-foreground group-hover:text-foreground"
+                                            )}>
+                                                Hours
+                                            </span>
+                                            {renderSortIcon("hours")}
+                                        </div>
                                     </th>
                                 )}
 
@@ -975,13 +1178,21 @@ const TaskGanttView = ({
                                 {visibleColumns.employee && (
                                     <th
                                         style={{ left: columnOffsets.offsets.employee }}
+                                        onClick={() => handleSort("employee")}
                                         className={cn(
-                                            "sticky top-0 z-40 w-48 min-w-[185px] max-w-[185px] p-2.5 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-48 min-w-[185px] max-w-[185px] p-2.5 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center cursor-pointer select-none hover:bg-gray-200/70 dark:hover:bg-gray-700/70 transition-colors group",
                                             "employee" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
+                                        title="Click to sort by Employee"
                                     >
                                         <div className="flex items-center justify-center gap-1.5">
-                                            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Employee</span>
+                                            <span className={cn(
+                                                "text-[11px] font-bold uppercase tracking-wider transition-colors",
+                                                sortConfig.key === "employee" ? "text-blue-600 dark:text-blue-400 font-extrabold" : "text-muted-foreground group-hover:text-foreground"
+                                            )}>
+                                                Employee
+                                            </span>
+                                            {renderSortIcon("employee")}
                                         </div>
                                     </th>
                                 )}
@@ -1562,7 +1773,7 @@ const TaskGanttView = ({
                                     <td
                                         colSpan={columnOffsets.visibleCount}
                                         style={{ width: columnOffsets.totalFrozenWidth }}
-                                        className="sticky bottom-0 left-0 z-40 p-3 bg-gray-100 dark:bg-gray-800 border-t-2 border-b border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
+                                        className="sticky bottom-0 left-0 z-40 p-2.5 bg-gray-100 dark:bg-gray-800 border-t-2 border-b border-r-2 border-border shadow-[5px_-4px_10px_-2px_rgba(0,0,0,0.12)]"
                                     >
                                         <div className="flex items-center justify-between px-2">
                                             <div className="flex items-center gap-2">
@@ -1590,7 +1801,7 @@ const TaskGanttView = ({
                                         <td
                                             key={dIdx}
                                             className={cn(
-                                                "sticky bottom-0 z-30 p-2 text-center border-t-2 border-b border-r border-border bg-gray-100 dark:bg-gray-800",
+                                                "sticky bottom-0 z-30 p-1.5 text-center border-t-2 border-b border-r border-border bg-gray-100 dark:bg-gray-800 shadow-[0_-4px_6px_-2px_rgba(0,0,0,0.08)]",
                                                 dayColWidthClass,
                                                 isDayToday && "border-x-2 border-blue-500 bg-blue-100 dark:bg-blue-950"
                                             )}
@@ -1613,7 +1824,7 @@ const TaskGanttView = ({
                 </div>
 
                 {/* Bottom Status Bar */}
-                <div className="w-full flex items-center justify-between p-2.5 px-4 bg-muted/40 dark:bg-gray-800/40 border-t border-border text-xs text-muted-foreground flex-wrap gap-2">
+                <div className="w-full flex items-center justify-between py-1.5 px-4 bg-muted/50 dark:bg-gray-800/60 border-t border-border text-xs text-muted-foreground flex-wrap gap-2 flex-shrink-0 select-none">
                     <div className="flex items-center gap-3">
                         <span>{filteredTasks.length} tasks</span>
                         <span>•</span>

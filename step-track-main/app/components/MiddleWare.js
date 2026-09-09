@@ -589,8 +589,8 @@ export default function MiddleWare({ children }) {
             refreshNavbarData={loadNotifications}
           />
 
-          <div className="flex-1 overflow-auto px-4 py-2">
-            <div className="max-w-full mx-auto">
+          <div className={`flex-1 ${pathname?.includes("taskSchedule") ? "overflow-hidden flex flex-col min-h-0 p-1" : "overflow-auto px-4 py-2"}`}>
+            <div className={`max-w-full mx-auto w-full ${pathname?.includes("taskSchedule") ? "h-full flex-1 flex flex-col min-h-0" : ""}`}>
               {children}
             </div>
           </div>

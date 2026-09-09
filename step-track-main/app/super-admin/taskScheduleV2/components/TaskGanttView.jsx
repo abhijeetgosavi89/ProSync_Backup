@@ -843,18 +843,18 @@ const TaskGanttView = ({
             </div>
 
             {/* Main Unified Table Container with Dynamic Frozen Columns */}
-            <div className="w-full border rounded-xl overflow-hidden bg-white/90 dark:bg-gray-900/90 backdrop-blur-md border-border shadow-md">
+            <div className="w-full border rounded-xl overflow-hidden bg-white dark:bg-gray-900 border-border shadow-md">
                 <div className="w-full overflow-auto max-h-[calc(100vh-230px)] relative">
                     <table className="border-separate border-spacing-0 w-full text-left">
                         {/* Table Header with Dynamic Sticky Left Columns */}
                         <thead ref={theadRef}>
-                            <tr className="border-b bg-muted/60 dark:bg-gray-800/80">
+                            <tr className="border-b bg-gray-100 dark:bg-gray-800">
                                 {/* FROZEN 1: Row / Edit */}
                                 {visibleColumns.edit && (
                                     <th
                                         style={{ left: columnOffsets.offsets.edit }}
                                         className={cn(
-                                            "sticky top-0 z-40 w-10 min-w-[40px] max-w-[40px] p-2 bg-gray-100/95 dark:bg-gray-800/95 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-10 min-w-[40px] max-w-[40px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
                                             "edit" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
                                     >
@@ -867,7 +867,7 @@ const TaskGanttView = ({
                                     <th
                                         style={{ left: columnOffsets.offsets.project }}
                                         className={cn(
-                                            "sticky top-0 z-40 w-52 min-w-[210px] max-w-[210px] p-2.5 bg-gray-100/95 dark:bg-gray-800/95 border-b border-r border-border",
+                                            "sticky top-0 z-40 w-52 min-w-[210px] max-w-[210px] p-2.5 bg-gray-100 dark:bg-gray-800 border-b border-r border-border",
                                             "project" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
                                     >
@@ -885,7 +885,7 @@ const TaskGanttView = ({
                                     <th
                                         style={{ left: columnOffsets.offsets.type }}
                                         className={cn(
-                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100/95 dark:bg-gray-800/95 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
                                             "type" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
                                     >
@@ -898,7 +898,7 @@ const TaskGanttView = ({
                                     <th
                                         style={{ left: columnOffsets.offsets.priority }}
                                         className={cn(
-                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100/95 dark:bg-gray-800/95 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
                                             "priority" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
                                     >
@@ -911,7 +911,7 @@ const TaskGanttView = ({
                                     <th
                                         style={{ left: columnOffsets.offsets.status }}
                                         className={cn(
-                                            "sticky top-0 z-40 w-24 min-w-[95px] max-w-[95px] p-2 bg-gray-100/95 dark:bg-gray-800/95 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-24 min-w-[95px] max-w-[95px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
                                             "status" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
                                     >
@@ -924,7 +924,7 @@ const TaskGanttView = ({
                                     <th
                                         style={{ left: columnOffsets.offsets.orderType }}
                                         className={cn(
-                                            "sticky top-0 z-40 w-28 min-w-[110px] max-w-[110px] p-2 bg-gray-100/95 dark:bg-gray-800/95 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-28 min-w-[110px] max-w-[110px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
                                             "orderType" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
                                     >
@@ -937,7 +937,7 @@ const TaskGanttView = ({
                                     <th
                                         style={{ left: columnOffsets.offsets.timeline }}
                                         className={cn(
-                                            "sticky top-0 z-40 w-28 min-w-[115px] max-w-[115px] p-2 bg-gray-100/95 dark:bg-gray-800/95 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-28 min-w-[115px] max-w-[115px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
                                             "timeline" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
                                     >
@@ -950,7 +950,7 @@ const TaskGanttView = ({
                                     <th
                                         style={{ left: columnOffsets.offsets.coordinators }}
                                         className={cn(
-                                            "sticky top-0 z-40 w-32 min-w-[125px] max-w-[125px] p-2 bg-gray-100/95 dark:bg-gray-800/95 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-32 min-w-[125px] max-w-[125px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
                                             "coordinators" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
                                     >
@@ -963,7 +963,7 @@ const TaskGanttView = ({
                                     <th
                                         style={{ left: columnOffsets.offsets.hours }}
                                         className={cn(
-                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100/95 dark:bg-gray-800/95 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-20 min-w-[80px] max-w-[80px] p-2 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
                                             "hours" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
                                     >
@@ -976,7 +976,7 @@ const TaskGanttView = ({
                                     <th
                                         style={{ left: columnOffsets.offsets.employee }}
                                         className={cn(
-                                            "sticky top-0 z-40 w-48 min-w-[185px] max-w-[185px] p-2.5 bg-gray-100/95 dark:bg-gray-800/95 border-b border-r border-border text-center",
+                                            "sticky top-0 z-40 w-48 min-w-[185px] max-w-[185px] p-2.5 bg-gray-100 dark:bg-gray-800 border-b border-r border-border text-center",
                                             "employee" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                         )}
                                     >
@@ -998,10 +998,10 @@ const TaskGanttView = ({
                                                 "sticky top-0 z-30 p-2 text-center border-b border-r border-border transition-colors",
                                                 dayColWidthClass,
                                                 isDayToday
-                                                    ? "bg-blue-100/90 dark:bg-blue-950/70 border-x-2 border-blue-500"
+                                                    ? "bg-blue-100 dark:bg-blue-950 border-x-2 border-blue-500"
                                                     : isWeekend
-                                                        ? "bg-muted/40 dark:bg-gray-800/40"
-                                                        : "bg-muted/20 dark:bg-gray-800/20"
+                                                        ? "bg-slate-200 dark:bg-slate-800"
+                                                        : "bg-gray-50 dark:bg-gray-900"
                                             )}
                                         >
                                             <div className="flex flex-col items-center justify-center">
@@ -1050,50 +1050,76 @@ const TaskGanttView = ({
                                 return (
                                     <tbody key={section.clientName || `section_${sIdx}`} className="divide-y divide-border">
                                         {hasClientHeader && (
-                                            <tr className="border-y border-indigo-200/80 dark:border-indigo-800/60">
-                                                {/* FROZEN CLIENT HEADER CELL: Stays pinned at left: 0 and top: theadHeight */}
-                                                {columnOffsets.visibleCount > 0 && (
-                                                    <td
-                                                        colSpan={columnOffsets.visibleCount}
-                                                        style={{
-                                                            top: `${theadHeight}px`,
-                                                            left: 0,
-                                                            width: columnOffsets.totalFrozenWidth,
-                                                            minWidth: columnOffsets.totalFrozenWidth,
-                                                            maxWidth: columnOffsets.totalFrozenWidth
-                                                        }}
-                                                        className="sticky z-35 py-2 px-3 bg-gradient-to-r from-indigo-50/98 via-indigo-50/95 to-indigo-100/90 dark:from-indigo-950/98 dark:via-indigo-950/95 dark:to-indigo-900/90 backdrop-blur-md border-b border-indigo-200 dark:border-indigo-800 border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.14)]"
-                                                    >
-                                                        <div className="flex items-center justify-between">
-                                                            <div className="flex items-center gap-2 min-w-0">
-                                                                <span className="p-1 rounded-md bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 shrink-0 shadow-xs">
-                                                                    <Building2 className="w-3.5 h-3.5" />
-                                                                </span>
-                                                                <span className="text-xs font-black text-indigo-950 dark:text-indigo-100 truncate tracking-wide">
-                                                                    {section.clientName}
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex items-center gap-1.5 shrink-0 pl-2">
-                                                                <Badge variant="secondary" className="text-[10px] font-bold px-1.5 py-0 h-4 bg-white/80 dark:bg-gray-800/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
-                                                                    {section.tasksCount} {section.tasksCount === 1 ? "task" : "tasks"}
-                                                                </Badge>
-                                                                {section.totalHours > 0 && (
-                                                                    <Badge variant="outline" className="text-[10px] font-bold px-1.5 py-0 h-4 text-muted-foreground border-border/80">
+                                            <tr className="border-y border-indigo-200 dark:border-indigo-800">
+                                                {/* FROZEN CLIENT HEADER CELLS: Individual sticky cells matching each visible column */}
+                                                {ALL_COLUMNS.map(col => {
+                                                    if (!visibleColumns[col.id]) return null;
+                                                    const isLast = col.id === columnOffsets.lastVisibleId;
+                                                    const leftOffset = columnOffsets.offsets[col.id];
+
+                                                    return (
+                                                        <td
+                                                            key={col.id}
+                                                            style={{
+                                                                top: `${theadHeight}px`,
+                                                                left: leftOffset,
+                                                                width: col.width,
+                                                                minWidth: col.width,
+                                                                maxWidth: col.width
+                                                            }}
+                                                            className={cn(
+                                                                "sticky z-35 py-2 px-2.5 bg-indigo-50 dark:bg-indigo-950 border-b border-indigo-200 dark:border-indigo-800 transition-colors",
+                                                                isLast && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]",
+                                                                !isLast && "border-r border-indigo-100/50 dark:border-indigo-900/30"
+                                                            )}
+                                                        >
+                                                            {col.id === "edit" && (
+                                                                <div className="flex items-center justify-center">
+                                                                    <span className="p-1 rounded-md bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 shadow-xs">
+                                                                        <Building2 className="w-3.5 h-3.5" />
+                                                                    </span>
+                                                                </div>
+                                                            )}
+                                                            {col.id === "project" && (
+                                                                <div className="flex items-center gap-1.5 min-w-0 overflow-visible relative">
+                                                                    <span
+                                                                        className="text-xs font-black text-indigo-950 dark:text-indigo-100 whitespace-nowrap tracking-wide"
+                                                                        title={section.clientName}
+                                                                    >
+                                                                        {section.clientName}
+                                                                    </span>
+                                                                    {!visibleColumns.employee && (
+                                                                        <Badge variant="secondary" className="text-[10px] font-bold px-1.5 py-0 h-4 shrink-0 bg-white dark:bg-gray-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-xs">
+                                                                            {section.tasksCount} {section.tasksCount === 1 ? "task" : "tasks"}
+                                                                        </Badge>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                            {col.id === "hours" && section.totalHours > 0 && (
+                                                                <div className="flex items-center justify-center">
+                                                                    <Badge variant="outline" className="text-[10px] font-bold px-1.5 py-0 h-4 bg-white dark:bg-gray-900 text-muted-foreground border-indigo-200 dark:border-indigo-800">
                                                                         {section.totalHours}h
                                                                     </Badge>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                )}
+                                                                </div>
+                                                            )}
+                                                            {col.id === "employee" && (
+                                                                <div className="flex items-center justify-center">
+                                                                    <Badge variant="secondary" className="text-[10px] font-bold px-1.5 py-0 h-4 bg-white dark:bg-gray-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-xs">
+                                                                        {section.tasksCount} {section.tasksCount === 1 ? "task" : "tasks"}
+                                                                    </Badge>
+                                                                </div>
+                                                            )}
+                                                        </td>
+                                                    );
+                                                })}
 
-                                                {/* TIMELINE CLIENT HEADER CELL: Stays pinned at top: theadHeight vertically */}
+                                                {/* TIMELINE CLIENT HEADER CELL: Stays pinned at top: theadHeight, but with z-10 so it slides UNDER frozen cells during horizontal scroll */}
                                                 <td
                                                     colSpan={dateRange.days.length}
                                                     style={{
                                                         top: `${theadHeight}px`
                                                     }}
-                                                    className="sticky z-25 py-2 px-3 bg-indigo-50/80 dark:bg-indigo-950/80 backdrop-blur-md border-b border-indigo-200/80 dark:border-indigo-800/60"
+                                                    className="sticky z-10 py-2 px-3 bg-indigo-50/40 dark:bg-indigo-950/20 border-b border-indigo-200/50 dark:border-indigo-800/40"
                                                 >
                                                     <div className="h-4" />
                                                 </td>
@@ -1536,7 +1562,7 @@ const TaskGanttView = ({
                                     <td
                                         colSpan={columnOffsets.visibleCount}
                                         style={{ width: columnOffsets.totalFrozenWidth }}
-                                        className="sticky bottom-0 left-0 z-40 p-3 bg-gray-100/95 dark:bg-gray-800/95 backdrop-blur-md border-t-2 border-b border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
+                                        className="sticky bottom-0 left-0 z-40 p-3 bg-gray-100 dark:bg-gray-800 border-t-2 border-b border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                     >
                                         <div className="flex items-center justify-between px-2">
                                             <div className="flex items-center gap-2">
@@ -1564,9 +1590,9 @@ const TaskGanttView = ({
                                         <td
                                             key={dIdx}
                                             className={cn(
-                                                "sticky bottom-0 z-30 p-2 text-center border-t-2 border-b border-r border-border bg-gray-100/95 dark:bg-gray-800/95 backdrop-blur-md",
+                                                "sticky bottom-0 z-30 p-2 text-center border-t-2 border-b border-r border-border bg-gray-100 dark:bg-gray-800",
                                                 dayColWidthClass,
-                                                isDayToday && "border-x-2 border-blue-500 bg-blue-100/90 dark:bg-blue-950/80"
+                                                isDayToday && "border-x-2 border-blue-500 bg-blue-100 dark:bg-blue-950"
                                             )}
                                         >
                                             {totalForDay > 0 ? (

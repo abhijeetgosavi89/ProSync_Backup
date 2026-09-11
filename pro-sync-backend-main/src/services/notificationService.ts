@@ -55,10 +55,9 @@ export const createNotification = async (data: {
             console.log('WebSocket not available, notification saved to DB only');
         }
 
-        // ✅ NEW: Send Web Push notification (for background/outside browser)
-        try {
-            const { sendPushToUser } = await import('./pushService');
-            await sendPushToUser(data.userId, {
+        // ✅ NEW: Send Web Push notification asynchronously (never block request/response cycle)
+        import('./pushService').then(({ sendPushToUser }) => {
+            sendPushToUser(data.userId, {
                 title: data.title,
                 body: data.message,
                 icon: '/icon-192.png',
@@ -69,11 +68,12 @@ export const createNotification = async (data: {
                     notificationId: notification._id?.toString(),
                     type: data.type,
                 }
+            }).then(() => {
+                console.log(`🔔 Web Push sent to user ${data.userId}: ${data.title}`);
+            }).catch((pushError) => {
+                console.log('Web Push not available or user not subscribed:', (pushError as any)?.message || pushError);
             });
-            console.log(`🔔 Web Push sent to user ${data.userId}: ${data.title}`);
-        } catch (pushError) {
-            console.log('Web Push not available or user not subscribed:', (pushError as any)?.message || pushError);
-        }
+        }).catch(() => {});
 
         return notification;
     } catch (error) {

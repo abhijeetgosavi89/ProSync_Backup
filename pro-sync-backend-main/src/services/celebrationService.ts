@@ -214,13 +214,6 @@ export async function addCelebrationWish(
         throw new Error("Invalid celebration ID");
     }
 
-    const celebration = await Celebration.findOne({ _id: celebrationId, isDeleted: false })
-        .populate("employeeId", "firstName lastName email");
-
-    if (!celebration) {
-        throw new Error("Celebration not found");
-    }
-
     const senderName = `${sender.firstName || ""} ${sender.lastName || ""}`.trim() || "A colleague";
     const newWish = {
         senderId: new mongoose.Types.ObjectId(sender._id),
@@ -231,32 +224,38 @@ export async function addCelebrationWish(
         createdAt: new Date(),
     };
 
-    if (!celebration.wishes) {
-        celebration.wishes = [];
-    }
-    celebration.wishes.push(newWish as any);
-    await celebration.save();
+    const celebration = await Celebration.findByIdAndUpdate(
+        celebrationId,
+        { $push: { wishes: newWish } },
+        { new: true }
+    ).populate("employeeId", "firstName lastName email");
 
-    // Notify the celebrated employee
+    if (!celebration) {
+        throw new Error("Celebration not found");
+    }
+
+    // Notify the celebrated employee asynchronously in background (non-blocking)
     if (celebration.employeeId) {
         const celebrantId = String((celebration.employeeId as any)._id || celebration.employeeId);
         if (celebrantId !== String(sender._id)) {
-            try {
-                const { createNotification } = await import("./notificationService");
-                await createNotification({
-                    userId: celebrantId,
-                    type: "system",
-                    title: `${newWish.emoji} ${senderName} sent you a birthday wish!`,
-                    message: `"${newWish.message}"`,
-                    metadata: {
-                        celebrationId: celebration._id,
-                        senderId: sender._id,
-                        type: "celebration_wish",
-                    },
-                });
-            } catch (notifyErr) {
-                console.error("Failed to send in-app notification for celebration wish:", notifyErr);
-            }
+            setImmediate(async () => {
+                try {
+                    const { createNotification } = await import("./notificationService");
+                    await createNotification({
+                        userId: celebrantId,
+                        type: "system",
+                        title: `${newWish.emoji} ${senderName} sent you a birthday wish!`,
+                        message: `"${newWish.message}"`,
+                        metadata: {
+                            celebrationId: celebration._id,
+                            senderId: sender._id,
+                            type: "celebration_wish",
+                        },
+                    });
+                } catch (notifyErr) {
+                    console.error("Failed to send in-app notification for celebration wish:", notifyErr);
+                }
+            });
         }
     }
 

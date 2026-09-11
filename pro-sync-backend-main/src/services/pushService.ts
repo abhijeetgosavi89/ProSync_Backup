@@ -172,25 +172,32 @@ async function sendWithRetry(
     
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
-            await webpush.sendNotification(token.subscription, payload);
+            await webpush.sendNotification(token.subscription, payload, { timeout: 3000 });
             return { success: true, retries: attempt };
         } catch (error: any) {
             lastError = error;
             
-            // Don't retry on permanent failures
-            if (error.statusCode === 410 || error.statusCode === 404) {
-                // Token is invalid, mark as inactive
-                await PushToken.findByIdAndUpdate(token._id, { isActive: false });
+            // Don't retry on permanent client/auth failures
+            if (
+                error.statusCode === 410 ||
+                error.statusCode === 404 ||
+                error.statusCode === 400 ||
+                error.statusCode === 401 ||
+                error.statusCode === 403 ||
+                (error.message && error.message.includes('unexpected response code'))
+            ) {
+                // Token is invalid or rejected by push service, mark as inactive
+                await PushToken.findByIdAndUpdate(token._id, { isActive: false }).catch(() => {});
                 return { 
                     success: false, 
-                    error: 'Token expired or invalid',
+                    error: error.message || 'Token expired or invalid',
                     retries: attempt 
                 };
             }
             
             // Don't retry on the last attempt
             if (attempt < maxRetries) {
-                await sleep(RETRY_DELAYS[attempt] || RETRY_DELAYS[RETRY_DELAYS.length - 1]);
+                await sleep(Math.min(RETRY_DELAYS[attempt] || 1000, 2000));
             }
         }
     }

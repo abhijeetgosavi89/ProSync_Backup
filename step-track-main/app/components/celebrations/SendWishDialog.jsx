@@ -77,7 +77,7 @@ export default function SendWishDialog({
         `celebrations/${celebration._id}/wish`,
         payload,
         user.token,
-        { suppressErrorToast: true }
+        { suppressErrorToast: true, timeout: 8000 }
       );
 
       if (res?.status >= 200 && res?.status < 300) {
@@ -208,7 +208,7 @@ export default function SendWishDialog({
             </ModalBody>
 
             <ModalFooter>
-              <Button variant="flat" color="default" onPress={onClose} disabled={sending}>
+              <Button variant="flat" color="default" onPress={onClose}>
                 Cancel
               </Button>
               <Button

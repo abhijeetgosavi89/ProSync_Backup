@@ -17,7 +17,7 @@ const AIRouter = Router();
  *
  * `authMiddleware` must run first: it is what populates `req.user.userRole`.
  */
-AIRouter.use(authMiddleware, requireSuperRole);
+AIRouter.use('/ai', authMiddleware, requireSuperRole);
 
 // AI Chat endpoint
 AIRouter.post(

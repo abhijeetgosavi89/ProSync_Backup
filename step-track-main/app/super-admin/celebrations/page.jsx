@@ -59,7 +59,7 @@ const EMPTY = {
     customLabel: "",
     date: "",
     recurring: true,
-    visibility: "private",
+    visibility: "public",
     alertEmails: "",
     reminderDays: [7, 1],
     notes: "",
@@ -119,7 +119,7 @@ export default function CelebrationsPage() {
                 customLabel: item.customLabel || "",
                 date: toDateInput(item.date),
                 recurring: item.recurring ?? true,
-                visibility: item.visibility || "private",
+                visibility: item.visibility || "public",
                 alertEmails: (item.alertEmails || []).join(", "),
                 reminderDays: (item.reminders || [])
                     .filter((r) => r.enabled)
@@ -256,6 +256,26 @@ export default function CelebrationsPage() {
         }
     };
 
+    const handleSyncBirthdays = async () => {
+        setSaving(true);
+        try {
+            const res = await PostCall("celebrations/sync-birthdays", {}, user.token, {
+                suppressErrorToast: true,
+            });
+            addToast({
+                title: "Birthdays synced",
+                description: res?.data?.message || `Synced birthdays successfully (${res?.data?.stats?.created || 0} added, ${res?.data?.stats?.updated || 0} updated)`,
+                color: "success",
+            });
+            fetchData();
+        } catch (error) {
+            console.error("Error syncing birthdays:", error);
+            toastApiError(error, "Couldn't sync birthdays");
+        } finally {
+            setSaving(false);
+        }
+    };
+
     const handleRunReminders = async () => {
         setSaving(true);
         try {
@@ -291,8 +311,11 @@ export default function CelebrationsPage() {
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" onClick={handleSyncBirthdays} disabled={saving} className="border-pink-500/30 text-pink-400 hover:bg-pink-500/10">
+                        🎂 Sync birthdays
+                    </Button>
                     <Button variant="outline" onClick={handleSyncAnniversaries} disabled={saving}>
-                        Sync anniversaries
+                        🎉 Sync anniversaries
                     </Button>
                     <Button variant="outline" onClick={handleRunReminders} disabled={saving}>
                         Run reminders now

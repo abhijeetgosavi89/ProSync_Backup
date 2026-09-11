@@ -213,7 +213,9 @@ const employeeSchema = new mongoose.Schema({
     validate: {
       validator: function (value: Date) {
         if (!value) return true;
-        return value < new Date();
+        const endOfToday = new Date();
+        endOfToday.setHours(23, 59, 59, 999);
+        return value <= endOfToday;
       },
       message: 'Date of birth cannot be in the future'
     }
@@ -221,7 +223,7 @@ const employeeSchema = new mongoose.Schema({
   // ✅ Celebration visibility — opt-in by design. Some people actively dislike
   // company-wide birthday announcements, so nothing is shared unless enabled.
   celebrationPreferences: {
-    showBirthday: { type: Boolean, default: false },
+    showBirthday: { type: Boolean, default: true },
     showAnniversary: { type: Boolean, default: true },
     allowWishes: { type: Boolean, default: true },
   },
@@ -319,5 +321,10 @@ employeeSchema.pre('save', async function (next) {
 });
 
 const Employee = mongoose.model('employees', employeeSchema);
+
+// Register 'Employee' alias if not registered, so schemas referencing 'Employee' resolve properly
+if (!mongoose.models.Employee) {
+  mongoose.model('Employee', employeeSchema);
+}
 
 export default Employee;

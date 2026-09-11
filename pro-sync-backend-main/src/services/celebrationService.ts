@@ -54,6 +54,7 @@ export async function listCelebrations(filters: {
 
     const items = await Celebration.find(query)
         .populate("employeeId", "firstName lastName email profileImage designation")
+        .populate("wishes.senderId", "firstName lastName profileImage")
         .lean({ virtuals: true } as any);
 
     const today = startOfDay(new Date());
@@ -141,6 +142,125 @@ export async function syncWorkAnniversaries(userId?: string): Promise<{ created:
 
     await Celebration.insertMany(toCreate);
     return { created: toCreate.length };
+}
+
+/**
+ * Sync birthday celebration records for all employees with dateOfBirth configured.
+ * If celebration already exists for the employee, keeps date and visibility in sync.
+ */
+export async function syncBirthdays(userId?: string): Promise<{ created: number; updated: number }> {
+    const employees = await Employee.find({ isDeleted: false, dateOfBirth: { $ne: null } })
+        .select("_id dateOfBirth celebrationPreferences firstName lastName");
+
+    const existing = await Celebration.find({ type: "birthday", isDeleted: false });
+    const existingByEmpId = new Map(existing.map((c) => [String(c.employeeId), c]));
+
+    let created = 0;
+    let updated = 0;
+    const toCreate: any[] = [];
+
+    for (const emp of employees) {
+        if (!emp.dateOfBirth) continue;
+        const empIdStr = String(emp._id);
+        const isPublic = emp.celebrationPreferences?.showBirthday !== false;
+        const existingCelebration = existingByEmpId.get(empIdStr);
+        const birthDate = new Date(emp.dateOfBirth);
+
+        if (!existingCelebration) {
+            toCreate.push({
+                type: "birthday",
+                employeeId: emp._id,
+                date: birthDate,
+                recurring: true,
+                visibility: isPublic ? "public" : "private",
+                icon: TYPE_ICONS.birthday,
+                createdBy: userId,
+            });
+            created++;
+        } else {
+            const existingDate = new Date(existingCelebration.date);
+            const shouldBeVis = isPublic ? "public" : "private";
+
+            if (
+                existingDate.getMonth() !== birthDate.getMonth() ||
+                existingDate.getDate() !== birthDate.getDate() ||
+                existingCelebration.visibility !== shouldBeVis
+            ) {
+                existingCelebration.date = birthDate;
+                existingCelebration.visibility = shouldBeVis;
+                await existingCelebration.save();
+                updated++;
+            }
+        }
+    }
+
+    if (toCreate.length) {
+        await Celebration.insertMany(toCreate);
+    }
+
+    return { created, updated };
+}
+
+/**
+ * Add a birthday/celebration wish from a colleague.
+ * Sends real-time in-app and WebSocket notification to the celebrant.
+ */
+export async function addCelebrationWish(
+    celebrationId: string,
+    sender: { _id: string | mongoose.Types.ObjectId; firstName?: string; lastName?: string; profileImage?: string },
+    data: { message: string; emoji?: string }
+) {
+    if (!mongoose.isValidObjectId(celebrationId)) {
+        throw new Error("Invalid celebration ID");
+    }
+
+    const celebration = await Celebration.findOne({ _id: celebrationId, isDeleted: false })
+        .populate("employeeId", "firstName lastName email");
+
+    if (!celebration) {
+        throw new Error("Celebration not found");
+    }
+
+    const senderName = `${sender.firstName || ""} ${sender.lastName || ""}`.trim() || "A colleague";
+    const newWish = {
+        senderId: new mongoose.Types.ObjectId(sender._id),
+        senderName,
+        senderImage: sender.profileImage || "",
+        message: (data.message || "").trim() || "Happy Birthday! 🎉",
+        emoji: data.emoji || "🎉",
+        createdAt: new Date(),
+    };
+
+    if (!celebration.wishes) {
+        celebration.wishes = [];
+    }
+    celebration.wishes.push(newWish as any);
+    await celebration.save();
+
+    // Notify the celebrated employee
+    if (celebration.employeeId) {
+        const celebrantId = String((celebration.employeeId as any)._id || celebration.employeeId);
+        if (celebrantId !== String(sender._id)) {
+            try {
+                const { createNotification } = await import("./notificationService");
+                await createNotification({
+                    userId: celebrantId,
+                    type: "system",
+                    title: `${newWish.emoji} ${senderName} sent you a birthday wish!`,
+                    message: `"${newWish.message}"`,
+                    metadata: {
+                        celebrationId: celebration._id,
+                        senderId: sender._id,
+                        type: "celebration_wish",
+                    },
+                });
+            } catch (notifyErr) {
+                console.error("Failed to send in-app notification for celebration wish:", notifyErr);
+            }
+        }
+    }
+
+    return celebration;
 }
 
 // ─── Reminder dispatch ───────────────────────────────────────────────
@@ -266,6 +386,33 @@ export async function processCelebrationReminders(): Promise<{
             } else {
                 celebration.alertsFailedCount = (celebration.alertsFailedCount || 0) + 1;
                 stats.failed++;
+            }
+
+            // Dispatch in-app notification to celebrant on the day of event
+            if (daysUntil === 0 && celebration.employeeId) {
+                try {
+                    const empId = String((celebration.employeeId as any)._id || celebration.employeeId);
+                    const { createNotification } = await import("./notificationService");
+                    if (celebration.type === "birthday") {
+                        await createNotification({
+                            userId: empId,
+                            type: "system",
+                            title: "🎂 Happy Birthday from all of us at PROSync!",
+                            message: "Wishing you a joyful birthday filled with happiness, good health, and success! Have a wonderful day ahead! 🎉",
+                            metadata: { celebrationId: celebration._id, type: "birthday" },
+                        });
+                    } else if (celebration.type === "work_anniversary") {
+                        await createNotification({
+                            userId: empId,
+                            type: "system",
+                            title: "🎉 Happy Work Anniversary!",
+                            message: "Thank you for your dedication and contributions to PROSync! Happy work anniversary! 🚀",
+                            metadata: { celebrationId: celebration._id, type: "work_anniversary" },
+                        });
+                    }
+                } catch (notifyErr) {
+                    console.error("Failed to send celebrant in-app notification:", notifyErr);
+                }
             }
 
             modified = true;

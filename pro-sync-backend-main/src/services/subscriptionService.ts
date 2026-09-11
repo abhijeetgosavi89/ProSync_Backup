@@ -322,6 +322,26 @@ export async function processSubscriptionReminders(): Promise<{
                 stats.failed++;
             }
 
+            // Dispatch in-app notification for subscription renewal
+            try {
+                const targetUserId = sub.ownerId || sub.createdBy;
+                if (targetUserId) {
+                    const { createNotification } = await import("./notificationService");
+                    await createNotification({
+                        userId: String(targetUserId),
+                        type: "system",
+                        title: `💳 Renewal Alert: ${sub.name}`,
+                        message: `${sub.name} is due for renewal in ${reminder.daysBefore} day(s) on ${formatDate(sub.renewalDate)}. Amount: ${sub.cost?.currency || "INR"} ${sub.cost?.amount}`,
+                        metadata: {
+                            subscriptionId: sub._id,
+                            type: "subscription_renewal",
+                        },
+                    });
+                }
+            } catch (notifyErr) {
+                console.error("Failed to send in-app notification for subscription reminder:", notifyErr);
+            }
+
             modified = true;
         }
 

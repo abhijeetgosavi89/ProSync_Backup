@@ -219,9 +219,17 @@ export default function EmployeeDetailModal({
                                         <div className="flex items-center gap-2">
                                             <Calendar className="w-4 h-4 text-gray-400" />
                                             <span>
-                                                Joined: {employee?.joiningDate
-                                                    ? format(parseISO(employee.joiningDate), "MMM dd, yyyy")
+                                                Joined: {employee?.dateOfJoining || employee?.joiningDate
+                                                    ? format(parseISO(employee.dateOfJoining || employee.joiningDate), "MMM dd, yyyy")
                                                     : "N/A"}
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-sm">🎂</span>
+                                            <span>
+                                                Birthday: {employee?.dateOfBirth
+                                                    ? format(parseISO(employee.dateOfBirth), "MMMM dd")
+                                                    : "Not set"}
                                             </span>
                                         </div>
                                     </CardContent>

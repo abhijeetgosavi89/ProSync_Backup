@@ -108,7 +108,7 @@ const subscriptionSchema = new Schema<ISubscription>(
             min: [0, "Notice period cannot be negative"],
         },
 
-        ownerId: { type: Schema.Types.ObjectId, ref: "Employee" },
+        ownerId: { type: Schema.Types.ObjectId, ref: "employees" },
         departmentId: { type: Schema.Types.ObjectId, ref: "Department" },
         tags: [{ type: String, trim: true }],
 
@@ -156,8 +156,8 @@ const subscriptionSchema = new Schema<ISubscription>(
         ],
 
         isDeleted: { type: Boolean, default: false },
-        createdBy: { type: Schema.Types.ObjectId, ref: "Employee" },
-        updatedBy: { type: Schema.Types.ObjectId, ref: "Employee" },
+        createdBy: { type: Schema.Types.ObjectId, ref: "employees" },
+        updatedBy: { type: Schema.Types.ObjectId, ref: "employees" },
 
         ...alertSummaryFields,
     },

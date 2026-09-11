@@ -178,9 +178,11 @@ export function registerRoutes(app: express.Application) {
 
   // ─── Subscriptions (Super Admin only — gating lives in the router) ───
   app.use(SubscriptionRouter);
+  app.use("/api", SubscriptionRouter);
 
   // ─── Celebrations (reads authenticated, writes admin-only) ───
   app.use(CelebrationRouter);
+  app.use("/api", CelebrationRouter);
 
   // ─── Duplicate mount for non-API prefix (backward compat) ───
   app.use("/biometric", BiometricRouter);

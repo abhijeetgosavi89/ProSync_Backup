@@ -35,6 +35,7 @@ export const addUser = async (req: Request, res: Response) => {
       designation,
       dateOfConfirmation,
       dateOfJoining,
+      dateOfBirth,
       createdBy,
       gender,
     } = req.body;
@@ -106,7 +107,8 @@ export const addUser = async (req: Request, res: Response) => {
       dateOfJoining,
       createdBy,
       updatedBy,
-      gender
+      gender,
+      dateOfBirth
     );
 
     if (user === "User already exist") {
@@ -145,6 +147,7 @@ export const registerUser = async (req: Request, res: Response) => {
       userRole,
       designation,
       dateOfJoining,
+      dateOfBirth,
       gender,
     } = req.body;
 
@@ -191,7 +194,8 @@ export const registerUser = async (req: Request, res: Response) => {
       initials,
       designation || "",
       dateOfJoining || new Date().toISOString(),
-      gender || "male"
+      gender || "male",
+      dateOfBirth
     );
 
     if (user === "User already exist") {

@@ -26,6 +26,16 @@ export interface ICelebrationReminder {
     sentForYear?: number;
 }
 
+export interface ICelebrationWish {
+    _id?: mongoose.Types.ObjectId;
+    senderId: mongoose.Types.ObjectId;
+    senderName: string;
+    senderImage?: string;
+    message: string;
+    emoji?: string;
+    createdAt: Date;
+}
+
 export interface ICelebration extends Document, IAlertSummary {
     type: CelebrationType;
     employeeId?: mongoose.Types.ObjectId;
@@ -41,6 +51,9 @@ export interface ICelebration extends Document, IAlertSummary {
     /** Where reminder emails go — e.g. HR or the team lead. */
     alertEmails: string[];
     reminders: ICelebrationReminder[];
+
+    /** Wishes posted by colleagues */
+    wishes?: ICelebrationWish[];
 
     isActive: boolean;
     isDeleted: boolean;
@@ -63,7 +76,7 @@ const celebrationSchema = new Schema<ICelebration>(
             enum: ["birthday", "work_anniversary", "appraisal", "custom"],
             required: [true, "Celebration type is required"],
         },
-        employeeId: { type: Schema.Types.ObjectId, ref: "Employee" },
+        employeeId: { type: Schema.Types.ObjectId, ref: "employees" },
         customLabel: { type: String, trim: true },
 
         date: { type: Date, required: [true, "Celebration date is required"] },
@@ -72,13 +85,22 @@ const celebrationSchema = new Schema<ICelebration>(
         visibility: {
             type: String,
             enum: ["public", "team", "private"],
-            // Private by default: birthdays are personal data and some people
-            // actively dislike company-wide announcements. Opt in, don't opt out.
-            default: "private",
+            default: "public",
         },
 
         icon: { type: String },
         animationStyle: { type: String, default: "confetti" },
+
+        wishes: [
+            {
+                senderId: { type: Schema.Types.ObjectId, ref: "employees", required: true },
+                senderName: { type: String, required: true },
+                senderImage: { type: String },
+                message: { type: String, required: true, trim: true },
+                emoji: { type: String, default: "🎉" },
+                createdAt: { type: Date, default: Date.now },
+            },
+        ],
 
         alertEmails: [{ type: String, trim: true, lowercase: true }],
 
@@ -104,8 +126,8 @@ const celebrationSchema = new Schema<ICelebration>(
         isDeleted: { type: Boolean, default: false },
         notes: { type: String, trim: true },
 
-        createdBy: { type: Schema.Types.ObjectId, ref: "Employee" },
-        updatedBy: { type: Schema.Types.ObjectId, ref: "Employee" },
+        createdBy: { type: Schema.Types.ObjectId, ref: "employees" },
+        updatedBy: { type: Schema.Types.ObjectId, ref: "employees" },
 
         ...alertSummaryFields,
     },

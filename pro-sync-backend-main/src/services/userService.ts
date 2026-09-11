@@ -8,7 +8,7 @@ import Leave from "../models/leaveModel/leaveModel";
 import SpecialHoliday from "../models/specialHolidayModel/specialHolidayModel";
 import Role from "../models/roleModel/role.model";
 import Client from "../models/clientModel/client.model";
-
+import { syncBirthdays, syncWorkAnniversaries } from "./celebrationService";
 import moment from "moment-timezone";
 import { generateColor, generateInitials } from "../utils/commonFunction";
 import { aggregateEmployeeLogSheetPayload } from "./employeeLogSheetAggregation";
@@ -45,7 +45,8 @@ export const createUser = async (
   dateOfJoining: string,
   createdBy: string,
   updatedBy: string,
-  gender: string
+  gender: string,
+  dateOfBirth?: string | Date
 ) => {
   const checkUser = await Employee.findOne({ email });
   if (checkUser) {
@@ -67,6 +68,7 @@ export const createUser = async (
     designation,
     dateOfConfirmation,
     dateOfJoining,
+    dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : undefined,
     pushTokenId: "",
     createdBy,
     updatedBy,
@@ -83,6 +85,18 @@ export const createUser = async (
     });
   }
   await user.save();
+
+  if (user.dateOfBirth) {
+    syncBirthdays(String(user._id)).catch(err => {
+      console.error("Error syncing birthday for new user:", err);
+    });
+  }
+  if (user.dateOfJoining) {
+    syncWorkAnniversaries(String(user._id)).catch(err => {
+      console.error("Error syncing anniversary for new user:", err);
+    });
+  }
+
   const { password: _, ...userWithoutPassword } = user.toObject();
   return userWithoutPassword;
 };
@@ -99,7 +113,8 @@ export const createUser1 = async (
   initials: string,
   designation: string,
   dateOfJoining: string,
-  gender: string = "male"
+  gender: string = "male",
+  dateOfBirth?: string | Date
 ) => {
   const checkUser = await Employee.findOne({ email });
   if (checkUser) {
@@ -125,6 +140,7 @@ export const createUser1 = async (
     color,
     initials,
     dateOfJoining,
+    dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : undefined,
     designation,
     gender: gender || "male",
     createdBy: tempId, // Self-registration: user creates themselves
@@ -142,6 +158,18 @@ export const createUser1 = async (
     });
   }
   await user.save();
+
+  if (user.dateOfBirth) {
+    syncBirthdays(String(user._id)).catch(err => {
+      console.error("Error syncing birthday for self-registered user:", err);
+    });
+  }
+  if (user.dateOfJoining) {
+    syncWorkAnniversaries(String(user._id)).catch(err => {
+      console.error("Error syncing anniversary for self-registered user:", err);
+    });
+  }
+
   const { password: _, ...userWithoutPassword } = user.toObject();
   return userWithoutPassword;
 };
@@ -245,6 +273,17 @@ export const editUser = async (id: string, body: any) => {
         )
       ]).catch(err => {
         console.error("Error syncing employee color to task collections:", err);
+      });
+    }
+
+    if (body.dateOfBirth !== undefined || body.celebrationPreferences !== undefined) {
+      syncBirthdays(String(updatedUser._id)).catch(err => {
+        console.error("Error syncing birthdays on user update:", err);
+      });
+    }
+    if (body.dateOfJoining !== undefined) {
+      syncWorkAnniversaries(String(updatedUser._id)).catch(err => {
+        console.error("Error syncing anniversaries on user update:", err);
       });
     }
 
@@ -523,7 +562,7 @@ export const getUserWorklog = async (id: string) => {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const todayWorklog = user.workLog.find(
-    (log) =>
+    (log: any) =>
       log.date &&
       log.date instanceof Date &&
       log.date.getTime() === today.getTime()
@@ -738,6 +777,7 @@ interface BulkUserData {
   designation: string;
   dateOfConfirmation?: string;
   dateOfJoining?: string;
+  dateOfBirth?: string;
   gender: string;
 }
 
@@ -955,6 +995,7 @@ const createSingleUserForBulk = async (
       gender: userData.gender,
       dateOfConfirmation: userData.dateOfConfirmation || null,
       dateOfJoining: userData.dateOfJoining || new Date(),
+      dateOfBirth: userData.dateOfBirth ? new Date(userData.dateOfBirth) : undefined,
       isDeleted: false,
       color,
       initials,
@@ -977,6 +1018,12 @@ const createSingleUserForBulk = async (
 
     // ✅ Save user
     await user.save();
+
+    if (user.dateOfBirth) {
+      syncBirthdays(String(user._id)).catch(err => {
+        console.error("Error syncing birthday in bulk creation:", err);
+      });
+    }
 
     // ✅ Return user without password
     const { password: _, ...userWithoutPassword } = user.toObject();
@@ -1371,7 +1418,7 @@ export const getEmployeeLogSheet = async (
 
 
         // ✅ OPTIMIZED: Use Map Lookup instead of nested loops
-        const empId = emp._id.toString();
+        const empId = (emp as any)._id.toString();
         const key = `${empId}_${dateStr}`;
         const dailyStats = dailyTaskStats.get(key);
 
@@ -1702,7 +1749,7 @@ export const getEmployeeAvailabilityStats = async (dateStr?: string, daysToCheck
         // Iterate Tasks to find hours for THIS targetDateStr
         allActiveTasks.forEach((t: any) => {
           if (Array.isArray(t.employee)) {
-            const empSub = t.employee.find((e: any) => e._id.toString() === emp._id.toString());
+            const empSub = t.employee.find((e: any) => e._id.toString() === (emp as any)._id.toString());
             if (empSub) {
               // Priority 1: Check Specific Work Logs
               if (Array.isArray(empSub.workLogs)) {
@@ -1797,7 +1844,7 @@ export const getEmployeeAvailabilityStats = async (dateStr?: string, daysToCheck
         let leaveDeduction = 0;
         let leaveStatusTag = "";
 
-        const empLeaves = activeLeaves.filter(l => l.employeeId.toString() === emp._id.toString());
+        const empLeaves = activeLeaves.filter(l => l.employeeId.toString() === (emp as any)._id.toString());
 
         empLeaves.forEach(l => {
           // Normalize dates to YYYY-MM-DD strings for strict day comparison

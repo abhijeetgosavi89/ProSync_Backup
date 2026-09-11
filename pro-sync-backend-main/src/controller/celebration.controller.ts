@@ -6,6 +6,8 @@ import {
     updateCelebration,
     softDeleteCelebration,
     syncWorkAnniversaries,
+    syncBirthdays,
+    addCelebrationWish,
     processCelebrationReminders,
     getTodaysCelebrations,
 } from "../services/celebrationService";
@@ -24,8 +26,8 @@ export const getCelebrationsController = async (req: Request, res: Response) => 
         });
         res.status(200).json({ success: true, celebrations: items, total: items.length });
     } catch (error: any) {
-        console.error("Error listing celebrations:", error);
-        fail(res, 500, "Could not load celebrations. Please try again.");
+        console.error("Error listing celebrations:", error?.message, error?.stack);
+        fail(res, 500, error?.message || "Could not load celebrations. Please try again.", { error: error?.message, stack: error?.stack });
     }
 };
 
@@ -35,8 +37,8 @@ export const getTodaysCelebrationsController = async (_req: Request, res: Respon
         const items = await getTodaysCelebrations();
         res.status(200).json({ success: true, celebrations: items });
     } catch (error: any) {
-        console.error("Error fetching today's celebrations:", error);
-        fail(res, 500, "Could not load today's celebrations.");
+        console.error("Error fetching today's celebrations:", error?.message, error?.stack);
+        fail(res, 500, error?.message || "Could not load today's celebrations.", { error: error?.message, stack: error?.stack });
     }
 };
 
@@ -163,3 +165,45 @@ export const runCelebrationRemindersController = async (_req: Request, res: Resp
         fail(res, 500, "Could not run reminders. Check the mail configuration.");
     }
 };
+
+/** Sync / backfill birthdays from employee dateOfBirth */
+export const syncBirthdaysController = async (req: Request, res: Response) => {
+    try {
+        const result = await syncBirthdays((req as any).user?._id);
+        res.status(200).json({
+            success: true,
+            message: `Birthday sync completed: ${result.created} created, ${result.updated} updated`,
+            ...result,
+        });
+    } catch (error: any) {
+        console.error("Error syncing birthdays:", error);
+        fail(res, 500, "Could not sync birthdays.");
+    }
+};
+
+/** Post a birthday wish / greeting */
+export const sendCelebrationWishController = async (req: Request, res: Response) => {
+    try {
+        const { message, emoji } = req.body || {};
+        const sender = (req as any).user;
+
+        if (!sender) {
+            return fail(res, 401, "You must be logged in to send a wish.");
+        }
+
+        const updated = await addCelebrationWish(req.params.id, sender, {
+            message: message || "Happy Birthday! 🎉",
+            emoji: emoji || "🎉",
+        });
+
+        res.status(200).json({
+            success: true,
+            message: "Wish sent successfully!",
+            celebration: updated,
+        });
+    } catch (error: any) {
+        console.error("Error sending celebration wish:", error);
+        fail(res, 400, error.message || "Could not send wish.");
+    }
+};
+

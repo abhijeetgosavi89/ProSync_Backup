@@ -54,6 +54,7 @@ const AddEmployeeModal = ({
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [dateOfJoining, setDateOfJoining] = useState(null);
   const [dateOfConfirmation, setDateOfConfirmation] = useState(null);
+  const [dateOfBirth, setDateOfBirth] = useState(null);
   const [userDetails, setUserDetails] = useState({
     role: "employee"
   });
@@ -148,6 +149,7 @@ const AddEmployeeModal = ({
         departmentId: employee?.departmentId,
         dateOfJoining: employee?.dateOfJoining,
         dateOfConfirmation: employee?.dateOfConfirmation,
+        dateOfBirth: employee?.dateOfBirth,
         initial: employee?.initials,
         color: employee?.color || "",
       });
@@ -160,6 +162,11 @@ const AddEmployeeModal = ({
       if (employee?.dateOfJoining) {
         setDateOfJoining(
           parseDate(moment(employee.dateOfJoining).format("YYYY-MM-DD")),
+        );
+      }
+      if (employee?.dateOfBirth) {
+        setDateOfBirth(
+          parseDate(moment(employee.dateOfBirth).format("YYYY-MM-DD")),
         );
       }
     }
@@ -195,6 +202,7 @@ const AddEmployeeModal = ({
       if (For === "add") {
         setDateOfJoining(null);
         setDateOfConfirmation(null);
+        setDateOfBirth(null);
       }
     }
   }, [For, isOpen, employee?._id, user?.token]);
@@ -218,6 +226,7 @@ const AddEmployeeModal = ({
     setUserDetails({});
     setDateOfJoining(null);
     setDateOfConfirmation(null);
+    setDateOfBirth(null);
     onClose();
   };
   const handelAddEmployee = async () => {
@@ -235,6 +244,7 @@ const AddEmployeeModal = ({
         gender: userDetails?.gender,
         dateOfJoining: heroUiDateFormatter(dateOfJoining, "save"),
         dateOfConfirmation: dateOfConfirmation === null ? null : heroUiDateFormatter(dateOfConfirmation, "save"),
+        dateOfBirth: dateOfBirth === null ? null : heroUiDateFormatter(dateOfBirth, "save"),
         designation: userDetails?.designation,
         color: userDetails?.color,
         createdBy: user._id,
@@ -270,6 +280,7 @@ const AddEmployeeModal = ({
         assignedClients: userDetails.assignedClients || [],
         dateOfJoining: dateOfJoining === null ? null : heroUiDateFormatter(dateOfJoining, "save"),
         dateOfConfirmation: dateOfConfirmation === null ? null : heroUiDateFormatter(dateOfConfirmation, "save"),
+        dateOfBirth: dateOfBirth === null ? null : heroUiDateFormatter(dateOfBirth, "save"),
         designation: userDetails.designation,
         updatedBy: user._id,
       };
@@ -575,6 +586,14 @@ const AddEmployeeModal = ({
                   size="md"
                   value={dateOfConfirmation}
                   selectorIcon={<SelectorIcon />}
+                />
+                <DatePicker
+                  onChange={setDateOfBirth}
+                  label={"Date of Birth (Birthday)"}
+                  size="md"
+                  value={dateOfBirth}
+                  selectorIcon={<SelectorIcon />}
+                  showMonthAndYearPickers
                 />
                 <div className="flex flex-row gap-2">
                   <Checkbox

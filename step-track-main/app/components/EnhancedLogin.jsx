@@ -219,6 +219,7 @@ export default function EnhancedLogin({ setPageState }) {
   const [currentView, setCurrentView] = useState(VIEWS.LOGIN);
   const [otpStage, setOtpStage] = useState(OTP_STAGES.EMAIL);
   const [dob, setDob] = useState(null);
+  const [dateOfBirth, setDateOfBirth] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [otp, setOtp] = useState("");
@@ -421,6 +422,7 @@ export default function EnhancedLogin({ setPageState }) {
         userRole: userDetails.role,
         gender: userDetails.gender,
         dateOfJoining: heroUiDateFormatter(dob, "save"),
+        dateOfBirth: dateOfBirth ? heroUiDateFormatter(dateOfBirth, "save") : undefined,
         designation: userDetails.designation || "",
       };
 
@@ -440,6 +442,7 @@ export default function EnhancedLogin({ setPageState }) {
           designation: "",
         });
         setDob(null);
+        setDateOfBirth(null);
       }
     } catch (error) {
       setErrorMessage(error.response?.data?.message || "Registration failed. Please try again.");
@@ -982,6 +985,20 @@ export default function EnhancedLogin({ setPageState }) {
               variant="bordered"
               value={dob}
               isRequired
+              classNames={{
+                inputWrapper: "bg-white/5 border-white/20 h-10",
+                label: "text-white/70",
+              }}
+            />
+
+            <DatePicker
+              labelPlacement="outside"
+              label="Date of Birth (Birthday)"
+              onChange={setDateOfBirth}
+              size="sm"
+              variant="bordered"
+              value={dateOfBirth}
+              showMonthAndYearPickers
               classNames={{
                 inputWrapper: "bg-white/5 border-white/20 h-10",
                 label: "text-white/70",

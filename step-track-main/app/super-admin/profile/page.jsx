@@ -84,6 +84,8 @@ function ProfilePage() {
     gender: "",
     dateOfJoining: null,
     dateOfConfirmation: null,
+    dateOfBirth: null,
+    celebrationPreferences: { showBirthday: true, showAnniversary: true, allowWishes: true },
     designation: "",
     department: "",
     userRole: "",
@@ -154,6 +156,8 @@ function ProfilePage() {
           gender: data.gender || "",
           dateOfJoining: data.dateOfJoining || null,
           dateOfConfirmation: data.dateOfConfirmation || null,
+          dateOfBirth: data.dateOfBirth || null,
+          celebrationPreferences: data.celebrationPreferences || { showBirthday: true, showAnniversary: true, allowWishes: true },
           designation: data.designation || "",
           department: data.department || "",
           userRole: data.userRole || "",
@@ -195,6 +199,11 @@ function ProfilePage() {
     try {
       const dataToSave = {
         ...profileData,
+        dateOfBirth: profileData.dateOfBirth
+          ? (typeof profileData.dateOfBirth === "string"
+              ? profileData.dateOfBirth
+              : profileData.dateOfBirth.toString())
+          : null,
         color: selectedColor,
         updatedBy: user._id
       };
@@ -756,6 +765,67 @@ function ProfilePage() {
                     label: "text-gray-600 dark:text-gray-300",
                   }}
                 />
+                <DatePicker
+                  label="Date of Birth"
+                  value={
+                    profileData?.dateOfBirth
+                      ? parseDate(
+                        moment(profileData.dateOfBirth).format(
+                          "YYYY-MM-DD",
+                        ),
+                      )
+                      : null
+                  }
+                  onChange={(e) => handleDateChange(e ? e.toString() : null, "dateOfBirth")}
+                  isDisabled={mode === "view"}
+                  showMonthAndYearPickers
+                  variant={mode === "view" ? "flat" : "bordered"}
+                  className="w-full"
+                  classNames={{
+                    label: "text-gray-600 dark:text-gray-300",
+                  }}
+                />
+                <div className="sm:col-span-2 pt-2 border-t border-white/10 flex flex-col gap-2">
+                  <span className="text-xs font-semibold text-gray-400">Celebration Preferences</span>
+                  <div className="flex flex-wrap gap-4">
+                    <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="rounded text-primary focus:ring-0"
+                        checked={profileData?.celebrationPreferences?.showBirthday ?? true}
+                        disabled={mode === "view"}
+                        onChange={(e) =>
+                          setProfileData({
+                            ...profileData,
+                            celebrationPreferences: {
+                              ...profileData.celebrationPreferences,
+                              showBirthday: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      Show Birthday on Celebrations Banner
+                    </label>
+                    <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="rounded text-primary focus:ring-0"
+                        checked={profileData?.celebrationPreferences?.allowWishes ?? true}
+                        disabled={mode === "view"}
+                        onChange={(e) =>
+                          setProfileData({
+                            ...profileData,
+                            celebrationPreferences: {
+                              ...profileData.celebrationPreferences,
+                              allowWishes: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      Allow Colleagues to Send Wishes
+                    </label>
+                  </div>
+                </div>
               </div>
             </InfoCard>
 

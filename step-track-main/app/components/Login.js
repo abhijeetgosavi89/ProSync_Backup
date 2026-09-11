@@ -169,6 +169,7 @@ export default function Login({ setPageState }) {
   const [currentView, setCurrentView] = useState(VIEWS.LOGIN);
   const [otpStage, setOtpStage] = useState(OTP_STAGES.EMAIL);
   const [dob, setDob] = useState(null);
+  const [dateOfBirth, setDateOfBirth] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [otp, setOtp] = useState("");
@@ -481,6 +482,7 @@ export default function Login({ setPageState }) {
         userRole: userDetails.role,
         gender: userDetails.gender,
         dateOfJoining: heroUiDateFormatter(dob, "save"),
+        dateOfBirth: dateOfBirth ? heroUiDateFormatter(dateOfBirth, "save") : undefined,
         designation: userDetails.designation || "",
       };
 
@@ -501,6 +503,7 @@ export default function Login({ setPageState }) {
           designation: "",
         });
         setDob(null);
+        setDateOfBirth(null);
       }
     } catch (error) {
       console.log("Registration error:", error);
@@ -1144,6 +1147,23 @@ export default function Login({ setPageState }) {
               }}
               startContent={
                 <MdCalendarToday className="text-sm text-teal-500" />
+              }
+            />
+
+            {/* Date of Birth */}
+            <DatePicker
+              labelPlacement="outside"
+              label="Date of Birth (Birthday)"
+              onChange={setDateOfBirth}
+              size="md"
+              variant="bordered"
+              value={dateOfBirth}
+              showMonthAndYearPickers
+              classNames={{
+                inputWrapper: "h-9 bg-white/70 border-1",
+              }}
+              startContent={
+                <MdCalendarToday className="text-sm text-pink-500" />
               }
             />
 

@@ -10,6 +10,8 @@ import {
     deleteCelebrationController,
     getCelebrationAlertHistoryController,
     syncWorkAnniversariesController,
+    syncBirthdaysController,
+    sendCelebrationWishController,
     runCelebrationRemindersController,
 } from "../controller/celebration.controller";
 
@@ -71,6 +73,21 @@ router.post(
     adminOnly,
     requestLoggerMiddleware,
     syncWorkAnniversariesController as RequestHandler
+);
+
+router.post(
+    "/celebrations/sync-birthdays",
+    authMiddleware as RequestHandler,
+    adminOnly,
+    requestLoggerMiddleware,
+    syncBirthdaysController as RequestHandler
+);
+
+router.post(
+    "/celebrations/:id/wish",
+    authMiddleware as RequestHandler,
+    requestLoggerMiddleware,
+    sendCelebrationWishController as RequestHandler
 );
 
 router.post(

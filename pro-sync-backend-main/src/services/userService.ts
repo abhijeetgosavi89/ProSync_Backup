@@ -202,6 +202,11 @@ export const removeUser = async (id: string) => {
     { new: true }
   );
 
+  // Offboarding: flag everything they hold for return. Never blocks the removal.
+  import("./inventoryService")
+    .then(({ reclaimForEmployee }) => reclaimForEmployee(id, undefined, "offboarding"))
+    .catch((err) => console.error("❌ [Inventory] Offboarding reclaim failed:", err));
+
   return updatedUser;
 };
 
@@ -351,7 +356,7 @@ export const resetPassword = async (email: string, newPassword: string) => {
 };
 
 export const getUserById = async (id: string) => {
-  if (id.length !== 24) {
+  if (!id || id.length !== 24 || !mongoose.isValidObjectId(id)) {
     return "Id must be of 24 character";
   }
   const user = await Employee.findOne({ _id: id, isDeleted: false });
@@ -361,9 +366,21 @@ export const getUserById = async (id: string) => {
   const { password, otp, ...userWithoutSensitiveData } = user.toObject();
 
   // Populate permissions from Role
-  const roleData = await Role.findOne({ name: { $regex: new RegExp(`^${user.userRole}$`, 'i') } });
+  // Escape the role name — roles such as "QC+TaskLeader" contain regex metacharacters.
+  const roleName = String(user.userRole || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const roleData = roleName ? await Role.findOne({ name: { $regex: new RegExp(`^${roleName}$`, 'i') } }).lean() : null;
 
   const userObj: any = { ...userWithoutSensitiveData };
+  // Manager's public card for the profile; reportingTo itself stays an id so edit forms round-trip it.
+  // Never let a stale/invalid manager reference break the whole profile.
+  if (user.reportingTo && mongoose.isValidObjectId(user.reportingTo)) {
+    try {
+      userObj.reportingToInfo = await Employee.findById(user.reportingTo).select("firstName lastName designation color initials").lean();
+    } catch (err) {
+      logger.warn(`getUserById: reportingTo lookup failed for ${id}: ${(err as Error).message}`);
+      userObj.reportingToInfo = null;
+    }
+  }
   if (roleData) {
     userObj.permissions = roleData.permissions;
     userObj.clientAccess = roleData.clientAccess;

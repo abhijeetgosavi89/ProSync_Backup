@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 
 import TaskAcknowledgmentStatus from "./TaskAcknowledgmentStatus";
+import { useCompletionReview, ReviewTabBar, ReviewPanel, ReviewStatusBanner } from "./TaskReviewTab";
 
 import SelectProjectModal from "./SelectProjectModal";
 import AddEmpModel from "./AddEmpModel";
@@ -164,6 +165,7 @@ export default function UnifiedTaskEditor({
     const [orderTypeSearch, setOrderTypeSearch] = useState("");
     const [isClonedMode, setIsClonedMode] = useState(false);
     const [errorVerificationModalOpen, setErrorVerificationModalOpen] = useState(false); // For completion validation
+    const [skipReviewPrompt, setSkipReviewPrompt] = useState(false); // optional review form not filled → ask before saving
     const [revisionNumberLoading, setRevisionNumberLoading] = useState(false);
     const [revisionNumberMode, setRevisionNumberMode] = useState("auto");
     const [revisionSuggestionError, setRevisionSuggestionError] = useState("");
@@ -549,6 +551,24 @@ export default function UnifiedTaskEditor({
         if (taskData.errorConfirmed) return [];
         return employees.filter(emp => (emp.employeeErrors?.length || 0) === 0);
     }, [employees, taskData.errorConfirmed]);
+
+    // ── 📋 Task Review Form — shown as a tab as soon as Status becomes "Completed" ──
+    // Applies when an existing live task is being completed (not clones / IT tasks /
+    // tasks that were already Completed).
+    const becomingCompleted = For === "edit" && !isClonedMode && !isITProject
+        && taskData.draftingStatus === "Completed" && employee?.draftingStatus !== "Completed";
+    // Already-completed task: show the submitted form read-only.
+    const alreadyCompleted = For === "edit" && !isClonedMode && !isITProject && employee?.draftingStatus === "Completed";
+    const review = useCompletionReview({
+        enabled: (becomingCompleted || alreadyCompleted) && isOpen,
+        viewOnly: alreadyCompleted,
+        taskId: taskData.id || employee?._id,
+        token: user?.token,
+    });
+    const errorsVerified = !errorVerificationRequired;
+    const reviewReady = review.ready;
+    const reviewRequired = becomingCompleted && review.status !== "not-required";
+    const completionPending = becomingCompleted && (!reviewReady || !errorsVerified);
 
     const isCompletedAndLocked = useMemo(() => {
         if (For !== 'edit') return false;
@@ -1133,7 +1153,7 @@ export default function UnifiedTaskEditor({
         });
     };
 
-    const handleSave = async (e) => {
+    const handleSave = async (e, opts = {}) => {
         if (e && e.preventDefault) e.preventDefault();
 
         // Validation
@@ -1183,6 +1203,35 @@ export default function UnifiedTaskEditor({
             );
             if (totalBD <= 0) {
                 // NOTE: Order Type Breakdown validation is disabled per user request
+            }
+        }
+
+        // 📋 Task Review Form must be complete before a task can be saved as Completed.
+        if (!isIT && becomingCompleted) {
+            if (review.status === "forbidden") {
+                toast.error("Only QC / Task Leader or a Super Admin can mark this task Completed");
+                setSaving(false);
+                return;
+            }
+            if (review.status === "loading" || review.status === "error") {
+                toast.warning("The review form isn't ready yet", { description: review.loadError || "Please wait a moment and try again." });
+                review.openTab();
+                setSaving(false);
+                return;
+            }
+            if (review.status === "pending") {
+                review.revealErrors();
+                toast.warning("Complete the Task Review Form first", {
+                    description: Object.values(review.v.errors)[0] || "Some answers are still missing.",
+                });
+                setSaving(false);
+                return;
+            }
+            // Optional form not completed → ask once: fill it, or skip and save.
+            if (review.status === "optional" && !opts.skipReview) {
+                setSkipReviewPrompt(true);
+                setSaving(false);
+                return;
             }
         }
 
@@ -1425,11 +1474,15 @@ export default function UnifiedTaskEditor({
             if (isClonedMode) {
                 payload.draftingStatus = "In Progress";
             }
+            if (becomingCompleted && review.status === "done") {
+                payload.reviewForm = review.payload();
+            }
 
             const res =
                 (For === "edit" && !isClonedMode)
-                    ? await PutCall("task", payload, user.token)
+                    ? await PutCall("task", payload, user.token, { suppressErrorToast: true })
                     : await PostCall("task", payload, user.token);
+            if ((res.status === 200 || res.status === 201) && payload.reviewForm) review.clearDraft();
 
             if (res.status === 200 || res.status === 201) {
                 // -------------------------
@@ -1583,8 +1636,21 @@ export default function UnifiedTaskEditor({
             }
         } catch (error) {
             console.error("Error saving task:", error);
+            const data = error?.response?.data || {};
+            if (data.errorType === "TASK_ERRORS_UNVERIFIED") {
+                setErrorVerificationModalOpen(true);
+                toast.warning("Verify errors first", { description: data.message });
+                return;
+            }
+            // Server-side review gate → take the user to the form with the field errors.
+            if (String(data.errorType || "").startsWith("TASK_REVIEW")) {
+                if (data.fields) review.setServerErrors(data.fields);
+                review.revealErrors();
+                toast.error(data.errorType === "TASK_REVIEW_FORBIDDEN" ? "You can't complete this task" : "Task Review Form", { description: data.message });
+                return;
+            }
             const errorMsg =
-                error?.response?.data?.message || error?.message || "Failed to save task";
+                data.message || error?.message || "Failed to save task";
             toast.error("Error", {
                 description: errorMsg,
             });
@@ -1791,6 +1857,11 @@ export default function UnifiedTaskEditor({
                     {/* MAIN CONTENT */}
                     <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
                         <div className="flex-1 overflow-y-auto p-4">
+                            {review.showTabs && <ReviewTabBar review={review} errorsVerified={errorsVerified} />}
+                            {review.showTabs && review.tab === "review" && (
+                                <ReviewPanel review={review} onBack={() => review.setTab("details")} />
+                            )}
+                            <div className={cn(review.showTabs && review.tab === "review" && "hidden")}>
                             {isCompletedAndLocked && (
                                 <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-900/20 max-w-5xl mx-auto">
                                     <div className="flex items-center gap-3">
@@ -2346,6 +2417,8 @@ export default function UnifiedTaskEditor({
                                                     </SelectContent>
                                                 </Select>
 
+                                                {becomingCompleted && <ReviewStatusBanner review={review} />}
+
                                                 {/* Warning Banner for Error Verification */}
                                                 {errorVerificationRequired && (
                                                     <div className="mt-2 p-3 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-700">
@@ -2864,6 +2937,7 @@ export default function UnifiedTaskEditor({
                                     </Card>
                                 )}
                             </fieldset>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -2877,6 +2951,27 @@ export default function UnifiedTaskEditor({
                     </Button>
 
 
+
+                    {becomingCompleted && (
+                        <div className="mr-auto hidden md:flex items-center gap-2 text-xs">
+                            {reviewRequired && (
+                            <button type="button" onClick={review.mandatory ? review.revealErrors : review.openTab}
+                                className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-medium",
+                                    review.status === "done" ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300"
+                                        : review.mandatory ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                                        : "border-dashed border-gray-300 text-muted-foreground dark:border-gray-600")}>
+                                {review.status === "done" ? <Check className="h-3.5 w-3.5" /> : <span className="h-3.5 w-3.5 rounded-full border-2 border-current" />}
+                                1 · Review form {review.status === "skipped" ? "skipped" : `${review.v.answered}/${review.info?.template?.points?.length || 10}`}{review.mandatory ? "" : " (optional)"}
+                            </button>
+                            )}
+                            <button type="button" onClick={() => !errorsVerified && setErrorVerificationModalOpen(true)}
+                                className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-medium",
+                                    errorsVerified ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300" : "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300")}>
+                                {errorsVerified ? <Check className="h-3.5 w-3.5" /> : <span className="h-3.5 w-3.5 rounded-full border-2 border-current" />}
+                                {reviewRequired ? "2 · " : ""}Errors verified
+                            </button>
+                        </div>
+                    )}
 
                     <TooltipProvider>
                         <Tooltip>
@@ -2893,6 +2988,11 @@ export default function UnifiedTaskEditor({
                                         <>
                                             <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...
                                         </>
+                                    ) : completionPending && !reviewReady ? (
+                                        <>
+                                            <MdSave className="mr-2" />
+                                            Fill review form first
+                                        </>
                                     ) : errorVerificationRequired ? (
                                         <>
                                             <svg className="mr-2 w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
@@ -2903,12 +3003,12 @@ export default function UnifiedTaskEditor({
                                     ) : (
                                         <>
                                             <MdSave className="mr-2" />
-                                            {isClonedMode ? "Create Clone" : (For === "edit" ? "Save Changes" : "Create Task")}
+                                            {isClonedMode ? "Create Clone" : becomingCompleted ? "Complete Task" : (For === "edit" ? "Save Changes" : "Create Task")}
                                         </>
                                     )}
                                 </Button>
                             </TooltipTrigger>
-                            {(errorVerificationRequired || hasValidationErrors) && (
+                            {(errorVerificationRequired || hasValidationErrors || completionPending) && (
                                 <TooltipContent className="max-w-xs">
                                     {hasValidationErrors ? (
                                         <div className="space-y-1">
@@ -2920,7 +3020,11 @@ export default function UnifiedTaskEditor({
                                             </ul>
                                         </div>
                                     ) : (
-                                        <p>⚠️ Error verification required before completing</p>
+                                        <div className="space-y-1 text-xs">
+                                            <p className="font-medium">Before completing:</p>
+                                            {reviewRequired && <p>{reviewReady ? "✅" : "⬜"} Task Review Form{review.mandatory ? " (all questions)" : " (optional)"}</p>}
+                                            <p>{errorsVerified ? "✅" : "⬜"} Errors verified (or "No Errors" confirmed)</p>
+                                        </div>
                                     )}
                                 </TooltipContent>
                             )}
@@ -2991,6 +3095,39 @@ export default function UnifiedTaskEditor({
                     }
                 }}
             />
+
+            {/* Optional review form not filled — skip or fill */}
+            <AlertDialog open={skipReviewPrompt} onOpenChange={setSkipReviewPrompt}>
+                <AlertDialogContent className="max-w-md">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Complete without the review form?</AlertDialogTitle>
+                        <AlertDialogDescription asChild>
+                            <div className="space-y-2 text-sm">
+                                <p>The QC review form is <b>optional</b> for {review.info?.clientName || "this client"}.</p>
+                                {review.touched && review.v.answered > 0 ? (
+                                    <p className="text-amber-700 dark:text-amber-300">
+                                        You started it ({review.v.answered}/{review.info?.template?.points?.length || 10} complete). If you skip, it won&apos;t be saved — finish it to keep your answers.
+                                    </p>
+                                ) : (
+                                    <p>You can save the task as Completed now, or fill in the review first.</p>
+                                )}
+                            </div>
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter className="gap-2 sm:gap-0">
+                        <AlertDialogCancel onClick={() => review.revealErrors()}>Fill review form</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => {
+                                review.setSkipped(true);
+                                setSkipReviewPrompt(false);
+                                handleSave(null, { skipReview: true });
+                            }}
+                        >
+                            Skip &amp; save
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             {/* Error Verification Required Modal */}
             <AlertDialog open={errorVerificationModalOpen} onOpenChange={setErrorVerificationModalOpen}>

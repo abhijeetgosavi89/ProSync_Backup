@@ -408,9 +408,9 @@ export default function EmployeeTaskView({
     };
 
     return (
-        <div className="p-4 space-y-2">
-            {/* Summary & Controls bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 mb-3">
+        <div className="flex flex-col h-full min-h-0 overflow-hidden p-4">
+            {/* Summary & Controls bar (Sticky at top) */}
+            <div className="flex-shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 mb-3">
                 {/* Left: Title & Count */}
                 <div className="flex items-center gap-2.5">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-gray-500 uppercase tracking-widest">
@@ -566,7 +566,9 @@ export default function EmployeeTaskView({
                 </div>
             </div>
 
-            {/* Empty search results message */}
+            {/* Scrollable employee list container */}
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1.5 scrollbar-thin">
+                {/* Empty search results message */}
             {filteredEmployeeData.length === 0 && (
                 <div className="flex flex-col items-center justify-center py-12 text-muted-foreground bg-white dark:bg-gray-900/40 rounded-xl border border-dashed border-gray-200 dark:border-gray-700">
                     <User2 className="w-8 h-8 mb-2 opacity-40" />
@@ -827,6 +829,7 @@ export default function EmployeeTaskView({
                     </div>
                 );
             })}
+            </div>
         </div>
     );
 }

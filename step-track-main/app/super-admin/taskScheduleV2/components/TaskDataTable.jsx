@@ -87,6 +87,7 @@ import {
 import { format, differenceInCalendarDays, startOfDay, parseISO, isAfter, isValid } from "date-fns";
 import { cn } from "@/lib/utils";
 import { getISTStartOfToday } from "@/app/utilities/globalFunctions";
+import { getTaskHighlight, TASK_HIGHLIGHTS, TaskHighlightLegend } from "./taskHighlight";
 import TableRowSkeleton from "./TableRowSkeleton";
 
 // Enhanced Status Badge with better visuals
@@ -1629,36 +1630,8 @@ const TaskDataTable = ({
 
                                     const row = item.row;
                                     const task = row.original;
-                                    const isCompleted = task.draftingStatus === "Completed" || task.draftingStatus === "Delivered";
-                                    const dueDate = task.dueDateByClient || task.dueDate;
-                                    const daysLeft = dueDate ? differenceInCalendarDays(new Date(dueDate), now) : null;
-
-                                    // ✅ Extended Task Logic: Work exists beyond the due date
-                                    const isExtended = !isCompleted && dueDate && (task.employee || []).some(emp =>
-                                        (emp.workLogs || []).some(log => {
-                                            const logDate = startOfDay(new Date(log.date));
-                                            const dueDateObj = startOfDay(new Date(dueDate));
-                                            const h = parseFloat(log.hours) || 0;
-                                            const qh = parseFloat(log.qcHours) || 0;
-                                            return logDate > dueDateObj && (h > 0 || qh > 0);
-                                        })
-                                    );
-
-                                    let rowHighlightClass = "";
-                                    if (!isCompleted) {
-                                        if (daysLeft !== null && daysLeft < 0) {
-                                            rowHighlightClass = "bg-red-100/90 dark:bg-red-900/30 hover:bg-red-200/90 dark:hover:bg-red-900/40 border-l-4 border-l-red-600 shadow-[inset_4px_0_15px_-4px_rgba(220,38,38,0.3)]";
-                                        } else if (task.draftingStatus === "On Hold") {
-                                            rowHighlightClass = "bg-purple-100/90 dark:bg-purple-900/30 hover:bg-purple-200/90 dark:hover:bg-purple-900/40 border-l-4 border-l-purple-600 shadow-[inset_4px_0_15px_-4px_rgba(147,51,234,0.3)]";
-                                        } else if (isExtended) {
-                                            // ✅ Extended Task: Elegant Pink/Magenta
-                                            rowHighlightClass = "bg-pink-100/90 dark:bg-pink-900/30 hover:bg-pink-200/90 dark:hover:bg-pink-900/40 border-l-4 border-l-pink-600 shadow-[inset_4px_0_15px_-4px_rgba(219,39,119,0.3)]";
-                                        } else if (daysLeft === 0) {
-                                            rowHighlightClass = "bg-blue-100/90 dark:bg-blue-900/30 hover:bg-blue-200/90 dark:hover:bg-blue-900/40 border-l-4 border-l-blue-600 shadow-[inset_4px_0_15px_-4px_rgba(37,99,235,0.3)]";
-                                        } else if (task.draftingStatus === "Not Started" || task.draftingStatus === "Pending") {
-                                            rowHighlightClass = "bg-yellow-100/90 dark:bg-yellow-900/30 hover:bg-yellow-200/90 dark:hover:bg-yellow-900/40 border-l-4 border-l-yellow-600 shadow-[inset_4px_0_15px_-4px_rgba(202,138,4,0.3)]";
-                                        }
-                                    }
+                                    // Shared with the Gantt timeline (taskHighlight.js) so colours always match.
+                                    const rowHighlightClass = TASK_HIGHLIGHTS[getTaskHighlight(task, now)]?.row || "";
 
                                     return (
                                         <tr
@@ -1753,24 +1726,9 @@ const TaskDataTable = ({
                     </span>
                 </div>
 
-                {/* Color Legend */}
-                <div className="hidden lg:flex items-center gap-6 px-4 py-2 bg-gray-50/50 dark:bg-gray-800/50 rounded-xl border border-gray-200/50 dark:border-gray-700/50 shadow-sm">
-                    <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full bg-red-600 shadow-[0_0_8px_rgba(220,38,38,0.4)]" />
-                        <span className="text-[11px] font-semibold text-gray-700 dark:text-gray-300">Overdue</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full bg-purple-600 shadow-[0_0_8px_rgba(147,51,234,0.4)]" />
-                        <span className="text-[11px] font-semibold text-gray-700 dark:text-gray-300">On Hold</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full bg-blue-600 shadow-[0_0_8px_rgba(37,99,235,0.4)]" />
-                        <span className="text-[11px] font-semibold text-gray-700 dark:text-gray-300">Due Today</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full bg-yellow-600 shadow-[0_0_8px_rgba(202,138,4,0.4)]" />
-                        <span className="text-[11px] font-semibold text-gray-700 dark:text-gray-300">Not Started</span>
-                    </div>
+                {/* Color Legend — shared with the Gantt timeline */}
+                <div className="hidden lg:flex items-center px-4 py-2 bg-gray-50/50 dark:bg-gray-800/50 rounded-xl border border-gray-200/50 dark:border-gray-700/50 shadow-sm">
+                    <TaskHighlightLegend className="gap-6" />
                 </div>
 
                 <div className="flex items-center gap-1">

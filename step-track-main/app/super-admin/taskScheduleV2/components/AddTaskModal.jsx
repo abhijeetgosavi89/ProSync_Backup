@@ -41,6 +41,7 @@ import LiveEmpHours from "./LiveEmpHours";
 import WorkLogs from "./WorkLogs";
 import { getPermissions } from "@/app/utilities/permissions";
 import debounce from "./debounce";
+import TaskReviewFormDialog from "@/app/components/taskReview/TaskReviewFormDialog";
 
 const PRIORITY = ["High", "Normal", "Low"];
 const DIFFICULTY = ["Easy", "Moderate", "Complex"];
@@ -86,6 +87,14 @@ const AddTaskModal = ({
 
   // ✅ Ref to access WorkLogs save function
   const workLogsSaveRef = useRef(null);
+
+  // 📋 Task Review Form: shown when Status changes to "Completed".
+  const initialStatusRef = useRef(null); // status the task had when the modal opened
+  const [review, setReview] = useState({ open: false, kind: null, required: false });
+  const [reviewErrors, setReviewErrors] = useState(null);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const reviewSubmittedRef = useRef(false);
+  const saveFnsRef = useRef({}); // latest save handlers (avoid stale taskData in the dialog callback)
 
   const [taskData, setTaskData] = useState({
     assignDate: parseDate(format(new Date(), "yyyy-MM-dd")),
@@ -222,6 +231,7 @@ const AddTaskModal = ({
   );
 
   const setupTaskForEditing = (taskFromApi) => {
+    initialStatusRef.current = taskFromApi?.draftingStatus || null;
     // Your existing setupTaskForEditing logic from the table-based modal
     const preparedEmployees = taskFromApi.employee?.map((emp) => {
       const fullEmployeeData =
@@ -288,6 +298,7 @@ const AddTaskModal = ({
   };
 
   const setupTaskForStepEditing = (taskFromApi) => {
+    initialStatusRef.current = taskFromApi?.draftingStatus || null;
     // Setup for step-based editing (WorkLogs interface)
     const orderTypeSet = [...new Set(taskFromApi.orderType)];
 
@@ -477,7 +488,7 @@ const AddTaskModal = ({
     }
   };
 
-  const handleUpdateTask = async () => {
+  const doUpdateTask = async (reviewForm = null) => {
     if (!taskPermissions.canEdit) {
       addToast({
         title: "Access Denied",
@@ -520,6 +531,7 @@ const AddTaskModal = ({
         draftingHours: savedTask?.draftingHours || 0,
         qcHours: savedTask?.qcHours || 0,
         coordinatorId: taskData.coordinatorId,
+        ...(reviewForm ? { reviewForm } : {}),
       };
 
       const res = await PutCall("task", payload, user.token, { suppressErrorToast: true });
@@ -530,6 +542,8 @@ const AddTaskModal = ({
           description: payload.project.projectName,
           color: "success",
         });
+        initialStatusRef.current = payload.draftingStatus;
+        delete payload.reviewForm;
 
         setSavedTask({ ...savedTask, ...payload });
         setHasUnsavedChanges(false);
@@ -554,6 +568,7 @@ const AddTaskModal = ({
       }
     } catch (error) {
       console.error("Error updating task:", error);
+      if (handleReviewError(error, "task")) return false;
       addToast({
         title: "Couldn't update task",
         description:
@@ -562,9 +577,11 @@ const AddTaskModal = ({
         color: "danger",
         timeout: 8000,
       });
+      return false;
     } finally {
       setLoading(false);
     }
+    return true;
   };
 
   // Table-based modal functions
@@ -692,7 +709,7 @@ const AddTaskModal = ({
     }
   };
 
-  const handleUpdateEmployee = async () => {
+  const doUpdateEmployee = async (reviewForm = null) => {
     if (!taskPermissions.canEdit) {
       addToast({
         title: "Access Denied",
@@ -752,6 +769,7 @@ const AddTaskModal = ({
         draftingHours: totalCount.taskHours,
         qcHours: totalCount.qcHours,
         coordinatorId: taskData.coordinatorId,
+        ...(reviewForm ? { reviewForm } : {}),
       };
 
       const res = await PutCall("task", payload, user.token, { suppressErrorToast: true });
@@ -761,6 +779,7 @@ const AddTaskModal = ({
           description: payload.project.projectName,
           color: "success",
         });
+        initialStatusRef.current = payload.draftingStatus;
         onClose();
         if (reLoad) reLoad();
       } else {
@@ -773,6 +792,7 @@ const AddTaskModal = ({
       }
     } catch (error) {
       console.error("Error updating task:", error);
+      if (handleReviewError(error, "employee")) return false;
       addToast({
         title: "Couldn't update task",
         description:
@@ -781,10 +801,90 @@ const AddTaskModal = ({
         color: "danger",
         timeout: 8000,
       });
+      return false;
     } finally {
       setLoading(false);
     }
+    return true;
   };
+
+  // ── 📋 Task Review Form gate ─────────────────────────────────────────
+  saveFnsRef.current = { task: doUpdateTask, employee: doUpdateEmployee };
+
+  const becomingCompleted = (status = taskData.draftingStatus) =>
+    For === "edit" && status === "Completed" && !!initialStatusRef.current && initialStatusRef.current !== "Completed";
+
+  const revertStatus = () => setTaskData((prev) => ({ ...prev, draftingStatus: initialStatusRef.current || prev.draftingStatus }));
+
+  const openReview = async (kind) => {
+    const taskId = taskData.id || employee?._id;
+    if (!taskId) return;
+    try {
+      const res = await GetCall(`task/${taskId}/review-form`, null, user.token, { suppressErrorToast: true });
+      const info = res?.data || {};
+      if (!info.canFill) {
+        addToast({
+          title: "Only QC / Task Leader or a Super Admin can complete this task",
+          description: "Ask the task's QC member or Task Leader to mark it Completed.",
+          color: "warning",
+          timeout: 8000,
+        });
+        revertStatus();
+        return;
+      }
+      reviewSubmittedRef.current = false;
+      setReviewErrors(null);
+      setReview({ open: true, kind, required: !!info.required });
+    } catch (error) {
+      toastApiError(error, "Couldn't open the review form");
+      revertStatus();
+    }
+  };
+
+  /** Server-side review gate errors → reopen the form / show field errors. */
+  const handleReviewError = (error, kind) => {
+    const code = error?.errorCode || error?.response?.data?.errorType;
+    if (!code || !String(code).startsWith("TASK_REVIEW")) return false;
+    const msg = error?.response?.data?.message || error?.userMessage;
+    if (code === "TASK_REVIEW_INVALID") {
+      setReviewErrors(error?.response?.data?.fields || null);
+      addToast({ title: "Please complete the review form", description: msg, color: "warning" });
+    } else if (code === "TASK_REVIEW_REQUIRED") {
+      addToast({ title: "Review form required", description: msg, color: "warning" });
+      openReview(kind);
+    } else {
+      addToast({ title: "Can't mark this task Completed", description: msg, color: "danger", timeout: 8000 });
+      setReview((r) => ({ ...r, open: false }));
+      revertStatus();
+    }
+    return true;
+  };
+
+  const submitReview = async (form) => {
+    setReviewSubmitting(true);
+    const ok = await saveFnsRef.current[review.kind]?.(form);
+    setReviewSubmitting(false);
+    if (ok) {
+      reviewSubmittedRef.current = true;
+      setReview((r) => ({ ...r, open: false }));
+    }
+    return ok;
+  };
+
+  const closeReview = (open) => {
+    if (open) return;
+    setReview((r) => ({ ...r, open: false }));
+    // Closed without completing → the status goes back to what it was.
+    if (!reviewSubmittedRef.current) revertStatus();
+  };
+
+  const onStatusChange = (value, kind, apply) => {
+    apply(value);
+    if (becomingCompleted(value)) openReview(kind);
+  };
+
+  const handleUpdateTask = () => (becomingCompleted() ? openReview("task") : doUpdateTask());
+  const handleUpdateEmployee = () => (becomingCompleted() ? openReview("employee") : doUpdateEmployee());
 
   // Employee handlers for table-based interface
   const handleRemoveEmployee = useCallback((index) => {
@@ -1154,9 +1254,7 @@ const AddTaskModal = ({
                             placeholder="Select Status"
                             size="sm"
                             onChange={(e) => {
-                              handleTaskDataChange({
-                                draftingStatus: e.target.value,
-                              });
+                              onStatusChange(e.target.value, "task", (v) => handleTaskDataChange({ draftingStatus: v }));
                             }}
                             classNames={{
                               label: "text-xs md:text-sm",
@@ -1443,10 +1541,7 @@ const AddTaskModal = ({
                         placeholder="Select Status"
                         size="sm"
                         onChange={(e) => {
-                          setTaskData((prev) => ({
-                            ...prev,
-                            draftingStatus: e.target.value,
-                          }));
+                          onStatusChange(e.target.value, "employee", (v) => setTaskData((prev) => ({ ...prev, draftingStatus: v })));
                         }}
                         classNames={{
                           label: "text-xs md:text-sm",
@@ -2027,6 +2122,18 @@ const AddTaskModal = ({
           }
           getErrorList(data?.clientId);
         }}
+      />
+
+      {/* 📋 Task Review Form — required (or optional) before the task becomes Completed */}
+      <TaskReviewFormDialog
+        open={review.open}
+        onOpenChange={closeReview}
+        taskId={taskData.id || employee?._id}
+        mode="fill"
+        onSubmit={submitReview}
+        onSkip={review.required ? undefined : () => submitReview(null)}
+        submitting={reviewSubmitting}
+        serverErrors={reviewErrors}
       />
     </>
   );

@@ -2,9 +2,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useSelector } from "react-redux";
 import { GetCall, PostCall, PutCall } from "@/app/assets/apicall";
-import { Button, Spinner, Chip, Tooltip, Input, Select, SelectItem, Tabs, Tab, Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Textarea, useDisclosure, Checkbox } from "@heroui/react";
+import { Button, Spinner, Chip, Tooltip, Input, Select, SelectItem, Tabs, Tab, Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Textarea, useDisclosure } from "@heroui/react";
 import { useTheme } from "@/app/components/ThemeProvider";
 import { cn } from "@/lib/utils";
+import { addToast } from "@heroui/toast";
+import { SyncButton, SyncHealthStrip } from "./components/SyncControls";
 
 /**
  * 📊 Attendance Dashboard
@@ -61,8 +63,6 @@ export default function AttendanceDashboard() {
     const [pendingApprovals, setPendingApprovals] = useState([]);
     const [isApprover, setIsApprover] = useState(false);
     const [loading, setLoading] = useState(true);
-    const [syncLoading, setSyncLoading] = useState(false);
-    const [forceRecalculate, setForceRecalculate] = useState(false);
 
     // Regularisation Tab state
     const [regFilter, setRegFilter] = useState("pending");
@@ -92,7 +92,8 @@ export default function AttendanceDashboard() {
     const [actionLoading, setActionLoading] = useState(false);
 
     const isSuperAdmin = user?.userRole === "Super" || user?.userRole === "Super Developer";
-    const isAdmin = isSuperAdmin || user?.userRole === "admin";
+    // HR Access members (see /hr/access) manage attendance too.
+    const isAdmin = isSuperAdmin || user?.userRole === "admin" || !!user?.isHrAccess;
 
     // ========== DATA FETCHING ==========
 
@@ -170,16 +171,19 @@ export default function AttendanceDashboard() {
 
     // ========== ACTIONS ==========
 
-    const handleManualSync = async () => {
+    const [syncTick, setSyncTick] = useState(0);
+    const afterSync = async () => {
+        setSyncTick((n) => n + 1);
+        await Promise.all([fetchTeamData(), fetchMyAttendance(), fetchMySummary()]).catch(() => { });
+    };
+    // One suspicious day from the health strip → resync that day for everyone.
+    const resyncDay = async (date) => {
         if (!user?.token) return;
-        setSyncLoading(true);
         try {
-            await PostCall("biometric/sync-all", { forceRecalculate }, user.token);
-            await fetchTeamData();
-            await fetchMyAttendance();
-            await fetchMySummary();
-        } catch (err) { console.error("Sync error:", err); }
-        setSyncLoading(false);
+            const res = await PostCall("biometric/sync-all", { fromDate: date, toDate: date, forceRecalculate: true }, user.token, { timeout: 600000 });
+            addToast({ title: res?.data?.message || `Resynced ${date}`, color: "success" });
+            await afterSync();
+        } catch (err) { console.error("Resync error:", err); }
     };
 
     const [suggestion, setSuggestion] = useState(null);
@@ -298,33 +302,14 @@ export default function AttendanceDashboard() {
                         onChange={(e) => setSelectedDate(e.target.value)}
                         className="px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-700 dark:text-gray-300"
                     />
-                    {isAdmin && (
-                        <div className="flex items-center gap-2">
-                            <Checkbox 
-                                size="sm" 
-                                color="primary" 
-                                classNames={{ label: "text-xs text-gray-600 dark:text-gray-400" }}
-                                isSelected={forceRecalculate} 
-                                onValueChange={setForceRecalculate}
-                            >
-                                Recalculate All
-                            </Checkbox>
-                            <Button
-                                size="sm"
-                                color="primary"
-                                variant="flat"
-                                isLoading={syncLoading}
-                                onPress={handleManualSync}
-                            >
-                                🔄 Sync Now
-                            </Button>
-                        </div>
-                    )}
+                    {isAdmin && <SyncButton onDone={afterSync} />}
                     <Button size="sm" color="secondary" variant="flat" onPress={onRegOpen}>
                         ✋ Raise Regularisation
                     </Button>
                 </div>
             </div>
+
+            {isAdmin && <SyncHealthStrip refreshKey={syncTick} onResync={resyncDay} />}
 
             {/* Stats Cards */}
             {isAdmin && (

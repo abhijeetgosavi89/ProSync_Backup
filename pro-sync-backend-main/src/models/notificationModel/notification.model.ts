@@ -7,7 +7,7 @@ import mongoose, { Schema, Document } from "mongoose";
 
 export interface INotification extends Document {
     userId: mongoose.Types.ObjectId;
-    type: "error_assigned" | "task_assigned" | "task_due_soon" | "task_overdue" | "task_completed" | "comment_added" | "system" | "task_updated" | "task_status_changed" | "worklog_updated" | "stage_changed" | "task_acknowledged" | "hours_overbudget" | "acknowledgment_reminder" | "bottleneck_warning";
+    type: "error_assigned" | "task_assigned" | "task_due_soon" | "task_overdue" | "task_completed" | "comment_added" | "system" | "task_updated" | "task_status_changed" | "worklog_updated" | "stage_changed" | "task_acknowledged" | "hours_overbudget" | "acknowledgment_reminder" | "bottleneck_warning" | "inventory";
     title: string;
     message: string;
     read: boolean;
@@ -46,6 +46,7 @@ const notificationSchema = new Schema<INotification>(
                 "hours_overbudget",
                 "acknowledgment_reminder",
                 "bottleneck_warning",
+                "inventory",
                 "leave",
                 "info",
                 "warning",

@@ -186,8 +186,7 @@ const requestLoggerMiddleware = (req: LogRequest, res: Response, next: NextFunct
       'x-forwarded-for': req.headers['x-forwarded-for'],
       'x-real-ip': req.headers['x-real-ip']
     },
-    body: req.method !== 'GET' && req.body ? 
-      JSON.stringify(req.body).substring(0, 1000) : undefined
+    body: req.method !== 'GET' && req.body ? safeBody(req.url, req.body) : undefined
   });
 
   // Detect suspicious activity
@@ -270,6 +269,36 @@ const requestLoggerMiddleware = (req: LogRequest, res: Response, next: NextFunct
 
   next();
 };
+
+// ─── Body redaction ────────────────────────────────────────────────
+// Request bodies are written to disk. Never persist credentials or personal data.
+const SENSITIVE_KEYS = new Set([
+  'password', 'newpassword', 'oldpassword', 'confirmpassword', 'otp', 'token', 'refreshtoken',
+  'aadhaar', 'pan', 'bankaccount', 'bankaccountconfirm', 'accountnoenc', 'licensekey', 'productkey',
+  'phone', 'altphone', 'personalemail', 'medicalnotes', 'familynotes',
+]);
+// Routes whose bodies are personal by nature — log that a body existed, not what it was.
+const OMIT_BODY_ROUTES = [/\/hr\//i, /\/login\b/i, /\/change-password\b/i, /\/verify-otp\b/i, /\/send-otp\b/i];
+
+function redact(value: any, depth = 0): any {
+  if (depth > 6 || value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.slice(0, 50).map((v) => redact(v, depth + 1));
+  const out: any = {};
+  for (const [k, v] of Object.entries(value)) {
+    out[k] = SENSITIVE_KEYS.has(k.toLowerCase()) ? '[REDACTED]' : redact(v, depth + 1);
+  }
+  return out;
+}
+
+export function safeBody(url: string, body: any): string | undefined {
+  if (!body || (typeof body === 'object' && !Object.keys(body).length)) return undefined;
+  if (OMIT_BODY_ROUTES.some((r) => r.test(url || ''))) return '[omitted: sensitive route]';
+  try {
+    return JSON.stringify(redact(body)).substring(0, 1000);
+  } catch {
+    return '[unserializable body]';
+  }
+}
 
 export default requestLoggerMiddleware;
 

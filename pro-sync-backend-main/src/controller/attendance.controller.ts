@@ -109,10 +109,23 @@ export const getPunchLogs = async (req: Request, res: Response) => {
 // ========== SETTINGS (Super Admin Only) ==========
 
 /** GET /api/attendance/settings */
+/**
+ * The settings document holds the eSSL Cloud password and this endpoint is
+ * readable by any signed-in user — so the password is always masked on the way out.
+ */
+const ESSL_PASSWORD_MASK = '••••••••';
+const maskSettings = (settings: any) => {
+    const obj = typeof settings?.toObject === 'function' ? settings.toObject() : { ...settings };
+    if (obj?.esslCloud) {
+        obj.esslCloud = { ...obj.esslCloud, hasPassword: !!obj.esslCloud.password, password: obj.esslCloud.password ? ESSL_PASSWORD_MASK : '' };
+    }
+    return obj;
+};
+
 export const getSettings = async (req: Request, res: Response) => {
     try {
         const settings = await AttendanceSettings.getSettings();
-        res.status(200).json({ success: true, settings });
+        res.status(200).json({ success: true, settings: maskSettings(settings) });
     } catch (error: any) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -179,6 +192,31 @@ export const updateRules = async (req: Request, res: Response) => {
         res.status(500).json({ success: false, message: error.message });
     }
 };
+
+/** PUT /api/attendance/settings/essl-cloud */
+export const updateEsslCloudSettings = async (req: Request, res: Response) => {
+    try {
+        const userId = (req as any).userId || (req as any).user?._id;
+        const current: any = await AttendanceSettings.getSettings();
+        const existing = current?.esslCloud?.toObject ? current.esslCloud.toObject() : { ...(current?.esslCloud || {}) };
+        const incoming = { ...(req.body || {}) };
+        // The client only ever sees the mask — sending it back (or nothing) keeps the stored password.
+        if (!incoming.password || incoming.password === ESSL_PASSWORD_MASK) delete incoming.password;
+        delete incoming.hasPassword;
+        // Sync bookkeeping is server-owned; a stale form must not rewind the watermark.
+        for (const k of ['syncedThrough', 'lastCatchUpAt', 'errorStreak', 'alertedFor', 'lastSyncTime', 'lastSyncStatus', 'lastRecordCount', 'lastError']) delete incoming[k];
+        if (incoming.catchUpDays !== undefined) incoming.catchUpDays = Math.min(31, Math.max(1, Number(incoming.catchUpDays) || 3));
+        const settings = await (AttendanceSettings as any).updateSettings(
+            { esslCloud: { ...existing, ...incoming } },
+            userId,
+            'esslCloud'
+        );
+        res.status(200).json({ success: true, settings: maskSettings(settings), message: 'eSSL Cloud settings updated' });
+    } catch (error: any) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 
 // ========== APPROVER MANAGEMENT (Super Admin Only) ==========
 
@@ -486,6 +524,18 @@ export const getAttendanceLogSheet = async (req: Request, res: Response) => {
     } catch (error: any) {
         console.error('Error fetching attendance logsheet:', error);
         logOperationTiming('getAttendanceLogSheet', Date.now() - perfStartedAt, { error: true });
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+/** POST /api/attendance/holidays/apply — re-apply special holidays to attendance (this year, up to today). */
+export const applyHolidays = async (req: Request, res: Response) => {
+    try {
+        const { applyAllHolidaysForYear } = await import('../services/attendanceService');
+        const year = parseInt(String(req.body?.year || new Date().getFullYear()), 10);
+        const result = await applyAllHolidaysForYear(year);
+        res.status(200).json({ success: true, message: `Holidays applied to ${result.dates.length} date(s)`, ...result });
+    } catch (error: any) {
         res.status(500).json({ success: false, message: error.message });
     }
 };

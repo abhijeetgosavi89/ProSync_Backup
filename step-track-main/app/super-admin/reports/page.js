@@ -12,7 +12,8 @@ import {
   GraduationCap,
   BarChart3,
   Sparkles,
-  FileSpreadsheet // Import icon
+  FileSpreadsheet, // Import icon
+  ClipboardCheck
 } from "lucide-react";
 
 // Import report components
@@ -21,6 +22,7 @@ import TaskReport from "./components/TaskReport";
 import AdvancedReports from "./components/AdvancedReports";
 import TaskExtractionReport from "./components/TaskExtractionReport"; // Import new extraction component
 import DailySchedulingReport from "./components/DailySchedulingReport";
+import ReviewFormReport from "./components/ReviewFormReport";
 
 
 
@@ -160,6 +162,14 @@ function Page() {
       icon: <FileSpreadsheet className="w-4 h-4" />,
       component: <TaskExtractionReport />,
       description: "Download detailed multi-sheet Excel reports based on date range"
+    },
+    {
+      key: "qc-review-forms",
+      title: "QC Review Forms",
+      shortTitle: "QC Reviews",
+      icon: <ClipboardCheck className="w-4 h-4" />,
+      component: <ReviewFormReport />,
+      description: "Tasks and their 2nd QC – Rework Cause Verification forms, exported to Excel for a date range"
     },
     {
       key: "custom-reports",

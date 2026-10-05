@@ -1,0 +1,614 @@
+import mongoose from "mongoose";
+import moment from "moment-timezone";
+import Employee from "../../models/employeeModel/employee.model";
+import { SurveyAccess, SurveyTemplate, Survey, SurveyAssignment, SurveyResponse } from "../../models/surveyModel/survey.models";
+import { createNotification } from "../notificationService";
+import { createAuditLog } from "../auditLogService";
+import { sendMail, renderEmailShell } from "../mailer";
+import { encrypt, decrypt, isPiiKeyConfigured } from "../../utils/fieldCrypto";
+import { SYSTEM_TEMPLATES } from "./seed";
+import { cleanAnswers, progressOf, validateSubmission, sanitizeTemplate, checkPairs, computeInsights, questionsOf, Answers } from "./logic";
+
+/**
+ * 360° Survey service. Anonymity rules:
+ *  - SurveyResponse holds answers with NO rater/assignment reference, a random id
+ *    and a day-only date; the assignment's draft is erased on submit.
+ *  - No API returns response data together with a rater.
+ */
+
+const IST = "Asia/Kolkata";
+const APP_URL = (process.env.FRONTEND_URL || process.env.APP_URL || "").replace(/\/$/, "");
+
+export class SurveyError extends Error {
+    constructor(message: string, public status = 400, public fields?: Record<string, string>) { super(message); }
+}
+
+const nameOf = (e: any) => `${e?.firstName || ""} ${e?.lastName || ""}`.trim() || e?.email || "—";
+const isSuperDev = (u: any) => String(u?.userRole || "").toLowerCase() === "super developer";
+const dayIST = (d: Date = new Date()) => moment.tz(d, IST).startOf("day").toDate();
+const oid = (id: any) => { if (!mongoose.isValidObjectId(id)) throw new SurveyError("Invalid id.", 400); return new mongoose.Types.ObjectId(String(id)); };
+const audit = (user: any, action: string, entityId: any, description: string, entityName?: string) =>
+    createAuditLog({
+        entityType: "other", entityId, entityName, action: action as any, actionDescription: description,
+        userId: user?._id, userName: nameOf(user), userEmail: user?.email || "", userRole: user?.userRole,
+    }).catch(() => undefined);
+
+// ═══════════════════════════════════════════════════════════════════════
+// Access
+// ═══════════════════════════════════════════════════════════════════════
+export async function getAccessDoc() {
+    let doc: any = await SurveyAccess.findOne({ key: "survey-access" });
+    if (!doc) doc = await SurveyAccess.create({ key: "survey-access", members: [] });
+    return doc;
+}
+
+export async function isSurveyManager(user: any): Promise<boolean> {
+    if (!user) return false;
+    if (isSuperDev(user)) return true;
+    const doc: any = await SurveyAccess.findOne({ key: "survey-access", "members.employeeId": user._id }).select("_id").lean();
+    return !!doc;
+}
+
+export async function listAccess() {
+    const doc: any = await getAccessDoc();
+    await doc.populate("members.employeeId", "firstName lastName email designation department color initials isDeleted");
+    await doc.populate("members.addedBy", "firstName lastName");
+    return doc.members.filter((m: any) => m.employeeId && !m.employeeId.isDeleted);
+}
+
+export async function addAccess(employeeIds: string[], actor: any) {
+    const doc: any = await getAccessDoc();
+    const have = new Set(doc.members.map((m: any) => String(m.employeeId)));
+    const add = [...new Set((employeeIds || []).map(String))].filter((id) => mongoose.isValidObjectId(id) && !have.has(id));
+    for (const id of add) doc.members.push({ employeeId: id, addedBy: actor?._id, addedAt: new Date() });
+    await doc.save();
+    if (add.length) {
+        audit(actor, "SURVEY_ACCESS_CHANGED", doc._id, `Gave 360° Survey access to ${add.length} user(s)`);
+        await Promise.all(add.map((id) => createNotification({ userId: id, type: "system", title: "📋 360° Survey access", message: "You can now create forms and launch 360° surveys.", metadata: { type: "survey_access", link: "/survey" } }).catch(() => undefined)));
+    }
+    return add.length;
+}
+
+export async function removeAccess(employeeId: string, actor: any) {
+    const doc: any = await getAccessDoc();
+    doc.members = doc.members.filter((m: any) => String(m.employeeId) !== String(employeeId));
+    await doc.save();
+    audit(actor, "SURVEY_ACCESS_CHANGED", doc._id, `Removed 360° Survey access from a user`);
+}
+
+async function managerIds(): Promise<string[]> {
+    const [doc, devs] = await Promise.all([
+        SurveyAccess.findOne({ key: "survey-access" }).lean() as any,
+        Employee.find({ isDeleted: { $ne: true }, userRole: { $regex: /^super developer$/i } }).select("_id").lean(),
+    ]);
+    return [...new Set([...(doc?.members || []).map((m: any) => String(m.employeeId)), ...(devs as any[]).map((e) => String(e._id))])];
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Templates (forms)
+// ═══════════════════════════════════════════════════════════════════════
+let seeding: Promise<void> | null = null;
+export function ensureSeed(): Promise<void> {
+    if (!seeding) {
+        seeding = (async () => {
+            for (const t of SYSTEM_TEMPLATES) {
+                if (await SurveyTemplate.exists({ systemKey: t.systemKey })) continue;
+                await SurveyTemplate.create({ ...t, seriesId: new mongoose.Types.ObjectId(), version: 1, isLatest: true, status: "active" });
+            }
+        })().catch((e) => { seeding = null; throw e; });
+    }
+    return seeding;
+}
+
+export async function listTemplates(includeArchived = false) {
+    await ensureSeed();
+    const q: any = { isLatest: true };
+    if (!includeArchived) q.status = "active";
+    const list: any[] = await SurveyTemplate.find(q).sort({ systemKey: -1, name: 1 }).lean();
+    const usage = await Survey.aggregate([{ $group: { _id: "$templateSnapshot.seriesId", surveys: { $sum: 1 }, live: { $sum: { $cond: [{ $eq: ["$status", "live"] }, 1, 0] } } } }]);
+    const bySeries = new Map(usage.map((u: any) => [String(u._id), u]));
+    return list.map((t) => ({
+        ...t,
+        questionCount: questionsOf(t).length,
+        ratingCount: questionsOf(t).filter((q) => q.type === "rating").length,
+        surveys: bySeries.get(String(t.seriesId))?.surveys || 0,
+        liveSurveys: bySeries.get(String(t.seriesId))?.live || 0,
+    }));
+}
+
+export async function getTemplate(id: string) {
+    const t: any = await SurveyTemplate.findById(oid(id)).lean();
+    if (!t) throw new SurveyError("Form not found.", 404);
+    const versions = await SurveyTemplate.find({ seriesId: t.seriesId }).select("version isLatest updatedAt").sort({ version: -1 }).lean();
+    const used = await Survey.exists({ templateId: t._id, status: { $ne: "draft" } });
+    return { template: t, versions, usedByLaunched: !!used };
+}
+
+export async function saveTemplate(id: string | null, body: any, actor: any) {
+    const v = sanitizeTemplate(body);
+    if (!v.ok) throw new SurveyError(v.errors[0], 400, { form: v.errors.join(" ") });
+    if (!id) {
+        const t = await SurveyTemplate.create({ ...v.clean, seriesId: new mongoose.Types.ObjectId(), version: 1, isLatest: true, createdBy: actor?._id, updatedBy: actor?._id });
+        audit(actor, "SURVEY_TEMPLATE_SAVED", t._id, `Created 360° form “${v.clean.name}”`, v.clean.name);
+        return t;
+    }
+    const cur: any = await SurveyTemplate.findById(oid(id));
+    if (!cur) throw new SurveyError("Form not found.", 404);
+    const usedByLaunched = await Survey.exists({ templateId: cur._id, status: { $ne: "draft" } });
+    if (usedByLaunched) {
+        // Launched surveys keep their snapshot; still start a new version so history stays exact.
+        cur.isLatest = false;
+        await cur.save();
+        const next = await SurveyTemplate.create({ ...v.clean, seriesId: cur.seriesId, systemKey: cur.systemKey, version: cur.version + 1, isLatest: true, createdBy: actor?._id, updatedBy: actor?._id });
+        audit(actor, "SURVEY_TEMPLATE_SAVED", next._id, `Saved 360° form “${v.clean.name}” as version ${next.version}`, v.clean.name);
+        return next;
+    }
+    Object.assign(cur, v.clean, { updatedBy: actor?._id });
+    await cur.save();
+    audit(actor, "SURVEY_TEMPLATE_SAVED", cur._id, `Updated 360° form “${v.clean.name}”`, v.clean.name);
+    return cur;
+}
+
+export async function duplicateTemplate(id: string, actor: any) {
+    const t: any = await SurveyTemplate.findById(oid(id)).lean();
+    if (!t) throw new SurveyError("Form not found.", 404);
+    const { _id, seriesId, systemKey, version, isLatest, createdAt, updatedAt, ...rest } = t;
+    return SurveyTemplate.create({ ...rest, name: `${t.name} (copy)`.slice(0, 150), seriesId: new mongoose.Types.ObjectId(), version: 1, isLatest: true, status: "active", createdBy: actor?._id, updatedBy: actor?._id });
+}
+
+export async function setTemplateStatus(id: string, status: "active" | "archived") {
+    const t = await SurveyTemplate.findByIdAndUpdate(oid(id), { $set: { status } }, { new: true });
+    if (!t) throw new SurveyError("Form not found.", 404);
+    return t;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Surveys (manager side)
+// ═══════════════════════════════════════════════════════════════════════
+const snapPerson = (e: any) => ({ name: nameOf(e), designation: e?.designation || "", department: e?.department || "", color: e?.color || "", initials: e?.initials || "" });
+const endOfDay = (d: string | Date) => moment.tz(typeof d === "string" ? d.slice(0, 10) : d, IST).endOf("day").toDate();
+const startOfDay = (d: string | Date) => moment.tz(typeof d === "string" ? d.slice(0, 10) : d, IST).startOf("day").toDate();
+
+async function counts(surveyIds: any[]) {
+    const agg = await SurveyAssignment.aggregate([
+        { $match: { surveyId: { $in: surveyIds } } },
+        { $group: { _id: { s: "$surveyId", st: "$status" }, n: { $sum: 1 } } },
+    ]);
+    const out = new Map<string, any>();
+    for (const a of agg) {
+        const k = String(a._id.s);
+        const c = out.get(k) || { total: 0, pending: 0, in_progress: 0, submitted: 0, excused: 0 };
+        c[a._id.st] = a.n;
+        c.total += a.n;
+        out.set(k, c);
+    }
+    for (const c of out.values()) {
+        const expected = c.total - c.excused;
+        c.completion = expected ? Math.round((c.submitted / expected) * 100) : 0;
+    }
+    return out;
+}
+
+export async function listSurveys(status?: string) {
+    const q: any = {};
+    if (status && status !== "all") q.status = status;
+    const surveys: any[] = await Survey.find(q).select("-templateSnapshot").populate("createdBy", "firstName lastName").sort({ status: 1, endAt: 1, createdAt: -1 }).limit(300).lean();
+    const c = await counts(surveys.map((s) => s._id));
+    const tplNames = new Map(((await SurveyTemplate.find({ _id: { $in: surveys.map((s) => s.templateId) } }).select("name").lean()) as any[]).map((t) => [String(t._id), t.name]));
+    const now = Date.now();
+    return surveys.map((s) => {
+        const cc = c.get(String(s._id)) || { total: 0, pending: 0, in_progress: 0, submitted: 0, excused: 0, completion: 0 };
+        return {
+            ...s,
+            formName: tplNames.get(String(s.templateId)) || "",
+            counts: cc,
+            overdue: s.status === "live" && new Date(s.endAt).getTime() < now ? cc.pending + cc.in_progress : 0,
+            daysLeft: Math.ceil((new Date(s.endAt).getTime() - now) / 864e5),
+        };
+    });
+}
+
+export async function getSurvey(id: string) {
+    const s: any = await Survey.findById(oid(id)).populate("createdBy", "firstName lastName").lean();
+    if (!s) throw new SurveyError("Survey not found.", 404);
+    const [assignments, c] = await Promise.all([
+        SurveyAssignment.find({ surveyId: s._id }).select("-draft").sort({ "rater.name": 1, "subject.name": 1 }).lean(),
+        counts([s._id]),
+    ]);
+    return { survey: s, assignments, counts: c.get(String(s._id)) || { total: 0, pending: 0, in_progress: 0, submitted: 0, excused: 0, completion: 0 } };
+}
+
+async function loadTemplateSnapshot(templateId: any) {
+    const t: any = await SurveyTemplate.findById(oid(templateId)).lean();
+    if (!t || t.status === "archived") throw new SurveyError("Choose an active form.", 400);
+    const { createdAt, updatedAt, createdBy, updatedBy, isLatest, status, ...snap } = t;
+    return { t, snap };
+}
+
+export async function createSurvey(body: any, actor: any) {
+    const title = String(body.title || "").trim();
+    if (!title) throw new SurveyError("Give the survey a title.", 400, { title: "Required" });
+    if (!body.endAt) throw new SurveyError("Choose an end date.", 400, { endAt: "Required" });
+    const { t, snap } = await loadTemplateSnapshot(body.templateId);
+    const startAt = body.startAt ? startOfDay(body.startAt) : dayIST();
+    const endAt = endOfDay(body.endAt);
+    if (endAt < startAt) throw new SurveyError("The end date is before the start date.", 400, { endAt: "Before start" });
+    const s = await Survey.create({
+        title, instructions: String(body.instructions || "").slice(0, 2000),
+        templateId: t._id, templateSnapshot: snap, startAt, endAt,
+        reminderPlan: Array.isArray(body.reminderPlan) ? body.reminderPlan.map(Number).filter((n: number) => Number.isInteger(n) && n >= -1 && n <= 30) : [3, 1, 0, -1],
+        allowLate: !!body.allowLate, status: "draft", createdBy: actor?._id,
+    });
+    if (Array.isArray(body.pairs)) await setPairs(String(s._id), body.pairs, actor);
+    return s;
+}
+
+export async function updateSurvey(id: string, body: any, actor: any) {
+    const s: any = await Survey.findById(oid(id));
+    if (!s) throw new SurveyError("Survey not found.", 404);
+    if (["closed", "cancelled"].includes(s.status) && !body.reopen) throw new SurveyError("This survey is closed.", 409);
+    if (body.title !== undefined) s.title = String(body.title).trim().slice(0, 150) || s.title;
+    if (body.instructions !== undefined) s.instructions = String(body.instructions).slice(0, 2000);
+    if (body.allowLate !== undefined) s.allowLate = !!body.allowLate;
+    if (Array.isArray(body.reminderPlan)) s.reminderPlan = body.reminderPlan.map(Number).filter((n: number) => Number.isInteger(n) && n >= -1 && n <= 30);
+    if (s.status === "draft") {
+        if (body.templateId && String(body.templateId) !== String(s.templateId)) {
+            const { t, snap } = await loadTemplateSnapshot(body.templateId);
+            s.templateId = t._id; s.templateSnapshot = snap;
+        }
+        if (body.startAt) s.startAt = startOfDay(body.startAt);
+    }
+    if (body.endAt) {
+        const e = endOfDay(body.endAt);
+        if (e < s.startAt) throw new SurveyError("The end date is before the start date.", 400);
+        const extended = s.endAt && e > s.endAt;
+        s.endAt = e;
+        if (extended && s.status === "live") {
+            audit(actor, "SURVEY_EXTENDED", s._id, `Extended “${s.title}” to ${moment.tz(e, IST).format("D MMM YYYY")}`, s.title);
+            await notifyRaters(s, "pendingOnly", `⏳ Deadline extended: ${s.title}`, `You now have until ${moment.tz(e, IST).format("D MMM")} to submit.`);
+        }
+    }
+    await s.save();
+    return s;
+}
+
+/** Replace pairs (draft) or add/remove not-yet-submitted pairs (live). */
+export async function setPairs(id: string, pairs: any[], actor: any) {
+    const s: any = await Survey.findById(oid(id));
+    if (!s) throw new SurveyError("Survey not found.", 404);
+    if (["closed", "cancelled"].includes(s.status)) throw new SurveyError("This survey is closed.", 409);
+    const { clean, rejected } = checkPairs(pairs);
+    const ids = [...new Set(clean.flatMap((p) => [p.raterId, p.subjectId]))].filter((x) => mongoose.isValidObjectId(x));
+    const emps: any[] = await Employee.find({ _id: { $in: ids }, isDeleted: { $ne: true } }).select("firstName lastName email designation department color initials").lean();
+    const byId = new Map(emps.map((e) => [String(e._id), e]));
+    const valid = clean.filter((p) => byId.has(p.raterId) && byId.has(p.subjectId));
+    const inactive = clean.length - valid.length;
+
+    const existing: any[] = await SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId status").lean();
+    const want = new Set(valid.map((p) => `${p.raterId}|${p.subjectId}`));
+    const have = new Map(existing.map((a) => [`${a.raterId}|${a.subjectId}`, a]));
+
+    // Remove pairs no longer wanted — never a submitted one (its response is already anonymous).
+    const toRemove = existing.filter((a) => !want.has(`${a.raterId}|${a.subjectId}`) && a.status !== "submitted");
+    const keptSubmitted = existing.filter((a) => !want.has(`${a.raterId}|${a.subjectId}`) && a.status === "submitted").length;
+    if (toRemove.length) await SurveyAssignment.deleteMany({ _id: { $in: toRemove.map((a) => a._id) } });
+
+    const toAdd = valid.filter((p) => !have.has(`${p.raterId}|${p.subjectId}`));
+    if (toAdd.length) {
+        await SurveyAssignment.insertMany(toAdd.map((p) => ({
+            surveyId: s._id, raterId: p.raterId, subjectId: p.subjectId,
+            rater: snapPerson(byId.get(p.raterId)), subject: snapPerson(byId.get(p.subjectId)),
+        })), { ordered: false }).catch((e) => { if (e?.code !== 11000 && !e?.writeErrors) throw e; });
+    }
+    if (s.status === "live" && toAdd.length) {
+        const raters = [...new Set(toAdd.map((p) => p.raterId))];
+        await notifyRaters(s, raters, `📝 New feedback to give: ${s.title}`, `Please complete it by ${moment.tz(s.endAt, IST).format("D MMM")}.`);
+    }
+    if (toAdd.length || toRemove.length) audit(actor, "SURVEY_PAIRS_CHANGED", s._id, `Pairs for “${s.title}”: +${toAdd.length} / −${toRemove.length}`, s.title);
+    return { added: toAdd.length, removed: toRemove.length, keptSubmitted, rejected: [...rejected, ...(inactive ? [{ raterId: "", subjectId: "", reason: `${inactive} inactive/unknown employee(s)` }] : [])] };
+}
+
+/** Notify raters (in-app + one email each), grouped so each person gets one message. */
+async function notifyRaters(s: any, who: "all" | "pendingOnly" | string[], title: string, message: string) {
+    const q: any = { surveyId: s._id };
+    if (who === "pendingOnly") q.status = { $in: ["pending", "in_progress"] };
+    else if (Array.isArray(who)) { q.raterId = { $in: who }; q.status = { $in: ["pending", "in_progress"] }; }
+    const list: any[] = await SurveyAssignment.find(q).select("raterId subject").lean();
+    const byRater = new Map<string, string[]>();
+    for (const a of list) { const k = String(a.raterId); if (!byRater.has(k)) byRater.set(k, []); byRater.get(k)!.push(a.subject?.name || ""); }
+    const emps: any[] = await Employee.find({ _id: { $in: [...byRater.keys()] } }).select("email firstName").lean();
+    const email = new Map(emps.map((e) => [String(e._id), e]));
+    const due = moment.tz(s.endAt, IST).format("dddd, D MMM YYYY");
+    await Promise.all([...byRater.entries()].map(async ([raterId, subjects]) => {
+        await createNotification({
+            userId: raterId, type: "system", title,
+            message: `${message} ${subjects.length} ${subjects.length === 1 ? "person" : "people"}: ${subjects.slice(0, 4).join(", ")}${subjects.length > 4 ? "…" : ""}.`,
+            metadata: { type: "survey", surveyId: s._id, link: "/survey/my" },
+        }).catch(() => undefined);
+        const e = email.get(raterId);
+        if (e?.email) {
+            sendMail({
+                to: [e.email],
+                subject: title.replace(/^\S+\s/, ""),
+                html: renderEmailShell({
+                    title: s.title,
+                    bodyHtml: `<p>Hi ${e.firstName || ""},</p><p>${message}</p><p>You are giving feedback on: <b>${subjects.join(", ")}</b>.</p><p>Due: <b>${due}</b>. Your answers are <b>anonymous</b>. You can save and finish later.</p>${APP_URL ? `<p><a href="${APP_URL}/survey/my">Open my surveys →</a></p>` : "<p>Open ProSync → My Surveys.</p>"}`,
+                }),
+            }).catch(() => undefined);
+        }
+    }));
+    return byRater.size;
+}
+
+export async function launch(id: string, actor: any) {
+    const s: any = await Survey.findById(oid(id));
+    if (!s) throw new SurveyError("Survey not found.", 404);
+    if (s.status !== "draft") throw new SurveyError("Only a draft can be launched.", 409);
+    const n = await SurveyAssignment.countDocuments({ surveyId: s._id });
+    if (!n) throw new SurveyError("Add at least one rater → person pair before launching.", 400);
+    if (s.endAt < new Date()) throw new SurveyError("The end date has passed — choose a later date.", 400);
+    // Freeze the latest copy of the form at launch.
+    const { snap } = await loadTemplateSnapshot(s.templateId);
+    s.templateSnapshot = snap;
+    s.status = "live";
+    s.launchedAt = new Date();
+    s.launchedBy = actor?._id;
+    await s.save();
+    const raters = await notifyRaters(s, "all", `📝 360° feedback: ${s.title}`, `Your feedback has been requested. Please complete it by ${moment.tz(s.endAt, IST).format("D MMM")}.`);
+    audit(actor, "SURVEY_LAUNCHED", s._id, `Launched “${s.title}” to ${raters} rater(s), ${n} pair(s)`, s.title);
+    return { survey: s, raters, pairs: n };
+}
+
+export async function remind(id: string, actor: any, assignmentIds?: string[]) {
+    const s: any = await Survey.findById(oid(id));
+    if (!s || s.status !== "live") throw new SurveyError("Only a live survey can send reminders.", 409);
+    const q: any = { surveyId: s._id, status: { $in: ["pending", "in_progress"] } };
+    if (assignmentIds?.length) q._id = { $in: assignmentIds.filter((x) => mongoose.isValidObjectId(x)) };
+    // 12 h throttle per assignment so nobody is spammed by repeated clicks.
+    q.$or = [{ lastRemindedAt: null }, { lastRemindedAt: { $lt: new Date(Date.now() - 12 * 3600_000) } }];
+    const list: any[] = await SurveyAssignment.find(q).select("raterId").lean();
+    if (!list.length) return { reminded: 0, message: "Everyone selected was reminded in the last 12 hours." };
+    const raters = [...new Set(list.map((a) => String(a.raterId)))];
+    const late = s.endAt < new Date();
+    await notifyRaters(s, raters, late ? `⚠️ Overdue: ${s.title}` : `⏰ Reminder: ${s.title}`, late ? "This feedback is overdue — please complete it as soon as possible." : `Please complete your feedback by ${moment.tz(s.endAt, IST).format("D MMM")}.`);
+    await SurveyAssignment.updateMany({ _id: { $in: list.map((a) => a._id) } }, { $set: { lastRemindedAt: new Date() } });
+    s.lastBulkRemindAt = new Date();
+    await s.save();
+    audit(actor, "SURVEY_REMINDED", s._id, `Reminded ${raters.length} rater(s) for “${s.title}”`, s.title);
+    return { reminded: raters.length };
+}
+
+export async function excuse(assignmentId: string, excused: boolean, actor: any) {
+    const a: any = await SurveyAssignment.findById(oid(assignmentId));
+    if (!a) throw new SurveyError("Not found.", 404);
+    if (a.status === "submitted") throw new SurveyError("Already submitted.", 409);
+    a.status = excused ? "excused" : a.progress > 0 ? "in_progress" : "pending";
+    if (excused) a.draft = null;
+    await a.save();
+    return a;
+}
+
+export async function setStatus(id: string, status: "closed" | "cancelled" | "live", actor: any) {
+    const s: any = await Survey.findById(oid(id));
+    if (!s) throw new SurveyError("Survey not found.", 404);
+    if (status === "live") {
+        if (s.status !== "closed") throw new SurveyError("Only a closed survey can be reopened.", 409);
+        if (s.endAt < new Date()) throw new SurveyError("Extend the end date before reopening.", 400);
+    }
+    s.status = status;
+    if (status === "closed") s.closedAt = new Date();
+    await s.save();
+    audit(actor, status === "closed" ? "SURVEY_CLOSED" : status === "cancelled" ? "SURVEY_CLOSED" : "SURVEY_LAUNCHED", s._id, `${status === "live" ? "Reopened" : status === "closed" ? "Closed" : "Cancelled"} “${s.title}”`, s.title);
+    return s;
+}
+
+export async function releaseResults(id: string, release: boolean, actor: any) {
+    const s: any = await Survey.findById(oid(id));
+    if (!s) throw new SurveyError("Survey not found.", 404);
+    if (release && s.status === "draft") throw new SurveyError("Launch the survey first.", 409);
+    s.resultsReleased = release;
+    s.releasedAt = release ? new Date() : undefined;
+    await s.save();
+    audit(actor, "SURVEY_RELEASED", s._id, `${release ? "Released" : "Withdrew"} results of “${s.title}”`, s.title);
+    if (release) {
+        const subjects: string[] = (await SurveyResponse.distinct("subjectId", { surveyId: s._id })).map(String);
+        await Promise.all(subjects.map((uid) => createNotification({ userId: uid, type: "system", title: "📊 Your 360° feedback is ready", message: `Results for “${s.title}” are now available.`, metadata: { type: "survey_results", link: "/survey/my/results" } }).catch(() => undefined)));
+    }
+    return s;
+}
+
+export async function copySurvey(id: string, actor: any) {
+    const s: any = await Survey.findById(oid(id)).lean();
+    if (!s) throw new SurveyError("Survey not found.", 404);
+    const pairs: any[] = await SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId").lean();
+    const days = Math.max(1, Math.round((new Date(s.endAt).getTime() - new Date(s.startAt).getTime()) / 864e5));
+    const created: any = await createSurvey({
+        title: `${s.title} (copy)`.slice(0, 150), instructions: s.instructions, templateId: s.templateId,
+        startAt: moment.tz(IST).format("YYYY-MM-DD"), endAt: moment.tz(IST).add(days, "days").format("YYYY-MM-DD"),
+        reminderPlan: s.reminderPlan, allowLate: s.allowLate,
+        pairs: pairs.map((p) => ({ raterId: String(p.raterId), subjectId: String(p.subjectId) })),
+    }, actor);
+    created.copiedFrom = s._id;
+    await created.save();
+    return created;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Rater side
+// ═══════════════════════════════════════════════════════════════════════
+const acceptingAnswers = (s: any) => s.status === "live" && (s.allowLate || new Date(s.endAt).getTime() >= Date.now());
+
+export async function myAssignments(userId: string) {
+    const list: any[] = await SurveyAssignment.find({ raterId: userId, status: { $ne: "excused" } }).select("-draft").sort({ createdAt: -1 }).limit(200).lean();
+    const surveys: any[] = await Survey.find({ _id: { $in: [...new Set(list.map((a) => String(a.surveyId)))] }, status: { $in: ["live", "closed"] } })
+        .select("title instructions endAt status allowLate templateSnapshot.name templateSnapshot.subjectLabel templateSnapshot.sections").lean();
+    const byId = new Map(surveys.map((s) => [String(s._id), s]));
+    const now = Date.now();
+    return list.filter((a) => byId.has(String(a.surveyId))).map((a) => {
+        const s = byId.get(String(a.surveyId));
+        const qCount = questionsOf(s.templateSnapshot).length;
+        return {
+            _id: a._id, status: a.status, progress: a.progress, lastSavedAt: a.lastSavedAt, submittedAt: a.submittedAt,
+            subject: a.subject, subjectId: a.subjectId,
+            survey: { _id: s._id, title: s.title, endAt: s.endAt, status: s.status, formName: s.templateSnapshot?.name, subjectLabel: s.templateSnapshot?.subjectLabel, questionCount: qCount },
+            open: a.status !== "submitted" && acceptingAnswers(s),
+            overdue: a.status !== "submitted" && new Date(s.endAt).getTime() < now,
+            daysLeft: Math.ceil((new Date(s.endAt).getTime() - now) / 864e5),
+        };
+    });
+}
+
+export async function myPendingSummary(userId: string) {
+    const list = (await myAssignments(userId)).filter((a) => a.open);
+    const soonest = list.reduce((m: any, a) => (!m || new Date(a.survey.endAt) < new Date(m) ? a.survey.endAt : m), null);
+    return { pending: list.length, inProgress: list.filter((a) => a.status === "in_progress").length, overdue: list.filter((a) => a.overdue).length, soonestDue: soonest, items: list.slice(0, 8) };
+}
+
+async function ownAssignment(id: string, user: any) {
+    const a: any = await SurveyAssignment.findById(oid(id));
+    if (!a || String(a.raterId) !== String(user?._id)) throw new SurveyError("This survey isn't assigned to you.", 404);
+    const s: any = await Survey.findById(a.surveyId).lean();
+    if (!s || !["live", "closed"].includes(s.status)) throw new SurveyError("This survey isn't available.", 404);
+    return { a, s };
+}
+
+export async function getMyAssignment(id: string, user: any) {
+    const { a, s } = await ownAssignment(id, user);
+    const subj: any = await Employee.findById(a.subjectId).select("firstName lastName designation department color initials").lean();
+    return {
+        assignment: { _id: a._id, status: a.status, progress: a.progress, lastSavedAt: a.lastSavedAt, submittedAt: a.submittedAt, subject: { ...a.subject, ...(subj ? snapPerson(subj) : {}) } },
+        survey: { _id: s._id, title: s.title, instructions: s.instructions, endAt: s.endAt, status: s.status, allowLate: s.allowLate },
+        template: s.templateSnapshot,
+        // Submitted answers are anonymous and not kept on the assignment.
+        answers: a.status === "submitted" ? null : a.draft || {},
+        open: a.status !== "submitted" && a.status !== "excused" && acceptingAnswers(s),
+    };
+}
+
+export async function saveDraft(id: string, user: any, input: any) {
+    const { a, s } = await ownAssignment(id, user);
+    if (a.status === "submitted") throw new SurveyError("Already submitted.", 409);
+    if (a.status === "excused") throw new SurveyError("You were excused from this feedback.", 409);
+    if (!acceptingAnswers(s)) throw new SurveyError("This survey is closed for answers.", 409);
+    const answers = cleanAnswers(s.templateSnapshot, input);
+    const p = progressOf(s.templateSnapshot, answers);
+    a.draft = answers;
+    a.progress = p.percent;
+    a.status = "in_progress";
+    a.startedAt = a.startedAt || new Date();
+    a.lastSavedAt = new Date();
+    a.markModified("draft");
+    await a.save();
+    return { progress: p, lastSavedAt: a.lastSavedAt };
+}
+
+export async function submit(id: string, user: any, input: any) {
+    const { a, s } = await ownAssignment(id, user);
+    if (a.status === "submitted") throw new SurveyError("Already submitted.", 409);
+    if (a.status === "excused") throw new SurveyError("You were excused from this feedback.", 409);
+    if (!acceptingAnswers(s)) throw new SurveyError("This survey is closed for answers.", 409);
+    const answers = cleanAnswers(s.templateSnapshot, input);
+    const v = validateSubmission(s.templateSnapshot, answers);
+    if (!v.ok) throw new SurveyError("Please answer every required question.", 400, v.errors);
+
+    const json = JSON.stringify(answers);
+    const encrypted = isPiiKeyConfigured();
+    const response: any = await SurveyResponse.create({
+        surveyId: s._id, subjectId: a.subjectId,
+        payload: encrypted ? encrypt(json) : json, encrypted,
+        submittedOn: dayIST(),
+    });
+    // Claim the assignment; if someone else submitted meanwhile, undo our response.
+    const claimed = await SurveyAssignment.updateOne(
+        { _id: a._id, status: { $in: ["pending", "in_progress"] } },
+        { $set: { status: "submitted", submittedAt: dayIST(), lastSavedAt: dayIST(), progress: 100, draft: null } }
+    );
+    if (!claimed.modifiedCount) {
+        await SurveyResponse.deleteOne({ _id: response._id });
+        throw new SurveyError("Already submitted.", 409);
+    }
+    const next: any = await SurveyAssignment.findOne({ raterId: user._id, status: { $in: ["pending", "in_progress"] }, surveyId: s._id }).select("_id subject").lean();
+    return { submitted: true, next: next ? { _id: next._id, subject: next.subject } : null };
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Insights
+// ═══════════════════════════════════════════════════════════════════════
+export async function loadResponses(surveyId: any, subjectId?: string) {
+    const q: any = { surveyId };
+    if (subjectId) q.subjectId = subjectId;
+    const rows: any[] = await SurveyResponse.find(q).lean();
+    return rows.map((r) => {
+        let answers: Answers = {};
+        try { answers = JSON.parse(r.encrypted ? decrypt(r.payload) : r.payload); } catch { /* unreadable → skip */ }
+        return { subjectId: String(r.subjectId), submittedOn: r.submittedOn, answers };
+    });
+}
+
+export async function insights(id: string) {
+    const s: any = await Survey.findById(oid(id)).lean();
+    if (!s) throw new SurveyError("Survey not found.", 404);
+    const responses = await loadResponses(s._id);
+    const subjectIds = [...new Set([...responses.map((r) => r.subjectId), ...((await SurveyAssignment.distinct("subjectId", { surveyId: s._id })) as any[]).map(String)])];
+    const emps: any[] = await Employee.find({ _id: { $in: subjectIds } }).select("firstName lastName designation department color initials").lean();
+    const subjects = new Map(emps.map((e) => [String(e._id), { _id: e._id, ...snapPerson(e) }]));
+    const c = (await counts([s._id])).get(String(s._id));
+    return { survey: { _id: s._id, title: s.title, status: s.status, endAt: s.endAt, resultsReleased: s.resultsReleased }, template: s.templateSnapshot, counts: c, ...computeInsights(s.templateSnapshot, responses, subjects) };
+}
+
+/** A person's own results — released surveys only, never who answered. */
+export async function myResults(userId: string) {
+    const surveyIds = (await SurveyResponse.distinct("surveyId", { subjectId: userId })) as any[];
+    const surveys: any[] = await Survey.find({ _id: { $in: surveyIds }, resultsReleased: true }).sort({ releasedAt: -1 }).lean();
+    const out = [];
+    for (const s of surveys) {
+        const [mine, all] = await Promise.all([loadResponses(s._id, userId), loadResponses(s._id)]);
+        const me = computeInsights(s.templateSnapshot, mine).people[0];
+        const company = computeInsights(s.templateSnapshot, all);
+        if (!me) continue;
+        out.push({
+            survey: { _id: s._id, title: s.title, releasedAt: s.releasedAt, endAt: s.endAt, formName: s.templateSnapshot?.name },
+            scale: s.templateSnapshot?.ratingScale || [],
+            responses: me.responses, overall: me.overall, overallLabel: me.overallLabel, companyAvg: company.companyAvg,
+            sections: me.sections, top: me.top, bottom: me.bottom, distribution: me.distribution, choices: me.choices, comments: me.comments,
+            lowSample: me.lowSample,
+        });
+    }
+    return out;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Cron: reminders + auto-close
+// ═══════════════════════════════════════════════════════════════════════
+export async function runSurveyCron(): Promise<{ reminded: number; closed: number }> {
+    const now = moment.tz(IST);
+    let reminded = 0, closed = 0;
+    const live: any[] = await Survey.find({ status: "live" }).lean();
+    for (const s of live) {
+        const end = moment.tz(s.endAt, IST);
+        if (now.isAfter(end) && !s.allowLate) {
+            await Survey.updateOne({ _id: s._id }, { $set: { status: "closed", closedAt: new Date() } });
+            closed++;
+            const c = (await counts([s._id])).get(String(s._id));
+            const ids = await managerIds();
+            await Promise.all(ids.map((uid) => createNotification({ userId: uid, type: "system", title: `📋 Survey closed: ${s.title}`, message: `Completion ${c?.completion ?? 0}% (${c?.submitted ?? 0}/${(c?.total ?? 0) - (c?.excused ?? 0)}). Insights and Excel export are ready.`, metadata: { type: "survey", link: `/survey/${s._id}` } }).catch(() => undefined)));
+            continue;
+        }
+        const daysLeft = end.clone().startOf("day").diff(now.clone().startOf("day"), "days");
+        const plan: number[] = s.reminderPlan?.length ? s.reminderPlan : [3, 1, 0, -1];
+        let bucket: string | null = null;
+        if (daysLeft > 0 && plan.includes(daysLeft)) bucket = `d${daysLeft}`;
+        else if (daysLeft === 0 && plan.includes(0)) bucket = "due";
+        else if (daysLeft < 0 && plan.includes(-1)) bucket = `late:${now.format("YYYY-MM-DD")}`;
+        if (!bucket) continue;
+        const key = `${end.format("YYYY-MM-DD")}:${bucket}`;
+        const due: any[] = await SurveyAssignment.find({ surveyId: s._id, status: { $in: ["pending", "in_progress"] }, remindedFor: { $ne: key } }).select("raterId").lean();
+        if (!due.length) continue;
+        const raters = [...new Set(due.map((a) => String(a.raterId)))];
+        const msg = daysLeft > 0 ? `Due in ${daysLeft} day${daysLeft === 1 ? "" : "s"} (${end.format("D MMM")}).` : daysLeft === 0 ? "Due today." : "This feedback is overdue — please complete it now.";
+        await notifyRaters(s, raters, daysLeft < 0 ? `⚠️ Overdue: ${s.title}` : `⏰ Reminder: ${s.title}`, msg);
+        await SurveyAssignment.updateMany({ _id: { $in: due.map((a) => a._id) } }, { $addToSet: { remindedFor: key }, $set: { lastRemindedAt: new Date() } });
+        reminded += raters.length;
+    }
+    return { reminded, closed };
+}

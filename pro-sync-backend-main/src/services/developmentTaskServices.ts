@@ -189,8 +189,9 @@ export const updateEmployeeWorkLogs = async (
         }
       }
 
-      const sets: { [key: string]: any } = {};
-      const pushes: any[] = [];
+      // Clone employee's workLog array for safe in-memory updates
+      const currentWorkLog: any[] = Array.isArray(freshEmpData.workLog) ? [...freshEmpData.workLog] : [];
+      let hasEmpChanges = false;
 
       for (const dateStr of uniqueDates) {
         const key = `${empId}_${dateStr}`;
@@ -218,16 +219,14 @@ export const updateEmployeeWorkLogs = async (
         let existingLogIndex = -1;
         const targetDateIST = moment.tz(dateStr, 'Asia/Kolkata').startOf('day').toDate();
 
-        if (freshEmpData.workLog && Array.isArray(freshEmpData.workLog)) {
-          for (let i = 0; i < freshEmpData.workLog.length; i++) {
-            const log = freshEmpData.workLog[i];
-            if (log?.date) {
-              const logDateStr = moment(log.date).tz('Asia/Kolkata').format('YYYY-MM-DD');
-              if (logDateStr === dateStr) {
-                existingLogIndex = i;
-                currentAvailable = parseFloat(String(log.totalHours || 0));
-                break;
-              }
+        for (let i = 0; i < currentWorkLog.length; i++) {
+          const log = currentWorkLog[i];
+          if (log?.date) {
+            const logDateStr = moment(log.date).tz('Asia/Kolkata').format('YYYY-MM-DD');
+            if (logDateStr === dateStr) {
+              existingLogIndex = i;
+              currentAvailable = parseFloat(String(log.totalHours || 0));
+              break;
             }
           }
         }
@@ -257,10 +256,16 @@ export const updateEmployeeWorkLogs = async (
           break;
         }
 
+        const safeHours = Math.max(0, Math.min(9, updatedHours));
         if (existingLogIndex !== -1) {
-          sets[`workLog.${existingLogIndex}.totalHours`] = Math.max(0, Math.min(9, updatedHours));
+          currentWorkLog[existingLogIndex] = {
+            ...currentWorkLog[existingLogIndex],
+            totalHours: safeHours
+          };
+          hasEmpChanges = true;
         } else {
-          pushes.push({ date: targetDateIST, totalHours: Math.max(0, Math.min(9, updatedHours)) });
+          currentWorkLog.push({ date: targetDateIST, totalHours: safeHours });
+          hasEmpChanges = true;
         }
       }
 
@@ -268,17 +273,17 @@ export const updateEmployeeWorkLogs = async (
         break; // Stop processing further employees if there's a validation error
       }
 
-      // If updates exist for this employee, prepare the bulk operation
-      if (Object.keys(sets).length > 0 || pushes.length > 0) {
-        const updateDoc: any = { $set: { ...sets, updatedAt: new Date() } };
-        if (pushes.length > 0) {
-          updateDoc.$push = { workLog: { $each: pushes } };
-        }
-
+      // If updates exist for this employee, prepare the bulk operation (100% collision-free)
+      if (hasEmpChanges) {
         bulkOps.push({
           updateOne: {
             filter: { _id: new mongoose.Types.ObjectId(employee._id) },
-            update: updateDoc
+            update: {
+              $set: {
+                workLog: currentWorkLog,
+                updatedAt: new Date()
+              }
+            }
           }
         });
       }

@@ -7,20 +7,18 @@ import mongoose from 'mongoose';
  * Compound unique index on (employeeId, date) ensures one record per employee per day.
  */
 
-const ATTENDANCE_STATUSES = ['present', 'absent', 'half_day', 'late', 'on_leave', 'holiday', 'weekend', 'regularised', 'short_leave', 'holiday_work'];
+const ATTENDANCE_STATUSES = ['present', 'absent', 'half_day', 'late', 'on_leave', 'holiday', 'weekend', 'regularised', 'short_leave', 'holiday_work', 'wo_work'];
 
 const attendanceRecordSchema = new mongoose.Schema({
     employeeId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'employees',
-        required: [true, 'Employee ID is required'],
-        index: true
+        required: [true, 'Employee ID is required']
     },
     // Date normalized to midnight (UTC)
     date: {
         type: Date,
-        required: [true, 'Date is required'],
-        index: true
+        required: [true, 'Date is required']
     },
     // First and last punch times
     firstPunch: {
@@ -84,14 +82,12 @@ const attendanceRecordSchema = new mongoose.Schema({
             values: ATTENDANCE_STATUSES,
             message: '{VALUE} is not a valid attendance status'
         },
-        default: 'absent',
-        index: true
+        default: 'absent'
     },
     // Late tracking
     isLate: {
         type: Boolean,
-        default: false,
-        index: true
+        default: false
     },
     lateByMinutes: {
         type: Number,
@@ -189,7 +185,6 @@ attendanceRecordSchema.index({ employeeId: 1, date: 1 }, { unique: true });
 // Common query patterns
 attendanceRecordSchema.index({ date: -1 });
 attendanceRecordSchema.index({ status: 1, date: -1 });
-attendanceRecordSchema.index({ employeeId: 1, date: -1 });
 attendanceRecordSchema.index({ isLate: 1, date: -1 });
 attendanceRecordSchema.index({ isRegularised: 1 });
 

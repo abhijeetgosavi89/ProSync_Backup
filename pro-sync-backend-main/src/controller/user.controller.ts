@@ -361,7 +361,7 @@ export const getUser = async (req: Request, res: Response) => {
 
     const user = await getUserById(id);
 
-    if (!user) {
+    if (!user || user === "User not found") {
       res.status(404).json({
         success: false,
         message: "User not found",

@@ -26,12 +26,23 @@ import {
     sendNotificationController,
     sendBatchNotificationController,
     snoozeNotification,
+    triggerTestReminderController,
 } from "../controller/notification.controller";
 import { authMiddleware } from "../middleware/authMiddleware";
 import requestLoggerMiddleware from "../middleware/requestLogger";
 import { afterAuditMiddleware, beforeAuditMiddleware } from "../middleware/auditMiddleware";
 
 const NotificationRouter = Router();
+
+// ============================================
+// TEST REMINDER ROUTE (Immediate & Scheduled Dual-Channel)
+// ============================================
+NotificationRouter.post(
+    ["/notification/test-reminder", "/notifications/test-reminder"],
+    requestLoggerMiddleware,
+    authMiddleware,
+    triggerTestReminderController
+);
 
 // ============================================
 // EXISTING ROUTES - Matching Your Old Paths (MUST COME FIRST)

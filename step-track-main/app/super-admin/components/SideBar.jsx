@@ -73,6 +73,43 @@ const MenuIcons = {
       <circle cx="12" cy="12" r="2" />
     </svg>
   ),
+  Inventory: () => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path d="M21 8l-9-5-9 5 9 5 9-5z" />
+      <path d="M3 8v8l9 5 9-5V8" />
+      <path d="M12 13v8" />
+    </svg>
+  ),
+  HR: () => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth="1.5">
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c.8-3.4 3.4-5.5 6.5-5.5s5.7 2.1 6.5 5.5" />
+      <path d="M16 4.5l1.5 1.5L21 2.5" />
+      <path d="M16.5 11.5h4.5M16.5 15h4.5" />
+    </svg>
+  ),
+  MyAssets: () => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth="1.5">
+      <rect x="3" y="4" width="18" height="12" rx="1.5" />
+      <path d="M8 20h8M12 16v4" />
+    </svg>
+  ),
+  Survey: () => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth="1.5">
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1.5" />
+      <path d="M12 3v2M12 19v2M3 12h2M19 12h2" />
+    </svg>
+  ),
+  Company: () => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth="1.5">
+      <rect x="9" y="2.5" width="6" height="5" rx="1" />
+      <rect x="2.5" y="16.5" width="6" height="5" rx="1" />
+      <rect x="15.5" y="16.5" width="6" height="5" rx="1" />
+      <path d="M12 7.5v4.5M5.5 16.5V12h13v4.5" />
+    </svg>
+  ),
   Attendance: () => (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth="1.5">
       <path d="M12 10v2l1.5 1.5" />
@@ -84,6 +121,9 @@ const MenuIcons = {
   ),
 };
 
+/** Menu hrefs are relative to the role prefix unless they start with "/". */
+const resolveHref = (role, href) => (href?.startsWith("/") ? href : `/${role}/${href}`);
+
 // ═══════════════════════════════════════════════════════════════
 // MENU STRUCTURE - Hierarchical tree definition
 // ═══════════════════════════════════════════════════════════════
@@ -91,6 +131,14 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
   const isSuper = user?.userRole === "Super" || user?.userRole === "Super Developer";
   const isAdmin = isSuper || user?.userRole === "Admin" || user?.userRole === "admin";
   const isRestrictedAdmin = isAdmin && !isSuper;
+  // Inventory belongs to the Super Developer account only — plain Super does not see it.
+  // The backend enforces the same rule (requireExactRoles in inventory.routes.ts).
+  const isSuperDev = String(user?.userRole || "").toLowerCase() === "super developer";
+  // HR Access list members (and Super Developer) — flag comes from /hr/me/access.
+  const isHrViewer = isSuperDev || !!user?.isHrAccess;
+  // Admin inventory managers (delegated by Super Developer) — flag from /inventory/my/access.
+  const canManageInventory = isSuperDev || (user?.inventoryScope || []).length > 0;
+  const canSeeAttendanceAdmin = isHrViewer || isAttendanceApprover || isSuper;
 
   const structure = [
     // Dashboard - Always visible
@@ -176,18 +224,89 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
         { id: "my-attendance", name: "My Attendance", href: "attendance/my-attendance" },
         { id: "my-requests", name: "My Requests", href: "attendance/my-requests" },
         { id: "manage-leave", name: "Manage Leave", href: "manageLeave" },
-        // Dashboard + Reports: visible for Abhijeet OR configured approvers
-        ...((user?.email === 'it@stepron.com' || isAttendanceApprover) ? [
-          { id: "attendance-dashboard", name: "Dashboard", href: "attendance" },
-          { id: "attendance-logsheet", name: "Biometric Log", href: "attendance/logsheet" },
-          { id: "attendance-reports", name: "Reports & Export", href: "attendance/reports" },
+        // Team dashboard, log sheet, reports: Super roles, HR Access and attendance approvers.
+        // Absolute hrefs so HR members with the employee role reach the same pages.
+        ...(canSeeAttendanceAdmin ? [
+          { id: "attendance-dashboard", name: "Dashboard", href: "/super-admin/attendance" },
+          { id: "attendance-logsheet", name: "Biometric Log", href: "/super-admin/attendance/logsheet" },
+          { id: "attendance-reports", name: "Reports & Export", href: "/super-admin/attendance/reports" },
         ] : []),
-        // Settings: only for Abhijeet Gosavi
-        ...(user?.email === 'it@stepron.com' ? [
-          { id: "attendance-settings", name: "Settings", href: "attendance/settings" },
+        // Settings (devices, eSSL credentials, rules): Super roles only — the backend enforces the same.
+        ...(isSuper ? [
+          { id: "attendance-settings", name: "Settings", href: "/super-admin/attendance/settings" },
         ] : []),
       ],
     },
+    // HR - Super Developer + HR Access list
+    ...(isHrViewer ? [{
+      id: "hr-section",
+      name: "HR",
+      icon: MenuIcons.HR,
+      children: [
+        { id: "hr-dashboard", name: "Dashboard", href: "/hr" },
+        { id: "hr-records", name: "Employee Records", href: "/hr/records" },
+        { id: "hr-shifts", name: "Shifts & Roster", href: "/hr/shifts" },
+        { id: "hr-onboarding", name: "Onboarding", href: "/hr/onboarding" },
+        { id: "hr-documents", name: "Documents", href: "/hr/documents" },
+        { id: "hr-probation", name: "Probation", href: "/hr/probation" },
+        { id: "hr-exits", name: "Exits", href: "/hr/exits" },
+        { id: "hr-letters", name: "Letters", href: "/hr/letters" },
+        { id: "hr-policies", name: "Policies", href: "/hr/policies" },
+        { id: "hr-settings", name: "Settings", href: "/hr/settings" },
+        ...(isSuperDev ? [{ id: "hr-access", name: "HR Access", href: "/hr/access" }] : []),
+      ],
+    }] : []),
+    // 360° Survey — managers (Super Developer + survey access list); "My Surveys" for everyone
+    ...(user?.isSurveyManager ? [{
+      id: "survey-section",
+      name: "360° Survey",
+      icon: MenuIcons.Survey,
+      children: [
+        { id: "survey-dashboard", name: "Surveys", href: "/survey" },
+        { id: "survey-forms", name: "Forms", href: "/survey/templates" },
+        { id: "survey-mine", name: `My Surveys${user?.surveyPending ? ` (${user.surveyPending})` : ""}`, href: "/survey/my" },
+        ...(isSuperDev ? [{ id: "survey-access", name: "Access", href: "/survey/access" }] : []),
+      ],
+    }] : [{
+      id: "survey-mine",
+      name: `My Surveys${user?.surveyPending ? ` (${user.surveyPending})` : ""}`,
+      icon: MenuIcons.Survey,
+      href: "/survey/my",
+    }]),
+    // Company - everyone: org chart and policies to read/acknowledge
+    {
+      id: "company-section",
+      name: "Company",
+      icon: MenuIcons.Company,
+      children: [
+        { id: "company-org-chart", name: "Org Chart", href: isHrViewer ? "/hr/org-chart" : "/org-chart" },
+        { id: "company-policies", name: "Policies", href: "/policies" },
+      ],
+    },
+    // My Assets - everyone: equipment & licenses issued to me
+    {
+      id: "my-assets",
+      name: "My Assets",
+      icon: MenuIcons.MyAssets,
+      href: "my-assets",
+    },
+    // Inventory - Super Developer (IT + Admin) and Admin inventory managers (Admin only).
+    // Absolute hrefs so managers with the employee role reach the same pages.
+    ...(canManageInventory ? [{
+      id: "inventory-section",
+      name: "Inventory",
+      icon: MenuIcons.Inventory,
+      children: [
+        { id: "inventory-dashboard", name: "Dashboard", href: "/super-admin/inventory" },
+        { id: "inventory-assets", name: "Assets", href: "/super-admin/inventory/assets" },
+        { id: "inventory-consumables", name: "Consumables", href: "/super-admin/inventory/consumables" },
+        { id: "inventory-requests", name: "Requests", href: "/super-admin/inventory/requests" },
+        ...(isSuperDev ? [{ id: "inventory-licenses", name: "Licenses", href: "/super-admin/inventory/licenses" }] : []),
+        { id: "inventory-people", name: "People", href: "/super-admin/inventory/people" },
+        { id: "inventory-pending", name: "Pending", href: "/super-admin/inventory/pending" },
+        { id: "inventory-categories", name: "Categories", href: "/super-admin/inventory/categories" },
+      ],
+    }] : []),
     // Reports - Super Admin only
     ...(isSuper ? [{
       id: "reports",
@@ -250,8 +369,8 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
             ] : []),
             { id: "activity-monitor", name: "Activity Monitor", href: "activity-monitor", permissionKey: "activity_monitor.view" },
             { id: "sessions", name: "Sessions", href: "sessions", permissionKey: "sessions.view" },
-            ...(user?.email === "it@stepron.com" ? [
-              { id: "system-status", name: "System Status", href: "system_status.view" },
+            ...((isSuperDev || user?.email === "it@stepron.com") ? [
+              { id: "system-status", name: "System Status", href: "system-status" },
             ] : []),
             { id: "roles", name: "Roles & Permissions", href: "settings/roles", permissionKey: "settings_roles.view" },
           ],
@@ -283,12 +402,12 @@ const TreeMenuItem = ({
   const isExpanded = expandedSections[item.id];
 
   // Check if current item or any child is active
-  const isActive = item.href !== undefined && pathname === `/${role}/${item.href}`;
+  const isActive = item.href !== undefined && pathname === resolveHref(role, item.href);
   const isChildActive = hasChildren && item.children.some(child => {
     if (child.children) {
-      return child.children.some(subChild => pathname === `/${role}/${subChild.href}`);
+      return child.children.some(subChild => pathname === resolveHref(role, subChild.href));
     }
-    return pathname === `/${role}/${child.href}`;
+    return pathname === resolveHref(role, child.href);
   });
 
   // Color schemes for active states
@@ -301,6 +420,10 @@ const TreeMenuItem = ({
     midnight: { bg: "bg-indigo-500/10", text: "text-indigo-600", darkBg: "bg-indigo-500/20", darkText: "text-indigo-400" },
     slate: { bg: "bg-slate-500/10", text: "text-slate-600", darkBg: "bg-slate-500/20", darkText: "text-slate-400" },
     teal: { bg: "bg-teal-500/10", text: "text-teal-600", darkBg: "bg-teal-500/20", darkText: "text-teal-400" },
+    nord: { bg: "bg-sky-500/10", text: "text-sky-700", darkBg: "bg-sky-500/20", darkText: "text-sky-300" },
+    amber: { bg: "bg-amber-500/10", text: "text-amber-700", darkBg: "bg-amber-500/20", darkText: "text-amber-300" },
+    obsidian: { bg: "bg-emerald-500/10", text: "text-emerald-700", darkBg: "bg-emerald-400/20", darkText: "text-emerald-300" },
+    contrast: { bg: "bg-blue-800/10", text: "text-blue-800", darkBg: "bg-blue-400/25", darkText: "text-blue-200" },
   };
   const colors = schemeColors[colorScheme] || schemeColors.ocean;
 
@@ -446,7 +569,8 @@ export default function SideBar({ setHandelSideBar }) {
   const handleNavigate = useCallback(
     (href) => {
       if (isLoggingOut || !isMounted) return;
-      if (role) router.push(`/${role}/${href}`);
+      if (href?.startsWith("/")) router.push(href);
+      else if (role) router.push(`/${role}/${href}`);
     },
     [isLoggingOut, isMounted, role, router]
   );
@@ -530,9 +654,9 @@ export default function SideBar({ setHandelSideBar }) {
       if (item.children) {
         const hasActiveChild = item.children.some((child) => {
           if (child.children) {
-            return child.children.some((subChild) => pathname === `/${role}/${subChild.href}`);
+            return child.children.some((subChild) => pathname === resolveHref(role, subChild.href));
           }
-          return pathname === `/${role}/${child.href}`;
+          return pathname === resolveHref(role, child.href);
         });
 
         if (hasActiveChild && !expandedSections[item.id]) {
@@ -543,7 +667,7 @@ export default function SideBar({ setHandelSideBar }) {
   }, [pathname, role, user]);
 
   // ✅ Menu structure
-  const menuStructure = useMemo(() => getMenuStructure(role, user, { isAttendanceApprover }), [role, user?.userRole, user?.email, user?.permissions, isAttendanceApprover]);
+  const menuStructure = useMemo(() => getMenuStructure(role, user, { isAttendanceApprover }), [role, user?.userRole, user?.email, user?.permissions, user?.isHrAccess, user?.inventoryScope, user?.isSurveyManager, user?.surveyPending, isAttendanceApprover]);
 
   // ✅ Render states
   if (isLoggingOut) {

@@ -335,6 +335,27 @@ const getBrowser = async (): Promise<any> => {
   }
 };
 
+/**
+ * Render a full HTML document to an A4 PDF with the same shared headless
+ * browser (used for HR letters). Returns null if the browser is unavailable.
+ */
+export const renderHtmlPdf = async (html: string): Promise<Buffer | null> => {
+  let page: any = null;
+  try {
+    const browser = await getBrowser();
+    page = await browser.newPage();
+    await page.setContent(html, { waitUntil: "networkidle", timeout: 20000 });
+    const pdf = await page.pdf({ format: "A4", printBackground: true, margin: { top: "18mm", bottom: "18mm", left: "16mm", right: "16mm" } });
+    return Buffer.from(pdf);
+  } catch (err: any) {
+    logger.error(`[chartRender] PDF render failed: ${err?.message || err}`);
+    return null;
+  } finally {
+    if (page) await page.close().catch(() => undefined);
+    releaseBrowserLater();
+  }
+};
+
 export const renderChartPng = async (spec: ChartSpec): Promise<Buffer | null> => {
   let page: any = null;
   try {

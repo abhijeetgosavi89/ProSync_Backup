@@ -930,3 +930,73 @@ export const snoozeNotification = async (req: Request, res: Response): Promise<v
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+// ============================================
+// TEST REMINDER (In-App + Email Dual Channel)
+// ============================================
+
+/**
+ * Trigger a test reminder (Immediate or Scheduled).
+ * POST /notification/test-reminder
+ * Body: { email?: string, delaySeconds?: number, title?: string, message?: string }
+ */
+export const triggerTestReminderController = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const user = (req as any).user;
+    const userId = user?._id || user?.userId || req.body.userId;
+    const email = req.body.email || user?.email;
+    const delaySeconds = Number(req.body.delaySeconds) || 0;
+    const title = req.body.title || "⏰ Test Reminder: Action Required";
+    const message = req.body.message || "This is a live test alert verifying both your in-app real-time notification and email reminder systems in ProSync.";
+
+    if (!userId) {
+      res.status(400).json({ success: false, message: "User authentication required" });
+      return;
+    }
+
+    const { scheduleTestReminder, sendDualReminder } = await import("../services/reminderService");
+
+    if (delaySeconds > 0) {
+      const scheduleResult = scheduleTestReminder({
+        userId: userId.toString(),
+        email,
+        title,
+        message,
+        delaySeconds,
+      });
+
+      res.status(200).json({
+        success: true,
+        message: `Reminder scheduled! You will receive an in-app alert and email in ${delaySeconds} seconds.`,
+        scheduled: true,
+        willFireAt: scheduleResult.willFireAt,
+        delaySeconds,
+        recipientEmail: email,
+      });
+      return;
+    }
+
+    // Immediate dispatch
+    const result = await sendDualReminder({
+      userId: userId.toString(),
+      email,
+      title,
+      message,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Test reminder fired successfully!",
+      inAppSuccess: result.inAppSuccess,
+      emailSuccess: result.emailSuccess,
+      recipientEmail: result.recipientEmail,
+      notificationId: result.notificationId,
+      emailMessageId: result.emailMessageId,
+      error: result.error,
+    });
+  } catch (error: any) {
+    console.error("❌ Error in triggerTestReminderController:", error);
+    res.status(500).json({ success: false, message: error.message || "Failed to trigger test reminder" });
+  }
+};
+

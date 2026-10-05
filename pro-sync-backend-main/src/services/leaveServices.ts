@@ -4,6 +4,7 @@ import Leave from "../models/leaveModel/leaveModel";
 import moment from "moment-timezone";
 import { createSystemNotification } from "./notification.service";
 import AttendanceRecord from "../models/attendanceModel/attendanceRecord.model";
+import { recalculateAttendanceForDateRange } from "./attendanceService";
 
 // ✅ Helper function to send push notifications for leave (using Web Push instead of Firebase)
 const sendLeavePushNotification = async (
@@ -342,6 +343,17 @@ export const editLeave = async (body: any) => {
     }
 
 
+    // 🔄 Automatically synchronize with Attendance
+    if (updatedLeave.employeeId && updatedLeave.from && updatedLeave.to) {
+      recalculateAttendanceForDateRange(
+        updatedLeave.employeeId.toString(),
+        updatedLeave.from,
+        updatedLeave.to
+      ).catch((recalcErr) => {
+        console.error("❌ [LEAVE-ATTENDANCE SYNC] Error recalculating attendance after leave update:", recalcErr);
+      });
+    }
+
     return {
       message: "Leave updated successfully",
       id,
@@ -382,6 +394,17 @@ export const deleteLeave = async (body: any) => {
 
     if (!deletedLeave) {
       return { message: 'Error while deleting leave' };
+    }
+
+    // 🔄 Automatically synchronize with Attendance on leave cancellation
+    if (deletedLeave.employeeId && deletedLeave.from && deletedLeave.to) {
+      recalculateAttendanceForDateRange(
+        deletedLeave.employeeId.toString(),
+        deletedLeave.from,
+        deletedLeave.to
+      ).catch((recalcErr) => {
+        console.error("❌ [LEAVE-ATTENDANCE SYNC] Error recalculating attendance after leave deletion:", recalcErr);
+      });
     }
 
     return {

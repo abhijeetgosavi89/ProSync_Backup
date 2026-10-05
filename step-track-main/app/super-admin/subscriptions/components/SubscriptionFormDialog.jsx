@@ -149,7 +149,8 @@ export default function SubscriptionFormDialog({
 
         const total = form.seats.total === "" ? null : Number(form.seats.total);
         const used = form.seats.used === "" ? null : Number(form.seats.used);
-        if (total != null && used != null && used > total) {
+        // Tracked licenses count "used" from Inventory, where over-allocation is allowed.
+        if (!initial?.trackLicenses && total != null && used != null && used > total) {
             next["seats.used"] = "Used seats can't exceed total seats.";
         }
 
@@ -362,13 +363,19 @@ export default function SubscriptionFormDialog({
                                 placeholder="Optional"
                             />
                         </Field>
-                        <Field label="Seats in use" error={errors["seats.used"]}>
+                        <Field
+                            label="Seats in use"
+                            error={errors["seats.used"]}
+                            hint={initial?.trackLicenses ? "Counted from Inventory → Licenses" : undefined}
+                        >
                             <Input
                                 type="number"
                                 min="0"
                                 value={form.seats.used}
                                 onChange={(e) => set("seats.used", e.target.value)}
                                 placeholder="Optional"
+                                readOnly={Boolean(initial?.trackLicenses)}
+                                disabled={Boolean(initial?.trackLicenses)}
                                 aria-invalid={Boolean(errors["seats.used"])}
                             />
                         </Field>

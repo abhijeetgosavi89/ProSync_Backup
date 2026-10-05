@@ -1,6 +1,7 @@
 import { Router, RequestHandler } from 'express';
 import * as AttendanceController from '../controller/attendance.controller';
 import { authMiddleware, authorizeRoles } from '../middleware/authMiddleware';
+import { rolesOrHr, selfOrAttendanceViewer } from '../middleware/hrAccess';
 
 /**
  * 📊 Attendance Routes
@@ -32,22 +33,25 @@ router.get('/check-approver',
 
 router.get('/team',
     authMiddleware as RequestHandler,
-    authorizeRoles('admin', 'Super', 'Super Developer') as RequestHandler,
+    rolesOrHr('admin', 'Super', 'Super Developer') as RequestHandler,
     AttendanceController.getTeamAttendance as RequestHandler
 );
 
 router.get('/employee/:employeeId',
     authMiddleware as RequestHandler,
+    selfOrAttendanceViewer,
     AttendanceController.getEmployeeAttendance as RequestHandler
 );
 
 router.get('/summary/:employeeId',
     authMiddleware as RequestHandler,
+    selfOrAttendanceViewer,
     AttendanceController.getAttendanceSummary as RequestHandler
 );
 
 router.get('/punches/:employeeId',
     authMiddleware as RequestHandler,
+    selfOrAttendanceViewer,
     AttendanceController.getPunchLogs as RequestHandler
 );
 
@@ -75,6 +79,13 @@ router.put('/settings/rules',
     authorizeRoles('Super', 'Super Developer') as RequestHandler,
     AttendanceController.updateRules as RequestHandler
 );
+
+router.put('/settings/essl-cloud',
+    authMiddleware as RequestHandler,
+    authorizeRoles('Super', 'Super Developer') as RequestHandler,
+    AttendanceController.updateEsslCloudSettings as RequestHandler
+);
+
 
 // ========== APPROVER MANAGEMENT (Super Admin ONLY — not even Admin) ==========
 
@@ -109,7 +120,7 @@ router.get('/regularisation/pending',
 
 router.get('/regularisation/all',
     authMiddleware as RequestHandler,
-    authorizeRoles('admin', 'Super', 'Super Developer') as RequestHandler,
+    rolesOrHr('admin', 'Super', 'Super Developer') as RequestHandler,
     AttendanceController.getAllRegularisations as RequestHandler
 );
 
@@ -127,19 +138,25 @@ router.put('/regularisation/:id/reject',
 
 router.get('/export',
     authMiddleware as RequestHandler,
-    authorizeRoles('admin', 'Super', 'Super Developer') as RequestHandler,
+    rolesOrHr('admin', 'Super', 'Super Developer') as RequestHandler,
     AttendanceController.exportAttendance as RequestHandler
+);
+
+router.post('/holidays/apply',
+    authMiddleware as RequestHandler,
+    rolesOrHr('Super', 'Super Developer') as RequestHandler,
+    AttendanceController.applyHolidays as RequestHandler
 );
 
 router.post('/recalculate',
     authMiddleware as RequestHandler,
-    authorizeRoles('Super', 'Super Developer') as RequestHandler,
+    rolesOrHr('Super', 'Super Developer') as RequestHandler,
     AttendanceController.recalculateAttendance as RequestHandler
 );
 
 router.post('/logsheet',
     authMiddleware as RequestHandler,
-    authorizeRoles('admin', 'Super', 'Super Developer') as RequestHandler,
+    rolesOrHr('admin', 'Super', 'Super Developer') as RequestHandler,
     AttendanceController.getAttendanceLogSheet as RequestHandler
 );
 

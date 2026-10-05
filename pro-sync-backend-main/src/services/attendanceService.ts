@@ -6,6 +6,8 @@ import Employee from '../models/employeeModel/employee.model';
 import Leave from '../models/leaveModel/leaveModel';
 import SpecialHoliday from '../models/specialHolidayModel/specialHolidayModel';
 import moment from 'moment-timezone';
+import { dedupePunches } from './biometric/punchTime';
+import { resolveShiftFor } from './shiftService';
 
 /**
  * 📊 Attendance Service
@@ -79,31 +81,71 @@ function getDayName(date: Date): string {
     return moment.tz(date, 'Asia/Kolkata').format('dddd').toLowerCase();
 }
 
+// ========== HOLIDAYS ==========
+
+/**
+ * The special holiday falling on `date` (IST), if any. Recurring holidays match
+ * on month + day every year. Used by daily calculation AND absent marking so
+ * both agree on what a holiday is.
+ */
+export function findHolidayFor(date: Date, holidays: any[] = []): any | null {
+    const target = moment.tz(date, 'Asia/Kolkata');
+    return holidays.find((h: any) => {
+        if (!h || h.isDeleted) return false;
+        const hDate = moment.tz(h.date, 'Asia/Kolkata');
+        if (h.isRecurring) return hDate.month() === target.month() && hDate.date() === target.date();
+        return hDate.isSame(target, 'day');
+    }) || null;
+}
+
 // ========== CORE CALCULATION ==========
 
 /**
  * Calculate daily attendance for a specific employee on a specific date
  */
+/**
+ * Data preloaded for many employees at once (see recalculateAttendanceForDate),
+ * so a batch run doesn't issue one log query and one leave query per employee.
+ */
+export interface AttendancePrefetch {
+    logsByEmployee: Map<string, any[]>;
+    leavesByEmployee: Map<string, any[]>;
+}
+
 export const calculateDailyAttendance = async (
     employeeId: string,
     date: Date,
     settings?: any,
-    holidays?: any[]
+    holidays?: any[],
+    prefetch?: AttendancePrefetch
 ) => {
     try {
         if (!settings) {
             settings = await AttendanceSettings.getSettings();
         }
 
+        // Per-employee shift (effective-dated). Only an explicitly assigned,
+        // non-default shift overrides the global settings — so employees with no
+        // assignment calculate exactly as before.
+        const { shift: assigned, explicit } = await resolveShiftFor(employeeId, date);
+        const own: any = explicit ? assigned : null;
+        const minutesBetween = (a: string, b: string) => {
+            const [ah, am] = a.split(':').map(Number);
+            const [bh, bm] = b.split(':').map(Number);
+            let d = bh * 60 + bm - (ah * 60 + am);
+            if (d <= 0) d += 24 * 60; // night shift crosses midnight
+            return d;
+        };
+
         const shift: ShiftConfig = {
-            startTime: settings.shift?.startTime || '08:45',
-            endTime: settings.shift?.endTime || '18:15',
-            dayStartTime: settings.shift?.dayStartTime || '06:00',
-            durationMinutes: settings.shift?.durationMinutes || 570,
-            graceMinutes: settings.shift?.graceMinutes || 0,
-            halfDayThresholdMinutes: settings.shift?.halfDayThresholdMinutes || 285,
-            fullDayThresholdMinutes: settings.shift?.fullDayThresholdMinutes || 480,
-            lateThresholdTime: settings.rules?.lateComingPolicy?.thresholdTime || '08:55',
+            startTime: own?.startTime || settings.shift?.startTime || '08:45',
+            endTime: own?.endTime || settings.shift?.endTime || '18:15',
+            dayStartTime: own?.dayStartTime || settings.shift?.dayStartTime || '06:00',
+            durationMinutes: own ? minutesBetween(own.startTime, own.endTime) : settings.shift?.durationMinutes || 570,
+            graceMinutes: own ? own.graceMinutes || 0 : settings.shift?.graceMinutes || 0,
+            halfDayThresholdMinutes: own?.halfDayThresholdMinutes || settings.shift?.halfDayThresholdMinutes || 285,
+            fullDayThresholdMinutes: own?.fullDayThresholdMinutes || settings.shift?.fullDayThresholdMinutes || 480,
+            lateThresholdTime: own?.lateThresholdTime || settings.rules?.lateComingPolicy?.thresholdTime || '08:55',
             latePolicyEnabled: settings.rules?.lateComingPolicy?.enabled ?? true,
             punchInAfterThreshold: settings.rules?.autoHalfDayTriggers?.punchInAfter || '11:00',
             punchOutBeforeThreshold: settings.rules?.autoHalfDayTriggers?.punchOutBefore || '17:00',
@@ -114,11 +156,18 @@ export const calculateDailyAttendance = async (
         const shiftStartTime = setTimeOnDate(date, shift.startTime);
         const shiftEndTime = setTimeOnDate(date, shift.endTime);
 
-        // Get all punches for this employee on this date
-        const logs = await BiometricLog.find({
-            employeeId: new mongoose.Types.ObjectId(employeeId),
-            punchTime: { $gte: start, $lte: end }
-        }).sort({ punchTime: 1 }).lean();
+        // Get all punches for this employee on this date. The same punch can be stored
+        // twice (LAN device + eSSL Cloud) or double-tapped — collapse those within 60 s.
+        const rawLogs = prefetch
+            ? (prefetch.logsByEmployee.get(employeeId) || []).filter((l: any) => l.punchTime >= start && l.punchTime <= end)
+            : await BiometricLog.find({
+                employeeId: new mongoose.Types.ObjectId(employeeId),
+                punchTime: { $gte: start, $lte: end }
+            })
+                .select('punchTime source deviceIp location browserInfo')
+                .sort({ punchTime: 1 })
+                .lean();
+        const logs = dedupePunches(rawLogs as any[]);
 
         const normalizedDate = normalizeDate(date);
 
@@ -126,24 +175,18 @@ export const calculateDailyAttendance = async (
         if (!holidays) {
             holidays = await SpecialHoliday.find({ isDeleted: false });
         }
-        const holiday = holidays.find((h: any) => {
-            const hDate = moment.tz(h.date, 'Asia/Kolkata');
-            const targetDate = moment.tz(date, 'Asia/Kolkata');
-            
-            if (h.isRecurring) {
-                return hDate.month() === targetDate.month() && hDate.date() === targetDate.date();
-            }
-            return hDate.isSame(targetDate, 'day');
-        });
+        const holiday = findHolidayFor(date, holidays);
 
         // 2. Check Leaves
-        const leave = await Leave.findOne({
-            employeeId: new mongoose.Types.ObjectId(employeeId),
-            from: { $lte: end },
-            to: { $gte: start },
-            status: 'Approved',
-            isDeleted: false
-        });
+        const leave: any = prefetch
+            ? (prefetch.leavesByEmployee.get(employeeId) || []).find((l: any) => new Date(l.from) <= end && new Date(l.to) >= start) || null
+            : await Leave.findOne({
+                employeeId: new mongoose.Types.ObjectId(employeeId),
+                from: { $lte: end },
+                to: { $gte: start },
+                status: 'Approved',
+                isDeleted: false
+            });
 
         // 3. Extract punches
         const totalPunches = logs.length;
@@ -187,6 +230,12 @@ export const calculateDailyAttendance = async (
             workedMinutes = Math.round((lastPunch.getTime() - firstPunch.getTime()) / 60000);
         }
 
+        // Apply Lunch Deduction if configured and employee worked > 5 hours
+        const lunchDeduction = settings.rules?.lunchDeductionMinutes || 0;
+        if (lunchDeduction > 0 && workedMinutes > 300) {
+            workedMinutes = Math.max(0, workedMinutes - lunchDeduction);
+        }
+
         // Shift calculations
         const effectiveStartTime = new Date(shiftStartTime.getTime() + shift.graceMinutes * 60000);
         
@@ -201,7 +250,9 @@ export const calculateDailyAttendance = async (
         let leaveInfo: any = undefined;
         let holidayInfo: any = undefined;
 
-        const isWeekend = !(settings.rules?.workingDays || ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']).includes(moment.tz(date, 'Asia/Kolkata').format('dddd').toLowerCase());
+        const isWeekend = own
+            ? (own.weeklyOffs || []).includes(moment.tz(date, 'Asia/Kolkata').day())
+            : !(settings.rules?.workingDays || ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']).includes(moment.tz(date, 'Asia/Kolkata').format('dddd').toLowerCase());
 
         if (holiday) {
             holidayInfo = { isHoliday: true, holidayName: holiday.name, holidayId: holiday._id };
@@ -218,7 +269,13 @@ export const calculateDailyAttendance = async (
             };
 
             if (dur === 'Full Day') {
-                status = 'on_leave';
+                const preferPunches = settings.rules?.leaveRules?.fullDayLeaveWithPunches === 'prefer_punches';
+                if (preferPunches && workedMinutes >= shift.fullDayThresholdMinutes) {
+                    status = 'present';
+                    leaveInfo.conflict = 'worked_on_full_day_leave';
+                } else {
+                    status = 'on_leave';
+                }
             } else if (dur === 'Half Day') {
                 status = workedMinutes >= shift.halfDayThresholdMinutes ? 'present' : 'half_day';
             } else if (dur === 'Short Leave') {
@@ -371,6 +428,8 @@ async function upsertAttendanceRecord(
                 lastCalculatedAt: new Date(),
                 updatedAt: new Date()
             },
+            // A holiday that was deleted must not leave its name behind on the record.
+            ...(data.holidayInfo ? {} : { $unset: { holidayInfo: 1 } }),
             $setOnInsert: {
                 employeeId: new mongoose.Types.ObjectId(employeeId),
                 date,
@@ -384,6 +443,40 @@ async function upsertAttendanceRecord(
 }
 
 // ========== BATCH CALCULATION ==========
+
+/**
+ * One query for the day's punches and one for approved leaves, for every
+ * employee in the run. The window is wide (−12h … +48h around the date) so any
+ * shift's day-start boundary is covered; calculateDailyAttendance narrows it.
+ */
+export async function prefetchAttendanceData(employeeIds: any[], date: Date): Promise<AttendancePrefetch> {
+    const base = normalizeDate(date).getTime();
+    const windowStart = new Date(base - 12 * 3600_000);
+    const windowEnd = new Date(base + 48 * 3600_000);
+    const ids = employeeIds.map((id) => new mongoose.Types.ObjectId(String(id)));
+
+    const [logs, leaves] = await Promise.all([
+        BiometricLog.find({ employeeId: { $in: ids }, punchTime: { $gte: windowStart, $lte: windowEnd } })
+            .select('employeeId punchTime source deviceIp location browserInfo')
+            .sort({ punchTime: 1 })
+            .lean(),
+        Leave.find({ employeeId: { $in: ids }, from: { $lte: windowEnd }, to: { $gte: windowStart }, status: 'Approved', isDeleted: false }).lean(),
+    ]);
+
+    const logsByEmployee = new Map<string, any[]>();
+    for (const l of logs as any[]) {
+        const k = String(l.employeeId);
+        if (!logsByEmployee.has(k)) logsByEmployee.set(k, []);
+        logsByEmployee.get(k)!.push(l);
+    }
+    const leavesByEmployee = new Map<string, any[]>();
+    for (const l of leaves as any[]) {
+        const k = String(l.employeeId);
+        if (!leavesByEmployee.has(k)) leavesByEmployee.set(k, []);
+        leavesByEmployee.get(k)!.push(l);
+    }
+    return { logsByEmployee, leavesByEmployee };
+}
 
 /**
  * Recalculate attendance for ALL employees on a given date
@@ -401,11 +494,17 @@ export const recalculateAttendanceForDate = async (date: Date) => {
         console.log(`📊 [ATTENDANCE] Calculating attendance for ${employees.length} employees on ${date.toDateString()}`);
 
         const holidays = await SpecialHoliday.find({ isDeleted: false });
+        const prefetch = await prefetchAttendanceData(employees.map((e: any) => e._id), date);
 
+        // Bounded parallelism: each employee writes its own record, so they are independent.
         let processed = 0;
-        for (const emp of employees) {
-            await calculateDailyAttendance(emp._id.toString(), date, settings, holidays);
-            processed++;
+        const CONCURRENCY = 8;
+        for (let i = 0; i < employees.length; i += CONCURRENCY) {
+            const chunk = employees.slice(i, i + CONCURRENCY);
+            const results = await Promise.allSettled(
+                chunk.map((emp: any) => calculateDailyAttendance(emp._id.toString(), date, settings, holidays, prefetch))
+            );
+            processed += results.filter((r) => r.status === 'fulfilled').length;
         }
 
         console.log(`✅ [ATTENDANCE] Processed ${processed} employees for ${date.toDateString()}`);
@@ -432,20 +531,9 @@ export const markAbsentForDate = async (date: Date) => {
 
         const normalizedDate = normalizeDate(date);
 
-        // Check for holiday
-        const allHolidays = await SpecialHoliday.find({ isDeleted: false });
-        const holiday = allHolidays.find((h: any) => {
-            const hDate = new Date(h.date);
-            if (h.isRecurring) {
-                return hDate.getMonth() === normalizedDate.getMonth() && hDate.getDate() === normalizedDate.getDate();
-            }
-            return hDate.toDateString() === normalizedDate.toDateString();
-        });
-
-        if (holiday) {
-            console.log(`ℹ️ [ATTENDANCE] ${date.toDateString()} is a holiday (${holiday.name}), skipping absent marking`);
-            return { marked: 0 };
-        }
+        // Special holidays are company leave: everyone without a record gets "holiday".
+        const allHolidays = await SpecialHoliday.find({ isDeleted: false }).lean();
+        const holiday: any = findHolidayFor(date, allHolidays as any[]);
 
         // Get employees who DON'T have an attendance record for this date
         const allEmployees = await Employee.find(
@@ -462,22 +550,34 @@ export const markAbsentForDate = async (date: Date) => {
         const missingEmployees = allEmployees.filter(e => !existingIds.has(e._id.toString()));
 
         let markedCount = 0;
-        for (const emp of missingEmployees) {
-            await AttendanceRecord.create({
-                employeeId: emp._id,
-                date: normalizedDate,
-                status: 'absent',
-                shiftStart: (settings as any).shift?.startTime || '08:45',
-                shiftEnd: (settings as any).shift?.endTime || '18:15',
-                shiftDurationMinutes: (settings as any).shift?.durationMinutes || 570,
-                workedDisplay: '0h 0m',
-                lastCalculatedAt: new Date()
-            });
-            markedCount++;
+        if (missingEmployees.length) {
+            try {
+                const inserted = await AttendanceRecord.insertMany(
+                    missingEmployees.map((emp) => ({
+                        employeeId: emp._id,
+                        date: normalizedDate,
+                        status: holiday ? 'holiday' : 'absent',
+                        ...(holiday ? { holidayInfo: { isHoliday: true, holidayName: holiday.name, holidayId: holiday._id } } : {}),
+                        shiftStart: (settings as any).shift?.startTime || '08:45',
+                        shiftEnd: (settings as any).shift?.endTime || '18:15',
+                        shiftDurationMinutes: (settings as any).shift?.durationMinutes || 570,
+                        workedDisplay: '0h 0m',
+                        lastCalculatedAt: new Date()
+                    })),
+                    { ordered: false }
+                );
+                markedCount = inserted.length;
+            } catch (err: any) {
+                // A record created concurrently hits the unique index — keep the rest.
+                markedCount = err?.insertedDocs?.length ?? err?.result?.insertedCount ?? 0;
+                if (err?.code !== 11000 && !err?.writeErrors) throw err;
+            }
         }
 
         if (markedCount > 0) {
-            console.log(`⚠️ [ATTENDANCE] Marked ${markedCount} employees as absent for ${date.toDateString()}`);
+            console.log(holiday
+                ? `🎉 [ATTENDANCE] Marked ${markedCount} employees on holiday (${holiday.name}) for ${date.toDateString()}`
+                : `⚠️ [ATTENDANCE] Marked ${markedCount} employees as absent for ${date.toDateString()}`);
         }
 
         return { marked: markedCount };
@@ -485,6 +585,37 @@ export const markAbsentForDate = async (date: Date) => {
         console.error('❌ [ATTENDANCE] Error marking absent:', error);
         return { marked: 0 };
     }
+};
+
+/**
+ * Re-apply special holidays to attendance for one date: recalculates everyone
+ * (holiday / holiday_work / back to normal if the holiday was removed) and fills
+ * missing records. Future dates are skipped — the nightly job handles them.
+ */
+export const applyHolidayToAttendance = async (date: Date) => {
+    const day = moment.tz(date, 'Asia/Kolkata').startOf('day');
+    if (day.isAfter(moment.tz('Asia/Kolkata').startOf('day'))) return { skipped: true, date: day.format('YYYY-MM-DD') };
+    const d = day.toDate();
+    const recalculated = await recalculateAttendanceForDate(d);
+    const filled = await markAbsentForDate(d);
+    return { date: day.format('YYYY-MM-DD'), processed: recalculated.processed, filled: filled.marked };
+};
+
+/** Backfill: every holiday date (incl. this year's occurrence of recurring ones) up to today in `year`. */
+export const applyAllHolidaysForYear = async (year = moment.tz('Asia/Kolkata').year()) => {
+    const holidays: any[] = await SpecialHoliday.find({ isDeleted: false }).lean();
+    const today = moment.tz('Asia/Kolkata').endOf('day');
+    const dates = new Set<string>();
+    for (const h of holidays) {
+        const d = moment.tz(h.date, 'Asia/Kolkata');
+        const occurrence = h.isRecurring ? d.clone().year(year) : d;
+        if (occurrence.year() === year && occurrence.isSameOrBefore(today)) dates.add(occurrence.format('YYYY-MM-DD'));
+    }
+    const results = [];
+    for (const ds of [...dates].sort()) {
+        results.push(await applyHolidayToAttendance(moment.tz(ds, 'Asia/Kolkata').toDate()));
+    }
+    return { year, dates: results };
 };
 
 // ========== QUERIES ==========
@@ -526,6 +657,8 @@ export const getTeamAttendance = async (date: Date) => {
         onLeave: records.filter(r => r.status === 'on_leave').length,
         regularised: records.filter(r => r.status === 'regularised').length,
         weekend: records.filter(r => r.status === 'weekend').length,
+        holiday: records.filter(r => r.status === 'holiday').length,
+        holidayWork: records.filter(r => r.status === 'holiday_work').length,
     };
 
     return { records, summary, date: normalizedDate };
@@ -545,7 +678,9 @@ export const getAttendanceSummary = async (
     }).lean();
 
     const totalWorkingDays = records.filter(r => r.status !== 'weekend' && r.status !== 'holiday').length;
-    const presentDays = records.filter(r => ['present', 'late', 'regularised'].includes(r.status)).length;
+    // Working on a holiday or weekly off counts as presence.
+    const presentDays = records.filter(r => ['present', 'late', 'regularised', 'holiday_work', 'wo_work'].includes(r.status)).length;
+    const holidayDays = records.filter(r => r.status === 'holiday' || r.status === 'holiday_work').length;
     const absentDays = records.filter(r => r.status === 'absent').length;
     const halfDays = records.filter(r => r.status === 'half_day').length;
     const lateDays = records.filter(r => r.isLate).length;
@@ -566,6 +701,8 @@ export const getAttendanceSummary = async (
         avgWorkedDisplay: `${Math.floor(avgWorkedMinutes / 60)}h ${avgWorkedMinutes % 60}m`,
         attendancePercentage: totalWorkingDays > 0 ? parseFloat(((presentDays / totalWorkingDays) * 100).toFixed(1)) : 0,
         regularisedDays: records.filter(r => r.isRegularised).length,
+        holidays: holidayDays,
+        holidayNames: [...new Set(records.map((r: any) => r.holidayInfo?.holidayName).filter(Boolean))],
         records
     };
 };
@@ -627,6 +764,7 @@ export const getAttendanceExportData = async (
             'Total Punches': r.totalPunches || 0,
             'Worked Hours': r.workedDisplay || '0h 0m',
             'Status': r.status?.toUpperCase() || 'ABSENT',
+            'Holiday': (r as any).holidayInfo?.holidayName || '',
             'Late': r.isLate ? 'Yes' : 'No',
             'Late By (min)': r.lateByMinutes || 0,
             'Early Leave': r.isEarlyLeave ? 'Yes' : 'No',
@@ -634,3 +772,94 @@ export const getAttendanceExportData = async (
         };
     });
 };
+
+/**
+ * 🔄 Recalculate attendance for a specific employee across a date range
+ */
+export const recalculateAttendanceForDateRange = async (
+    employeeId: string,
+    fromDate: Date | string,
+    toDate: Date | string
+) => {
+    const start = moment.tz(fromDate, 'Asia/Kolkata').startOf('day');
+    const end = moment.tz(toDate, 'Asia/Kolkata').startOf('day');
+    const settings = await AttendanceSettings.getSettings();
+    const holidays = await SpecialHoliday.find({ isDeleted: false });
+
+    const current = start.clone();
+    const processedDates: string[] = [];
+
+    while (current.isSameOrBefore(end, 'day')) {
+        const targetDate = current.toDate();
+        await calculateDailyAttendance(employeeId, targetDate, settings, holidays);
+        processedDates.push(current.format('YYYY-MM-DD'));
+        current.add(1, 'day');
+    }
+
+    return {
+        employeeId,
+        daysProcessed: processedDates.length,
+        dates: processedDates
+    };
+};
+
+/**
+ * 🔄 Batch recalculate attendance for all or selected employees across a date range
+ */
+export const recalculateAllAttendanceForDateRange = async (
+    fromDate: Date | string,
+    toDate: Date | string,
+    employeeIds?: string[]
+) => {
+    // 1. Auto-link/map all biometric logs to current employee biometric IDs before recalculation
+    try {
+        const bioSyncService = await import('./biometricSyncService');
+        await bioSyncService.mapLogsToEmployees(employeeIds && employeeIds.length === 1 ? employeeIds[0] : undefined);
+    } catch (e) {
+        // Non-fatal
+    }
+
+    let targetEmployees: any[] = [];
+    if (employeeIds && employeeIds.length > 0) {
+        targetEmployees = await Employee.find({
+            _id: { $in: employeeIds.map(id => new mongoose.Types.ObjectId(id)) },
+            isDeleted: false
+        }).select('_id firstName lastName biometricId').lean();
+    } else {
+        // Only target employees with biometricId configured to avoid wasteful empty computations
+        targetEmployees = await Employee.find({
+            isDeleted: false,
+            biometricId: { $ne: null, $exists: true }
+        }).select('_id firstName lastName biometricId').lean();
+    }
+
+    const settings = await AttendanceSettings.getSettings();
+    const holidays = await SpecialHoliday.find({ isDeleted: false });
+
+    let totalRecords = 0;
+    const start = moment.tz(fromDate, 'Asia/Kolkata').startOf('day');
+    const end = moment.tz(toDate, 'Asia/Kolkata').startOf('day');
+
+    const CONCURRENCY = 10;
+    for (let i = 0; i < targetEmployees.length; i += CONCURRENCY) {
+        const batch = targetEmployees.slice(i, i + CONCURRENCY);
+        await Promise.all(batch.map(async (emp) => {
+            const current = start.clone();
+            while (current.isSameOrBefore(end, 'day')) {
+                try {
+                    await calculateDailyAttendance(emp._id.toString(), current.toDate(), settings, holidays);
+                    totalRecords++;
+                } catch (err: any) {
+                    console.error(`Error calculating attendance for ${emp._id} on ${current.format('YYYY-MM-DD')}:`, err.message);
+                }
+                current.add(1, 'day');
+            }
+        }));
+    }
+
+    return {
+        totalEmployees: targetEmployees.length,
+        totalRecordsCalculated: totalRecords
+    };
+};
+

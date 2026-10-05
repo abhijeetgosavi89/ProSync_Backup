@@ -40,6 +40,21 @@ import { parseDate } from "@internationalized/date";
  */
 export default function SpecialHolidays() {
     const user = useSelector((state) => state.user.user);
+    const [applying, setApplying] = useState(false);
+
+    // Re-apply this year's holidays (up to today) to attendance: everyone gets a
+    // Holiday record; anyone who punched gets "Worked on holiday".
+    const applyToAttendance = async () => {
+        setApplying(true);
+        try {
+            const res = await PostCall("attendance/holidays/apply", { year: new Date().getFullYear() }, user.token, { suppressErrorToast: true });
+            addToast({ title: "Holidays applied", description: res?.data?.message || "Attendance updated for holiday dates.", color: "success" });
+        } catch (err) {
+            addToast({ title: "Couldn't apply holidays", description: err?.userMessage || "Please try again.", color: "danger" });
+        } finally {
+            setApplying(false);
+        }
+    };
     const [holidays, setHolidays] = useState([]);
     const [loading, setLoading] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -275,6 +290,14 @@ Immediate Count: ${res.data.debug.immediateCount}`);
                             onPress={handleTroubleshoot}
                         >
                             Troubleshoot DB
+                        </Button>
+                        <Button
+                            variant="flat"
+                            size="sm"
+                            isLoading={applying}
+                            onPress={applyToAttendance}
+                        >
+                            Apply holidays to attendance
                         </Button>
                         <Button
                             color="primary"

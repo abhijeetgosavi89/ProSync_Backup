@@ -419,13 +419,11 @@ function NavBar({ setHandelSideBar, navbarData, refreshNavbarData }) {
   const initials = `${user?.firstName?.[0] || ""}${user?.lastName?.[0] || ""}`;
 
   // Determine the correct path segment based on user role
+  // Only two app areas exist (/super-admin and /employee). Roles such as "Admin",
+  // "Manager" or "Guest" used to produce /admin/profile, /manager/profile… → 404.
   const rolePath = React.useMemo(() => {
-    if (!user?.userRole) return "";
-    const role = user.userRole;
-    if (role === "Super" || role === "admin" || role === "Super Developer") {
-      return "super-admin";
-    }
-    return role.toLowerCase();
+    const role = String(user?.userRole || "").toLowerCase();
+    return ["super", "admin", "super developer"].includes(role) ? "super-admin" : "employee";
   }, [user?.userRole]);
 
   return (
@@ -518,10 +516,12 @@ function NavBar({ setHandelSideBar, navbarData, refreshNavbarData }) {
                   <User className="mr-2 h-4 w-4" />
                   <span>Profile</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => router.push(`/${rolePath}/settings/roles`)}>
-                  <Settings className="mr-2 h-4 w-4" />
-                  <span>Settings</span>
-                </DropdownMenuItem>
+                {rolePath === "super-admin" && (
+                  <DropdownMenuItem onClick={() => router.push(`/${rolePath}/settings/roles`)}>
+                    <Settings className="mr-2 h-4 w-4" />
+                    <span>Settings</span>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleLogout} className="text-red-600 focus:text-red-600 focus:bg-red-50 dark:focus:bg-red-950/20 cursor-pointer">
                   {isLoggingOut ? (

@@ -617,7 +617,7 @@ export async function nudgePendingAcknowledgments(
         const pendingNames: string[] = [];
         const projectName = (task as any).project?.projectName || 'Task';
 
-        // Send notification to each pending member (send-and-forget to avoid blocking UI)
+        // Send notification & email to each pending member (send-and-forget to avoid blocking UI)
         setImmediate(async () => {
             try {
                 for (const pendingId of pendingIds) {
@@ -627,14 +627,29 @@ export async function nudgePendingAcknowledgments(
                     }
                 }
 
+                const title = '⏰ Reminder: Please Acknowledge Task';
+                const message = `"${projectName}" is waiting for your acknowledgment at Stage ${currentStage}. Please acknowledge to allow the task to proceed.`;
+
                 await notifySpecificEmployees(
                     pendingIds,
                     'acknowledgment_reminder',
-                    '⏰ Reminder: Please Acknowledge Task',
-                    `"${projectName}" is waiting for your acknowledgment at Stage ${currentStage}. Please acknowledge to allow the task to proceed.`,
+                    title,
+                    message,
                     (task as any)._id.toString(),
                     { stage: currentStage, nudgedBy: `${user.firstName} ${user.lastName}`.trim() }
                 );
+
+                // Also dispatch email notification to each pending employee
+                const { sendDualReminder } = await import('./reminderService');
+                for (const pendingId of pendingIds) {
+                    sendDualReminder({
+                        userId: pendingId,
+                        title,
+                        message,
+                        taskId: (task as any)._id.toString(),
+                        reminderType: 'acknowledgment_reminder',
+                    }).catch(mailErr => console.error(`Bulk nudge email error for ${pendingId}:`, mailErr));
+                }
             } catch (notifyErr) {
                 console.error('Nudge notification error (non-blocking):', notifyErr);
             }
@@ -713,14 +728,27 @@ export async function nudgeSpecificEmployee(
 
         setImmediate(async () => {
             try {
+                const title = '⏰ Reminder: Please Acknowledge Task';
+                const message = `"${projectName}" is waiting for your acknowledgment at Stage ${currentStage}. (Reminded by ${nudgerName})`;
+
                 await notifySpecificEmployees(
                     [targetId],
                     'acknowledgment_reminder',
-                    '⏰ Reminder: Please Acknowledge Task',
-                    `"${projectName}" is waiting for your acknowledgment at Stage ${currentStage}. (Reminded by ${nudgerName})`,
+                    title,
+                    message,
                     taskId,
                     { stage: currentStage, nudgedBy: nudgerName }
                 );
+
+                // Also dispatch email alert to the specific employee
+                const { sendDualReminder } = await import('./reminderService');
+                sendDualReminder({
+                    userId: targetId,
+                    title,
+                    message,
+                    taskId,
+                    reminderType: 'acknowledgment_reminder',
+                }).catch(mailErr => console.error(`Specific nudge email error for ${targetId}:`, mailErr));
             } catch (notifyErr) {
                 console.error('Specific nudge notification error:', notifyErr);
             }

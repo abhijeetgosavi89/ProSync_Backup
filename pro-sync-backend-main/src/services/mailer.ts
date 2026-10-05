@@ -56,6 +56,7 @@ export async function sendMail(params: {
     subject: string;
     html: string;
     text?: string;
+    attachments?: { filename: string; content: Buffer; contentType?: string }[];
 }): Promise<SendResult> {
     const recipients = (params.to || []).filter(Boolean);
 
@@ -74,6 +75,7 @@ export async function sendMail(params: {
             subject: params.subject,
             html: params.html,
             text: params.text,
+            ...(params.attachments?.length ? { attachments: params.attachments } : {}),
         });
 
         return { success: true, messageId: info?.messageId };

@@ -76,6 +76,14 @@ export const loginService = async (email: string, password: string) => {
 
     // Convert to plain object to attach extra properties
     const userObj: any = updatedUser.toObject();
+
+    // HR flags drive the onboarding gate and the HR menu. Never block login on them.
+    try {
+        const { getUserHrFlags } = await import("./hrService");
+        Object.assign(userObj, await getUserHrFlags(userObj));
+    } catch (err) {
+        console.error("HR flags failed during login (non-fatal):", err);
+    }
     if (roleData) {
         userObj.permissions = roleData.permissions;
         userObj.clientAccess = roleData.clientAccess;

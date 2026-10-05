@@ -1,6 +1,7 @@
 import { Router, RequestHandler } from 'express';
 import * as BiometricController from '../controller/biometric.controller';
 import { authMiddleware, authorizeRoles } from '../middleware/authMiddleware';
+import { rolesOrHr } from '../middleware/hrAccess';
 
 /**
  * 🔌 Biometric Routes
@@ -51,7 +52,7 @@ router.post('/sync/:deviceId',
 
 router.post('/sync-all',
     authMiddleware as RequestHandler,
-    authorizeRoles('admin', 'Super', 'Super Developer') as RequestHandler,
+    rolesOrHr('admin', 'Super', 'Super Developer') as RequestHandler,
     BiometricController.triggerSyncAll as RequestHandler
 );
 
@@ -99,4 +100,44 @@ router.get('/device-users/:deviceId',
     BiometricController.getDeviceUsers as RequestHandler
 );
 
+// ========== ADVANCED CLOUD & DIRECT INGESTION ==========
+
+router.post('/test-direct',
+    authMiddleware as RequestHandler,
+    authorizeRoles('admin', 'Super', 'Super Developer') as RequestHandler,
+    BiometricController.testDirectTcp as RequestHandler
+);
+
+router.post('/test-cloud',
+    authMiddleware as RequestHandler,
+    authorizeRoles('admin', 'Super', 'Super Developer') as RequestHandler,
+    BiometricController.testCloud as RequestHandler
+);
+
+router.post('/sync-cloud',
+    authMiddleware as RequestHandler,
+    authorizeRoles('admin', 'Super', 'Super Developer') as RequestHandler,
+    BiometricController.syncCloud as RequestHandler
+);
+
+router.post('/recalculate-range',
+    authMiddleware as RequestHandler,
+    authorizeRoles('admin', 'Super', 'Super Developer') as RequestHandler,
+    BiometricController.recalculateAttendanceRange as RequestHandler
+);
+
+// Repair one person's day (admins + HR) and sync health for the dashboard.
+router.post('/resync-day',
+    authMiddleware as RequestHandler,
+    rolesOrHr('admin', 'Super', 'Super Developer') as RequestHandler,
+    BiometricController.resyncEmployeeDay as RequestHandler
+);
+
+router.get('/health',
+    authMiddleware as RequestHandler,
+    rolesOrHr('admin', 'Super', 'Super Developer') as RequestHandler,
+    BiometricController.getHealth as RequestHandler
+);
+
 export default router;
+

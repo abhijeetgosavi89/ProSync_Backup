@@ -430,7 +430,9 @@ export default function ThemeProvider({ children }) {
         setBackgroundIntensityState(savedBackgroundIntensity);
 
         // Apply theme
-        applyThemeVariables(savedColorScheme, initialTheme === "dark");
+        // "system" follows the OS preference instead of silently meaning light.
+        const prefersDark = typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+        applyThemeVariables(savedColorScheme, initialTheme === "dark" || (initialTheme === "system" && prefersDark));
 
         // Fetch admin settings (may override local)
         fetchAdminSettings();
@@ -515,7 +517,8 @@ export default function ThemeProvider({ children }) {
         if (!colorSchemes[newScheme]) return;
         setColorSchemeState(newScheme);
         localStorage.setItem("prosync-color-scheme", newScheme);
-        applyThemeVariables(newScheme, theme === "dark");
+        const isDark = theme === "dark" || (theme === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+        applyThemeVariables(newScheme, isDark);
     }, [theme, applyThemeVariables, canChangeColors]);
 
     const setBackgroundType = useCallback((newType) => {

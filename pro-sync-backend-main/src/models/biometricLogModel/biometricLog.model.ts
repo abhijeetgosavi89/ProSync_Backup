@@ -12,14 +12,12 @@ const biometricLogSchema = new mongoose.Schema({
     deviceUserId: {
         type: String,
         required: [true, 'Device user ID is required'],
-        trim: true,
-        index: true
+        trim: true
     },
     // Punch timestamp from device
     punchTime: {
         type: Date,
-        required: [true, 'Punch time is required'],
-        index: true
+        required: [true, 'Punch time is required']
     },
     // Device identification
     deviceIp: {
@@ -36,19 +34,17 @@ const biometricLogSchema = new mongoose.Schema({
     employeeId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'employees',
-        default: null,
-        index: true
+        default: null
     },
     // Whether this log has been mapped to an employee
     isMapped: {
         type: Boolean,
-        default: false,
-        index: true
+        default: false
     },
     // How this log was captured
     source: {
         type: String,
-        enum: ['sync', 'realtime', 'web', 'manual'],
+        enum: ['sync', 'realtime', 'web', 'manual', 'cloud', 'import'],
         default: 'sync'
     },
     // Location Data for Web Punches
@@ -97,14 +93,12 @@ biometricLogSchema.index(
     { unique: true }
 );
 
-// Common query patterns
-biometricLogSchema.index({ punchTime: -1 });
-biometricLogSchema.index({ employeeId: 1, punchTime: -1 });
-biometricLogSchema.index({ isMapped: 1, deviceUserId: 1 });
-biometricLogSchema.index({ processedForAttendance: 1 }, { partialFilterExpression: { processedForAttendance: false } }); // Optimization for orphan logs
-
-// Date-based queries for daily attendance calculation
-biometricLogSchema.index({ employeeId: 1, punchTime: 1 });
+// Common query patterns (field-level indexes were removed — each was a prefix of one of these).
+biometricLogSchema.index({ punchTime: -1 });                  // log sheet / listing by time
+biometricLogSchema.index({ employeeId: 1, punchTime: -1 });   // per-employee day windows (either sort direction)
+biometricLogSchema.index({ isMapped: 1, deviceUserId: 1 });   // unmapped summary + mapLogsToEmployees
+// Dropped: { employeeId: 1, punchTime: 1 } (duplicate of the -1 index) and the unused
+// processedForAttendance partial index. Run src/scripts/migrate_biometric_indexes.ts to apply.
 
 const BiometricLog = mongoose.model('biometricLogs', biometricLogSchema);
 export default BiometricLog;

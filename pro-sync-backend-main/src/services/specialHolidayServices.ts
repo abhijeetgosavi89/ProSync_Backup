@@ -69,6 +69,30 @@ export const getHolidaysForYear = async (year: number) => {
     }
 };
 
+/**
+ * After a holiday is added / moved / deleted, re-apply attendance for the
+ * affected dates in the background (only dates up to today). Never blocks
+ * or fails the holiday save itself.
+ */
+function refreshAttendanceFor(dates: (Date | undefined | null)[], isRecurring = false) {
+    const year = moment().year();
+    const targets = dates.filter(Boolean).map((d) => {
+        const m = moment(d as Date);
+        return isRecurring ? m.year(year).toDate() : m.toDate();
+    });
+    setImmediate(async () => {
+        try {
+            const { applyHolidayToAttendance } = await import("./attendanceService");
+            for (const d of targets) {
+                const r = await applyHolidayToAttendance(d);
+                if (!(r as any).skipped) console.log(`🎉 [HOLIDAYS] Attendance re-applied for ${(r as any).date}`);
+            }
+        } catch (err) {
+            console.error("❌ [HOLIDAYS] Could not re-apply attendance:", err);
+        }
+    });
+}
+
 // Add a new holiday
 export const addHoliday = async (data: any) => {
     try {
@@ -87,6 +111,7 @@ export const addHoliday = async (data: any) => {
         });
 
         console.log("✅ Service: Holiday saved successfully:", holiday._id);
+        refreshAttendanceFor([holiday.date], holiday.isRecurring);
 
         // IMMEDIATE VERIFICATION
         const count = await SpecialHoliday.countDocuments({});
@@ -107,6 +132,7 @@ export const addHoliday = async (data: any) => {
 // Update an existing holiday
 export const updateHoliday = async (data: any) => {
     try {
+        const before: any = await SpecialHoliday.findById(data.id).lean();
         const holiday = await SpecialHoliday.findByIdAndUpdate(
             data.id,
             {
@@ -124,6 +150,7 @@ export const updateHoliday = async (data: any) => {
             return { success: false, message: "Holiday not found" };
         }
 
+        refreshAttendanceFor([before?.date, holiday.date], holiday.isRecurring || before?.isRecurring);
         return { success: true, holiday, message: "Holiday updated successfully" };
     } catch (error: any) {
         console.error("Error updating holiday:", error);
@@ -144,6 +171,7 @@ export const deleteHoliday = async (id: string) => {
             return { success: false, message: "Holiday not found" };
         }
 
+        refreshAttendanceFor([holiday.date], (holiday as any).isRecurring);
         return { success: true, message: "Holiday deleted successfully" };
     } catch (error: any) {
         console.error("Error deleting holiday:", error);

@@ -45,6 +45,11 @@ import BiometricRouter from "./biometric.routes";
 import AttendanceRouter from "./attendance.routes";
 import DepartmentRouter from "./department.routes";
 import SubscriptionRouter from "./subscription.routes";
+import InventoryRouter from "./inventory.routes";
+import HrRouter from "./hr.routes";
+import CoreHrRouter from "./coreHr.routes";
+import TaskReviewRouter from "./taskReview.routes";
+import SurveyRouter from "./survey.routes";
 import CelebrationRouter from "./celebration.routes";
 
 /**
@@ -124,6 +129,10 @@ export function registerRoutes(app: express.Application) {
   app.use("/role", RoleRouter);
 
   // ─── Tasks ───
+  app.use(TaskReviewRouter);
+  app.use(SurveyRouter);
+  app.use("/api", SurveyRouter);
+  app.use("/api", TaskReviewRouter);
   app.use(TaskRouter);
   app.use(DevelopmentTaskRouter);
   app.use(TrainingTaskRouter);
@@ -179,6 +188,16 @@ export function registerRoutes(app: express.Application) {
   // ─── Subscriptions (Super Admin only — gating lives in the router) ───
   app.use(SubscriptionRouter);
   app.use("/api", SubscriptionRouter);
+
+  // ─── Inventory (Super Developer only; /inventory/my for everyone) ───
+  app.use(InventoryRouter);
+  app.use("/api", InventoryRouter);
+
+  // ─── HR (private records, onboarding, shifts; access checked per route) ───
+  app.use(HrRouter);
+  app.use("/api", HrRouter);
+  app.use(CoreHrRouter);
+  app.use("/api", CoreHrRouter);
 
   // ─── Celebrations (reads authenticated, writes admin-only) ───
   app.use(CelebrationRouter);

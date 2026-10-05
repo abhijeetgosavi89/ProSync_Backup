@@ -36,6 +36,8 @@ import { cn } from "@/lib/utils";
 import { DeleteCall, GetCall, PostCall } from "@/app/assets/apicall";
 import AddEmployeeModal from "./AddEmployeModal";
 import DeleteConfirm from "@/app/components/DeleteConfirm";
+import RemoveEmployeeChooser from "@/app/hr/components/RemoveEmployeeChooser";
+import { isHrViewer } from "@/app/hr/components/HrGuard";
 import CustomTable from "@/app/components/CustomTable";
 import { getPermissions, hasPermission } from "@/app/utilities/permissions";
 import { addToast } from "@heroui/toast";
@@ -108,6 +110,7 @@ export default function Employee() {
   // Modals
   const [isAddEmployeeModalOpen, setIsAddEmployeeModalOpen] = useState(false);
   const [deleteModal, setDeleteModal] = useState(false);
+  const [removeChooser, setRemoveChooser] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [forPurpose, setForPurpose] = useState("add");
 
@@ -382,7 +385,7 @@ export default function Employee() {
                 </Button>
               )}
               {userPermissions.canDelete && (
-                <Button isIconOnly size="sm" variant="light" color="danger" onPress={() => { setDeleteModal(true); setSelectedEmployee(emp); }} className="h-7 w-7 min-w-7">
+                <Button isIconOnly size="sm" variant="light" color="danger" onPress={() => { setSelectedEmployee(emp); if (isHrViewer(user)) setRemoveChooser(true); else setDeleteModal(true); }} className="h-7 w-7 min-w-7">
                   <DeleteIcon size={12} />
                 </Button>
               )}
@@ -634,7 +637,7 @@ export default function Employee() {
                       </Button>
                     )}
                     {userPermissions.canDelete && (
-                      <Button isIconOnly size="sm" variant="light" color="danger" onPress={() => { setDeleteModal(true); setSelectedEmployee(emp); }} className="h-7 w-7 min-w-7">
+                      <Button isIconOnly size="sm" variant="light" color="danger" onPress={() => { setSelectedEmployee(emp); if (isHrViewer(user)) setRemoveChooser(true); else setDeleteModal(true); }} className="h-7 w-7 min-w-7">
                         <DeleteIcon size={12} />
                       </Button>
                     )}
@@ -945,6 +948,15 @@ export default function Employee() {
             </TabsContent>
           )}
         </Tabs>
+
+        {userPermissions.canDelete && (
+          <RemoveEmployeeChooser
+            open={removeChooser}
+            onOpenChange={setRemoveChooser}
+            employee={selectedEmployee}
+            onDeleteNow={() => setDeleteModal(true)}
+          />
+        )}
 
         {userPermissions.canDelete && (
           <DeleteConfirm

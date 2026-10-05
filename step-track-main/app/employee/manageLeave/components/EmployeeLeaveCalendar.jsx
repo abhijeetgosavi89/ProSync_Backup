@@ -162,8 +162,11 @@ function EmployeeLeaveCalendar() {
 
     // Generate holiday events
     const holidayEvents = useMemo(() => {
-        return holidays.map((h) => ({
-            id: `holiday-${h._id}`,
+        const now = moment().year();
+        // Recurring holidays repeat every year — place them in last, this and next year.
+        const expanded = holidays.flatMap((h) => (h.isRecurring ? [now - 1, now, now + 1].map((y) => ({ ...h, date: moment(h.date).year(y).toISOString(), _occ: y })) : [h]));
+        return expanded.map((h) => ({
+            id: `holiday-${h._id}${h._occ ? `-${h._occ}` : ""}`,
             title: `🎉 ${h.name}`,
             start: moment(h.date).format("YYYY-MM-DD"),
             end: moment(h.date).format("YYYY-MM-DD"),

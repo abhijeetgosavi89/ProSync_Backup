@@ -21,6 +21,8 @@ import {
   Layers,
   Pause,
   ArrowRight,
+  UserCheck,
+  Briefcase,
 } from "lucide-react";
 import { PostCall } from "@/app/assets/apicall";
 import { addToast } from "@heroui/toast";
@@ -426,10 +428,22 @@ export default function TodayFocusHero({
                       </span>
                     </div>
 
-                    {/* Role & Multi-Day Duration Badges */}
+                    {/* Role, Coordinator, Work Type & Multi-Day Duration Badges */}
                     <div className="flex flex-wrap items-center gap-2 mt-2">
                       <span className="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-xs font-semibold px-2.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-700">
                         Role: {hoursInfo.empRole}
+                      </span>
+
+                      {/* Coordinator Badge */}
+                      <span className="bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-xs font-semibold px-2.5 py-0.5 rounded-md border border-purple-200 dark:border-purple-800 flex items-center gap-1">
+                        <UserCheck className="w-3 h-3 text-purple-600 dark:text-purple-400" />
+                        Coord: {task.coordinatorName || (Array.isArray(task.coordinatorsList) && task.coordinatorsList.length > 0 ? task.coordinatorsList.join(", ") : null) || task.coordinator?.name || (task.coordinatorId?.fullName ? task.coordinatorId.fullName : task.coordinatorId?.firstName ? `${task.coordinatorId.firstName} ${task.coordinatorId.lastName || ''}`.trim() : null) || "Unassigned"}
+                      </span>
+
+                      {/* Work Type Badge */}
+                      <span className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-xs font-semibold px-2.5 py-0.5 rounded-md border border-blue-200 dark:border-blue-800 flex items-center gap-1">
+                        <Briefcase className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+                        Work Type: {Array.isArray(task.orderType) && task.orderType.length > 0 ? task.orderType.join(", ") : (task.orderType || task.taskType || "Standard")}
                       </span>
 
                       {hoursInfo.assignedDays > 1 && (
@@ -620,6 +634,16 @@ export default function TodayFocusHero({
                     <div className="flex flex-wrap items-center gap-2 mt-2">
                       <span className="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-xs font-semibold px-2.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-700">
                         Role: {hoursInfo.empRole}
+                      </span>
+                      {/* Coordinator Badge */}
+                      <span className="bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-xs font-semibold px-2.5 py-0.5 rounded-md border border-purple-200 dark:border-purple-800 flex items-center gap-1">
+                        <UserCheck className="w-3 h-3 text-purple-600 dark:text-purple-400" />
+                        Coord: {task.coordinatorName || (Array.isArray(task.coordinatorsList) && task.coordinatorsList.length > 0 ? task.coordinatorsList.join(", ") : null) || task.coordinator?.name || (task.coordinatorId?.fullName ? task.coordinatorId.fullName : task.coordinatorId?.firstName ? `${task.coordinatorId.firstName} ${task.coordinatorId.lastName || ''}`.trim() : null) || "Unassigned"}
+                      </span>
+                      {/* Work Type Badge */}
+                      <span className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-xs font-semibold px-2.5 py-0.5 rounded-md border border-blue-200 dark:border-blue-800 flex items-center gap-1">
+                        <Briefcase className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+                        Work Type: {Array.isArray(task.orderType) && task.orderType.length > 0 ? task.orderType.join(", ") : (task.orderType || task.taskType || "Standard")}
                       </span>
                       {hoursInfo.assignedDays > 1 && (
                         <span className="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold px-2.5 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-800 flex items-center gap-1">

@@ -24,6 +24,10 @@ const userSlice = createSlice({
       state.employeHours = []
       state.underEditTask = []
     },
+    // Merge fresh fields (HR flags, edited profile values) into the persisted user.
+    updateUser: (state, action) => {
+      if (state.user) state.user = { ...state.user, ...action.payload };
+    },
     setDarkMode: (state, action) => {
       state.darkMode = action.payload;
     },
@@ -39,5 +43,5 @@ const userSlice = createSlice({
   },
 });
 
-export const { login, logout, setDarkMode, setEmployeHours, setUnderEditTask, setScheduleRefreshTrigger } = userSlice.actions;
+export const { login, logout, updateUser, setDarkMode, setEmployeHours, setUnderEditTask, setScheduleRefreshTrigger } = userSlice.actions;
 export const userReducer = userSlice.reducer;

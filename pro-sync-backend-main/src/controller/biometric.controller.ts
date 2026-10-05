@@ -4,6 +4,12 @@ import BiometricLog from '../models/biometricLogModel/biometricLog.model';
 import Employee from '../models/employeeModel/employee.model';
 import * as biometricSyncService from '../services/biometricSyncService';
 import * as attendanceService from '../services/attendanceService';
+import { testDirectConnection } from '../services/zkDirectClient';
+import { testCloudConnection, syncCloudAttendanceLogs } from '../services/esslCloudSyncService';
+import { getSyncHealth } from '../services/biometric/syncHealth';
+import AttendanceSettings from '../models/attendanceSettingsModel/attendanceSettings.model';
+import mongoose from 'mongoose';
+import moment from 'moment-timezone';
 
 /**
  * 🔌 Biometric Controller
@@ -111,8 +117,10 @@ export const triggerSync = async (req: Request, res: Response) => {
 /** POST /api/biometric/sync-all */
 export const triggerSyncAll = async (req: Request, res: Response) => {
     try {
-        const { forceRecalculate } = req.body;
-        const result = await biometricSyncService.syncAllDevices(Boolean(forceRecalculate));
+        const { forceRecalculate, fromDate, toDate } = req.body || {};
+        const bad = checkRange(fromDate, toDate);
+        if (bad) return res.status(400).json({ success: false, message: bad });
+        const result = await biometricSyncService.syncAllDevices(Boolean(forceRecalculate), { fromDate, toDate });
         res.status(200).json(result);
     } catch (error: any) {
         res.status(500).json({ success: false, message: error.message });
@@ -124,7 +132,9 @@ export const triggerSyncAll = async (req: Request, res: Response) => {
 /** GET /api/biometric/logs */
 export const getRawLogs = async (req: Request, res: Response) => {
     try {
-        const { page = 1, limit = 50, employeeId, startDate, endDate, isMapped } = req.query;
+        const { page = 1, employeeId, startDate, endDate, isMapped, before, includeRaw } = req.query;
+        // Cap page size — an uncapped limit let one request pull the whole collection.
+        const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || 50), 10) || 50));
 
         const query: any = {};
         if (employeeId) query.employeeId = employeeId;
@@ -134,18 +144,27 @@ export const getRawLogs = async (req: Request, res: Response) => {
             if (startDate) query.punchTime.$gte = new Date(startDate as string);
             if (endDate) query.punchTime.$lte = new Date(endDate as string);
         }
+        const hasFilter = Object.keys(query).length > 0;
+
+        // Keyset pagination: pass ?before=<punchTime of last row> to avoid deep skips.
+        const findQuery: any = { ...query };
+        if (before) findQuery.punchTime = { ...(findQuery.punchTime || {}), $lt: new Date(before as string) };
+
+        let cursor = BiometricLog.find(findQuery)
+            .select(includeRaw === 'true' ? {} : { rawData: 0 })
+            .populate('employeeId', 'firstName lastName email department initials color')
+            .sort({ punchTime: -1 })
+            .limit(limit);
+        if (!before) cursor = cursor.skip((Math.max(1, +page) - 1) * limit);
 
         const [logs, total] = await Promise.all([
-            BiometricLog.find(query)
-                .populate('employeeId', 'firstName lastName email department initials color')
-                .sort({ punchTime: -1 })
-                .skip((+page - 1) * +limit)
-                .limit(+limit)
-                .lean(),
-            BiometricLog.countDocuments(query)
+            cursor.lean(),
+            // Exact count only when filtered; the unfiltered total uses collection metadata.
+            hasFilter ? BiometricLog.countDocuments(query) : BiometricLog.estimatedDocumentCount(),
         ]);
 
-        res.status(200).json({ success: true, logs, total, page: +page, limit: +limit });
+        const nextCursor = logs.length === limit ? (logs[logs.length - 1] as any).punchTime : null;
+        res.status(200).json({ success: true, logs, total, page: +page, limit, nextCursor });
     } catch (error: any) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -188,7 +207,7 @@ export const linkEmployeeToDevice = async (req: Request, res: Response) => {
         if (!employee) return res.status(404).json({ success: false, message: 'Employee not found' });
 
         // Re-map existing logs
-        await biometricSyncService.mapLogsToEmployees();
+        await biometricSyncService.mapLogsToEmployees(String(employeeId));
 
         res.status(200).json({
             success: true,
@@ -207,6 +226,7 @@ export const unlinkEmployee = async (req: Request, res: Response) => {
         if (!employeeId) return res.status(400).json({ success: false, message: 'employeeId is required' });
 
         await Employee.findByIdAndUpdate(employeeId, { $set: { biometricId: null } });
+        biometricSyncService.clearBiometricEmployeeCache();
         res.status(200).json({ success: true, message: 'Employee unlinked from biometric device' });
     } catch (error: any) {
         res.status(500).json({ success: false, message: error.message });
@@ -317,6 +337,126 @@ export const getDeviceUsers = async (req: Request, res: Response) => {
 
         const result = await biometricSyncService.getDeviceUsers(device.ip, device.port);
         res.status(result.success ? 200 : 500).json(result);
+    } catch (error: any) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+/** POST /api/biometric/test-direct */
+export const testDirectTcp = async (req: Request, res: Response) => {
+    try {
+        const { ip = '192.168.10.4', port = 4370 } = req.body;
+        const result = await testDirectConnection(ip, Number(port));
+        res.status(result.success ? 200 : 400).json(result);
+    } catch (error: any) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+/** POST /api/biometric/test-cloud */
+export const testCloud = async (req: Request, res: Response) => {
+    try {
+        const { apiUrl, username, password, serialNumber } = req.body;
+        const result = await testCloudConnection({ apiUrl, username, password, serialNumber });
+        res.status(result.success ? 200 : 400).json(result);
+    } catch (error: any) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+/** POST /api/biometric/sync-cloud */
+export const syncCloud = async (req: Request, res: Response) => {
+    try {
+        const { fromDate, toDate, serialNumber, apiUrl, username, password, dryRun, forceRecalculate } = req.body || {};
+        const bad = checkRange(fromDate, toDate);
+        if (bad) return res.status(400).json({ success: false, message: bad });
+        const result: any = await syncCloudAttendanceLogs({ fromDate, toDate, serialNumber, apiUrl, username, password, dryRun: !!dryRun });
+        if (!dryRun && forceRecalculate && fromDate && toDate) {
+            result.recalculated = await attendanceService.recalculateAllAttendanceForDateRange(String(fromDate).slice(0, 10), String(toDate).slice(0, 10));
+        }
+        if (dryRun && Array.isArray(result.dryRunRows) && result.dryRunRows.length > 500) {
+            result.dryRunRowsTruncated = result.dryRunRows.length;
+            result.dryRunRows = result.dryRunRows.slice(0, 500);
+        }
+        res.status(200).json(result);
+    } catch (error: any) {
+        console.error('Error syncing cloud attendance logs:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+/** POST /api/biometric/recalculate-range */
+export const recalculateAttendanceRange = async (req: Request, res: Response) => {
+    try {
+        const { fromDate, toDate, employeeIds, employeeId } = req.body;
+        if (!fromDate || !toDate) {
+            return res.status(400).json({ success: false, message: 'fromDate and toDate are required' });
+        }
+
+        const targetIds = Array.isArray(employeeIds) && employeeIds.length > 0
+            ? employeeIds
+            : (employeeId ? [String(employeeId)] : undefined);
+
+        // Auto-link any unlinked/remapped logs first
+        await biometricSyncService.mapLogsToEmployees(targetIds && targetIds.length === 1 ? targetIds[0] : undefined).catch(() => {});
+
+        const result = await attendanceService.recalculateAllAttendanceForDateRange(fromDate, toDate, targetIds);
+        res.status(200).json({
+            success: true,
+            ...result,
+            message: `Successfully recalculated attendance for ${result.totalEmployees} employee(s) (${result.totalRecordsCalculated} records).`
+        });
+    } catch (error: any) {
+        console.error('Error recalculating attendance range:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+
+/** Reject unreadable or very long manual ranges (each day is one eSSL Cloud call). */
+function checkRange(fromDate?: string, toDate?: string): string | null {
+    if (!fromDate && !toDate) return null;
+    const f = moment.tz(String(fromDate || toDate).slice(0, 10), 'YYYY-MM-DD', true, 'Asia/Kolkata');
+    const t = moment.tz(String(toDate || fromDate).slice(0, 10), 'YYYY-MM-DD', true, 'Asia/Kolkata');
+    if (!f.isValid() || !t.isValid()) return 'Dates must be YYYY-MM-DD.';
+    if (Math.abs(t.diff(f, 'days')) > 62) return 'Resync at most 62 days at a time.';
+    if (f.isAfter(moment.tz('Asia/Kolkata').endOf('day'))) return 'The range is in the future.';
+    return null;
+}
+
+/** POST /api/biometric/resync-day — re-fetch one day from eSSL Cloud and recalculate one employee. */
+export const resyncEmployeeDay = async (req: Request, res: Response) => {
+    try {
+        const { employeeId, date } = req.body || {};
+        const day = moment.tz(String(date || '').slice(0, 10), 'YYYY-MM-DD', true, 'Asia/Kolkata');
+        if (!mongoose.isValidObjectId(employeeId) || !day.isValid()) {
+            return res.status(400).json({ success: false, message: 'employeeId and date (YYYY-MM-DD) are required.' });
+        }
+        const d = day.format('YYYY-MM-DD');
+        let cloud: any = null;
+        const settings: any = await AttendanceSettings.getSettings();
+        if (settings.esslCloud?.enabled) {
+            cloud = await syncCloudAttendanceLogs({ fromDate: `${d} 00:00`, toDate: `${d} 23:59`, recalcEmployeeIds: [String(employeeId)] })
+                .catch((e: any) => ({ success: false, message: e.message }));
+        }
+        await biometricSyncService.mapLogsToEmployees(String(employeeId)).catch(() => undefined);
+        await attendanceService.calculateDailyAttendance(String(employeeId), day.toDate());
+        res.status(200).json({
+            success: true,
+            cloud,
+            message: cloud?.success === false
+                ? `eSSL Cloud couldn't be reached (${cloud.message}); attendance was recalculated from stored punches.`
+                : `Resynced ${d}: ${cloud?.newLogsSaved ?? 0} new punch(es) found.`,
+        });
+    } catch (error: any) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+/** GET /api/biometric/health — is punch data flowing? */
+export const getHealth = async (_req: Request, res: Response) => {
+    try {
+        res.status(200).json({ success: true, ...(await getSyncHealth()) });
     } catch (error: any) {
         res.status(500).json({ success: false, message: error.message });
     }

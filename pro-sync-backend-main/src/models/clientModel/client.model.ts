@@ -56,6 +56,19 @@ const clientSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    // 2nd QC – Rework Cause Verification ("Task Review Form") when a task is marked Completed:
+    //   mandatory — must be filled before saving; optional — shown, can be skipped; off — not shown.
+    // Clients saved before this field existed: taskReviewFormEnabled=true → mandatory, else optional.
+    taskReviewFormMode: {
+      type: String,
+      enum: ["mandatory", "optional", "off"],
+      default: "optional",
+    },
+    /** @deprecated superseded by taskReviewFormMode; kept so older records resolve correctly. */
+    taskReviewFormEnabled: {
+      type: Boolean,
+      default: false,
+    },
     isDeleted: {
       type: Boolean,
       default: false,

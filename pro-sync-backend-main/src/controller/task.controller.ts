@@ -113,39 +113,53 @@ export const updateTaskController = async (req: Request, res: Response) => {
                 });
             }
 
-            const error = await editTask(req.body._id, req.body, (req as any).user);
+            const result: any = await editTask(req.body._id, req.body, (req as any).user);
 
-            if (error === "Some fields are missing") {
+            // 📋 Task Review Form gate (required / invalid / not allowed to complete)
+            if (result && typeof result === "object" && result.reviewError) {
+                return res.status(result.status || 400).json({
+                    message: result.message,
+                    errorType: result.reviewError,
+                    fields: result.fields,
+                });
+            }
+
+            if (result === "Some fields are missing") {
                 res.status(400).json({ message: "Some fields are missing" });
-            } else if (error === "Error editing task") {
-                res.status(404).json({ message: "Error editing task" });
-            } else if (error === "Id must be of 24 character") {
+            } else if (result === "Error editing task" || result === "Task not found") {
+                res.status(404).json({ message: result });
+            } else if (result === "Id must be of 24 character") {
                 res.status(400).json({ message: "Task id must be of 24 character" });
+            } else if (result === "Error updating employee work logs") {
+                res.status(500).json({ message: "Failed to update employee work logs" });
             }
             // ✅ Check for hours-related errors (all variations)
             else if (
-                typeof error === "string" &&
-                (error.includes("can't work more than 9 hours") ||
-                    error.includes("Exceeds by") ||
-                    error.includes("only has") ||
-                    error.includes("hours available") ||
-                    error.includes("short by"))
+                typeof result === "string" &&
+                (result.includes("can't work more than 9 hours") ||
+                    result.includes("Exceeds by") ||
+                    result.includes("only has") ||
+                    result.includes("hours available") ||
+                    result.includes("short by"))
             ) {
                 res.status(409).json({
-                    message: error,
+                    message: result,
                     errorType: "HOURS_EXCEEDED",
                 });
             }
             // 🔒 Completed task lock
-            else if (typeof error === "string" && error.startsWith("COMPLETED_TASK_LOCKED")) {
+            else if (typeof result === "string" && result.startsWith("COMPLETED_TASK_LOCKED")) {
                 res.status(403).json({
                     message: "This task is completed and locked. You do not have permission to edit it.",
                     errorType: "COMPLETED_TASK_LOCKED"
                 });
+            } else if (typeof result === "string" && !/^[0-9a-fA-F]{24}$/.test(result)) {
+                // Any other string is an unhandled error message, NOT a 24-char ObjectId
+                res.status(400).json({ message: result });
             } else {
                 res
                     .status(200)
-                    .json({ message: "Task updated successfully", id: error });
+                    .json({ message: "Task updated successfully", id: result });
             }
         }
     } catch (error) {

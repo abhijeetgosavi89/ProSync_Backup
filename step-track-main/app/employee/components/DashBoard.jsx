@@ -66,6 +66,7 @@ import { useTheme } from "@/app/components/ThemeProvider";
 import CelebrationBanner from "@/app/components/CelebrationBanner";
 import UnifiedDashboardHeader from "@/app/components/UnifiedDashboardHeader";
 import TodayFocusHero from "./TodayFocusHero";
+import { SurveyFocusCard } from "@/app/components/survey/SurveyFocus";
 
 function DashBoard() {
   const user = useSelector((state) => state.user.user);
@@ -298,6 +299,7 @@ function DashBoard() {
       />
 
       {/* ✅ EXCLUSIVE HERO HUB: Today's Focus (Multi-day duration, carousel, upfront hours, live sync) */}
+      <SurveyFocusCard />
       <TodayFocusHero
         tasks={myTasks}
         user={user}

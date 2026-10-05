@@ -106,7 +106,39 @@ const attendanceSettingsSchema = new mongoose.Schema({
             startTime: { type: String },
             endTime: { type: String },
             durationMinutes: { type: Number }
-        }]
+        }],
+        lunchDeductionMinutes: { type: Number, default: 0 },
+        leaveRules: {
+            autoAdjustShortLeave: { type: Boolean, default: true },
+            autoRecalculateOnLeaveAction: { type: Boolean, default: true },
+            fullDayLeaveWithPunches: { type: String, enum: ['prefer_leave', 'prefer_punches', 'flag_conflict'], default: 'prefer_punches' },
+            halfDayLeaveCalculation: { type: String, enum: ['combine_hours', 'require_half_day_punches'], default: 'combine_hours' }
+        }
+    },
+
+    // ========== ESSL CLOUD CONFIGURATION ==========
+    esslCloud: {
+        enabled: { type: Boolean, default: false },
+        apiUrl: { type: String, default: 'http://esslcloud.com/Stepron/WebAPIService.asmx' },
+        // Credentials are entered in Attendance → Settings; never hard-code them here.
+        username: { type: String, default: '' },
+        password: { type: String, default: '' },
+        serialNumber: { type: String, default: '' },
+        syncIntervalMinutes: { type: Number, default: 15, min: 5, max: 1440 },
+        autoSyncEnabled: { type: Boolean, default: true },
+        lastSyncTime: { type: Date },
+        lastSyncStatus: { type: String, enum: ['success', 'failed', 'idle'], default: 'idle' },
+        lastRecordCount: { type: Number, default: 0 },
+        lastError: { type: String, default: '' },
+        /** Everything up to this instant has been fetched successfully (the sync window starts a little before it). */
+        syncedThrough: { type: Date },
+        /** Days re-fetched by the catch-up runs (23:55 and 06:00 IST) to pick up late device uploads. */
+        catchUpDays: { type: Number, default: 3, min: 1, max: 31 },
+        lastCatchUpAt: { type: Date },
+        /** Consecutive failed cloud syncs — drives the health alert. */
+        errorStreak: { type: Number, default: 0 },
+        /** Alert keys already sent (one notification per incident). */
+        alertedFor: [String]
     },
 
     // ========== EXPORT CONFIGURATION ==========

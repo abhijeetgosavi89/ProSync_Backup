@@ -238,7 +238,25 @@ const employeeSchema = new mongoose.Schema({
   // ✅ Reporting hierarchy (for regularisation approvals)
   reportingTo: {
     type: mongoose.Schema.Types.ObjectId,
+    ref: 'employees',
     default: null
+  },
+  // ✅ Probation & employment lifecycle (Core HR)
+  probationEndDate: { type: Date, default: null },
+  confirmationStatus: {
+    type: String,
+    enum: ['on_probation', 'extended', 'confirmed', 'not_applicable'],
+    default: undefined
+  },
+  employmentStatus: {
+    type: String,
+    enum: ['active', 'notice', 'exited'],
+    default: 'active'
+  },
+  // ✅ HR onboarding wizard — service/shared accounts can be exempted by Super Developer
+  onboardingExempt: {
+    type: Boolean,
+    default: false
   },
 }, {
   versionKey: false,
@@ -267,6 +285,8 @@ employeeSchema.index({ department: 1, isDeleted: 1 });
 employeeSchema.index({ userRole: 1, isDeleted: 1 });
 employeeSchema.index({ isDeleted: 1, dateOfJoining: -1 });
 employeeSchema.index({ department: 1, userRole: 1, isDeleted: 1 });
+// Biometric mapping lookups: { isDeleted: false, biometricId: ... }
+employeeSchema.index({ isDeleted: 1, biometricId: 1 });
 
 // ✅ Index for workLog date lookups (critical for task creation performance)
 employeeSchema.index({ 'workLog.date': 1 });

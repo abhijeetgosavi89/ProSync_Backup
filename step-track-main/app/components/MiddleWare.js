@@ -3,7 +3,7 @@ import "handsontable/dist/handsontable.full.css";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { login } from "../redux/userSlice";
+import { login, updateUser } from "../redux/userSlice";
 import NavBar from "../super-admin/components/NavBar";
 import SideBar from "../super-admin/components/SideBar";
 import Login from "./Login";
@@ -11,7 +11,7 @@ import EnhancedLogin from "./EnhancedLogin";
 import LandingPage from "./LandingPage";
 import moment from "moment";
 import { Spinner } from "@heroui/react";
-import { PostCall } from "../assets/apicall";
+import { PostCall, GetCall } from "../assets/apicall";
 import ProSyncLanding from "./ProSyncLanding";
 import toast, { Toaster } from "react-hot-toast";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
@@ -20,6 +20,9 @@ import AnimatedBackground from "./backgrounds/AnimatedBackground";
 import { useTheme } from "./ThemeProvider";
 import AIMascot from "@/components/AIMascot";
 import { canUseAiAssistant } from "../utilities/permissions";
+import OnboardingBanner from "./OnboardingBanner";
+import PolicyBanner from "./PolicyBanner";
+import { SurveyFocusDialog } from "./survey/SurveyFocus";
 
 
 export default function MiddleWare({ children }) {
@@ -357,7 +360,13 @@ export default function MiddleWare({ children }) {
         if (isRootPath) {
           console.log('➡️ Redirecting employee to employee dashboard');
           router.push("/employee");
-        } else if (isSuperAdminPath) {
+        } else if (
+          isSuperAdminPath &&
+          !pathname.startsWith("/super-admin/attendance") &&
+          !(pathname.startsWith("/super-admin/inventory") && (user.inventoryScope || []).length > 0)
+        ) {
+          // Attendance admin pages are shared with HR Access members and approvers;
+          // their data endpoints enforce access (rolesOrHr / approver checks).
           console.log("➡️ User accessing admin path, redirecting to employee");
           router.push("/employee");
         }
@@ -372,6 +381,58 @@ export default function MiddleWare({ children }) {
         break;
     }
   }, [user, pathname, router, isRootPath]);
+
+  // 360° Survey: manager flag (sidebar section) + pending count (sidebar label).
+  const loadSurveyFlags = useCallback(() => {
+    if (!user?.token) return;
+    GetCall("survey/me/access", null, user.token, { silent: true, suppressErrorToast: true })
+      .then((res) => {
+        if (res?.data?.success) dispatch(updateUser({ isSurveyManager: !!res.data.isManager, surveyPending: res.data.pending || 0 }));
+      })
+      .catch(() => { });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.token]);
+  useEffect(() => {
+    window.addEventListener("survey:changed", loadSurveyFlags);
+    return () => window.removeEventListener("survey:changed", loadSurveyFlags);
+  }, [loadSurveyFlags]);
+
+  // HR flags (onboarding gate, HR menu). Sessions that logged in before these
+  // flags existed get them here; also picks up an HR-access change without re-login.
+  useEffect(() => {
+    if (!user?.token) return;
+    GetCall("hr/me/access", null, user.token, { silent: true })
+      .then((res) => {
+        const d = res?.data;
+        if (d?.success) {
+          dispatch(updateUser({
+            isHrAccess: d.isHrAccess,
+            onboardingRequired: d.onboardingRequired,
+            onboardingPending: d.onboardingPending,
+            onboardingStatus: d.onboardingStatus,
+            onboardingDeadline: d.onboardingDeadline,
+            onboardingProgress: d.onboardingProgress,
+          }));
+        }
+      })
+      .catch(() => { });
+    GetCall("inventory/my/access", null, user.token, { silent: true })
+      .then((res) => {
+        if (res?.data?.success) dispatch(updateUser({ inventoryScope: res.data.scope || [] }));
+      })
+      .catch(() => { });
+    loadSurveyFlags();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.token]);
+
+  // Onboarding wizard is required until submitted — everything else redirects there.
+  useEffect(() => {
+    if (!user?.token) return;
+    const onOnboarding = pathname?.startsWith("/onboarding");
+    if (user.onboardingRequired && !onOnboarding && !isRootPath) {
+      router.replace("/onboarding");
+    }
+  }, [user?.token, user?.onboardingRequired, pathname, isRootPath, router]);
 
   // Refresh notifications periodically
   useEffect(() => {
@@ -530,6 +591,11 @@ export default function MiddleWare({ children }) {
     clearAllNotifications
   };
 
+  // Onboarding wizard is full-screen: no sidebar, navbar or floating widgets.
+  if (pathname?.startsWith("/onboarding")) {
+    return <main className="min-h-screen bg-background text-foreground">{children}</main>;
+  }
+
   if (isRootPath) {
     console.warn('⚠️ Unexpected state: root path without proper routing');
     return <LoadingScreen message="Redirecting..." submessage="Taking you to your dashboard" />;
@@ -591,6 +657,9 @@ export default function MiddleWare({ children }) {
 
           <div className={`flex-1 ${pathname?.includes("taskSchedule") ? "overflow-hidden flex flex-col min-h-0 p-1" : "overflow-auto px-4 py-2"}`}>
             <div className={`max-w-full mx-auto w-full ${pathname?.includes("taskSchedule") ? "h-full flex-1 flex flex-col min-h-0" : ""}`}>
+              <OnboardingBanner />
+              <PolicyBanner />
+              <SurveyFocusDialog />
               {children}
             </div>
           </div>

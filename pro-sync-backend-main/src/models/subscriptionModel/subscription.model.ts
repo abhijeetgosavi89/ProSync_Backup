@@ -11,6 +11,7 @@ import {
 
 export type BillingCycle = "monthly" | "quarterly" | "half-yearly" | "annual" | "one-time";
 export type SubscriptionStatus = "active" | "cancelled" | "expired";
+export type LicenseType = "per_user" | "per_device" | "site" | "concurrent";
 
 export interface ISubscriptionReminder {
     daysBefore: number;
@@ -49,6 +50,14 @@ export interface ISubscription extends Document, IAlertSummary {
         total?: number;
         used?: number;
     };
+
+    /**
+     * When on, seats are handed out to employees through Inventory → Licenses
+     * and `seats.used` is derived from active LicenseAssignments, not typed in.
+     */
+    trackLicenses: boolean;
+    licenseType: LicenseType;
+    productKey?: string;
 
     /** Where renewal alerts go. Free-form so finance/shared inboxes work. */
     alertEmails: string[];
@@ -116,6 +125,15 @@ const subscriptionSchema = new Schema<ISubscription>(
             total: { type: Number, min: 0 },
             used: { type: Number, min: 0 },
         },
+
+        trackLicenses: { type: Boolean, default: false },
+        licenseType: {
+            type: String,
+            enum: ["per_user", "per_device", "site", "concurrent"],
+            default: "per_user",
+        },
+        // Never returned by default queries — keys are secrets.
+        productKey: { type: String, trim: true, select: false },
 
         alertEmails: [{ type: String, trim: true, lowercase: true }],
 

@@ -4,6 +4,8 @@ import { useSelector } from "react-redux";
 import { GetCall, PostCall } from "@/app/assets/apicall";
 import { Spinner } from "@heroui/react";
 import { cn } from "@/lib/utils";
+import { addToast } from "@heroui/toast";
+import { fmtIstTime, istDateKey, IST_TZ } from "../components/istTime";
 
 /**
  * 🙋 My Attendance Page
@@ -116,6 +118,23 @@ export default function MyAttendancePage() {
         return { start, end: end > now ? now : end };
     }, [selectedMonth, customStart, customEnd, useCustomRange]);
 
+    const role = String(user?.userRole || "").toLowerCase();
+    const canResync = ["admin", "super", "super developer"].includes(role) || !!user?.isHrAccess;
+    const [resyncing, setResyncing] = useState(null);
+    const resyncDay = async (record) => {
+        if (!user?.token) return;
+        setResyncing(record._id);
+        try {
+            const res = await PostCall("biometric/resync-day", { employeeId: user._id, date: istDateKey(record.date) }, user.token, { suppressErrorToast: true, timeout: 120000 });
+            addToast({ title: res?.data?.message || "Day resynced", color: res?.data?.cloud?.success === false ? "warning" : "success" });
+            await fetchData();
+        } catch (err) {
+            addToast({ title: "Resync failed", description: err?.response?.data?.message || err?.message, color: "danger" });
+        } finally {
+            setResyncing(null);
+        }
+    };
+
     const fetchData = useCallback(async () => {
         if (!user?.token) return;
         setLoading(true);
@@ -196,7 +215,7 @@ export default function MyAttendancePage() {
                         const now = new Date();
                         setClockInStatus({
                             type: 'success',
-                            message: `✅ Punch recorded at ${now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} (±${Math.round(accuracy)}m accuracy)`
+                            message: `✅ Punch recorded at ${now.toLocaleTimeString('en-IN', { timeZone: IST_TZ, hour: '2-digit', minute: '2-digit', second: '2-digit' })} (±${Math.round(accuracy)}m accuracy)`
                         });
                         setLastPunchInfo({
                             time: now,
@@ -325,7 +344,7 @@ export default function MyAttendancePage() {
             {/* Last Punch Info */}
             {lastPunchInfo && (
                 <div className="px-4 py-2 rounded-lg bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-700 dark:text-indigo-400 flex items-center gap-4 flex-wrap">
-                    <span>🕐 Last punch: <strong>{lastPunchInfo.time.toLocaleTimeString('en-IN')}</strong></span>
+                    <span>🕐 Last punch: <strong>{lastPunchInfo.time.toLocaleTimeString('en-IN', { timeZone: IST_TZ })}</strong></span>
                     <span>📍 Accuracy: ±{lastPunchInfo.accuracy}m</span>
                     <span>📱 Device: {lastPunchInfo.deviceType}</span>
                     {lastPunchInfo.ip !== 'unknown' && <span>🌐 IP: {lastPunchInfo.ip}</span>}
@@ -381,16 +400,16 @@ export default function MyAttendancePage() {
                                     return (
                                         <tr key={record._id} className="border-t border-gray-100 dark:border-gray-700/50 hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors">
                                             <td className="px-4 py-3 font-medium text-gray-800 dark:text-gray-200">
-                                                {new Date(record.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                                                {new Date(record.date).toLocaleDateString("en-IN", { timeZone: IST_TZ, day: "2-digit", month: "short", year: "numeric" })}
                                             </td>
                                             <td className="px-4 py-3 text-gray-600 dark:text-gray-400">
-                                                {new Date(record.date).toLocaleDateString("en-US", { weekday: "short" })}
+                                                {new Date(record.date).toLocaleDateString("en-US", { timeZone: IST_TZ, weekday: "short" })}
                                             </td>
                                             <td className="px-4 py-3 text-center font-mono text-green-600 dark:text-green-400">
-                                                {record.firstPunch ? new Date(record.firstPunch).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "-"}
+                                                {fmtIstTime(record.firstPunch)}
                                             </td>
                                             <td className="px-4 py-3 text-center font-mono text-red-500 dark:text-red-400">
-                                                {record.lastPunch ? new Date(record.lastPunch).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "-"}
+                                                {fmtIstTime(record.lastPunch)}
                                             </td>
                                             <td className="px-4 py-3 text-center">
                                                 <div className="flex flex-wrap gap-1 justify-center">
@@ -407,7 +426,7 @@ export default function MyAttendancePage() {
                                                                 title={punch.source === 'web' ? `Web punch (±${punch.location?.accuracy || '?'}m)` : 'Device punch'}
                                                             >
                                                                 {punch.source === 'web' && '🌐 '}
-                                                                {new Date(punch.time || punch).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                                                                {fmtIstTime(punch.time || punch)}
                                                             </span>
                                                         ))
                                                     ) : (
@@ -429,6 +448,17 @@ export default function MyAttendancePage() {
                                                     </span>
                                                 ) : (
                                                     <span className="text-gray-400 text-[10px]">-</span>
+                                                )}
+                                                {canResync && (
+                                                    <button
+                                                        type="button"
+                                                        title="Re-fetch this day's punches from the device / eSSL Cloud and recalculate"
+                                                        disabled={resyncing === record._id}
+                                                        onClick={() => resyncDay(record)}
+                                                        className="ml-1.5 align-middle text-gray-400 hover:text-blue-600 disabled:animate-spin"
+                                                    >
+                                                        ↻
+                                                    </button>
                                                 )}
                                             </td>
                                         </tr>

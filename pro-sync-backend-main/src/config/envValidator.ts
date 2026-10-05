@@ -37,6 +37,13 @@ const envSchema = z.object({
 
   // Allowed origins
   ALLOWED_ORIGINS: z.string().optional(),
+
+  // Field encryption for Aadhaar / PAN / bank numbers (32 bytes: 64 hex chars or base64).
+  // Optional at boot so existing deployments start; HR private-data endpoints return 503 until set.
+  PII_ENCRYPTION_KEY: z
+    .string()
+    .refine((v) => /^[0-9a-fA-F]{64}$/.test(v) || Buffer.from(v, "base64").length === 32, "PII_ENCRYPTION_KEY must be 32 bytes (64 hex chars or base64)")
+    .optional(),
 }).refine(
   (data) => data.DB_URI_PROD || data.DB_URI_DEV,
   { message: "At least one of DB_URI_PROD or DB_URI_DEV must be set", path: ["DB_URI_PROD"] }
@@ -56,6 +63,9 @@ export function validateEnv(): EnvConfig {
     process.exit(1);
   }
 
+  if (!result.data.PII_ENCRYPTION_KEY) {
+    console.warn("⚠️  [ENV] PII_ENCRYPTION_KEY is not set — employees can't save Aadhaar/PAN/bank details until it is. Generate one with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\"");
+  }
   console.log("✅ [ENV] All environment variables validated successfully");
   return result.data;
 }

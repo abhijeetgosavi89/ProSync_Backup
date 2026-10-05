@@ -39,6 +39,8 @@ import {
     PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { getISTStartOfToday } from "@/app/utilities/globalFunctions";
+import { getTaskHighlight, TASK_HIGHLIGHTS, GANTT_STICKY_DEFAULT, TaskHighlightLegend } from "./taskHighlight";
 import {
     Pencil,
     Calendar,
@@ -229,11 +231,13 @@ const TaskGanttView = ({
         const offsets = {};
         let currentLeft = 0;
         let lastId = null;
+        let firstId = null;
 
         ALL_COLUMNS.forEach(col => {
             if (visibleColumns[col.id]) {
                 offsets[col.id] = currentLeft;
                 currentLeft += col.width;
+                if (!firstId) firstId = col.id;
                 lastId = col.id;
             }
         });
@@ -242,6 +246,7 @@ const TaskGanttView = ({
             offsets,
             totalFrozenWidth: currentLeft,
             lastVisibleId: lastId,
+            firstVisibleId: firstId,
             visibleCount: Object.values(visibleColumns).filter(Boolean).length
         };
     }, [visibleColumns]);
@@ -369,6 +374,9 @@ const TaskGanttView = ({
     }, [tasks]);
 
     // Categorization helpers
+    // Same "today" as the List view so row colours match exactly.
+    const todayIST = useMemo(() => getISTStartOfToday(), []);
+
     const isTaskTraining = useCallback((t) => {
         const pType = (t.project?.projectType || "").toLowerCase();
         const sType = (t.scheduleType || "").toLowerCase();
@@ -1352,6 +1360,9 @@ const TaskGanttView = ({
                                     const isRowHovered = hoveredRowId === rowId;
                                     const statusStyle = STATUS_STYLES[task.draftingStatus] || STATUS_STYLES["Not Started"];
                                     const priorityStyle = PRIORITY_STYLES[task.priority] || PRIORITY_STYLES["Normal"];
+                                    // Row colour — same rules as the List view (overdue, on hold, extended, due today, not started).
+                                    const hl = TASK_HIGHLIGHTS[getTaskHighlight(task, todayIST)] || null;
+                                    const stickyBg = hl ? hl.sticky : GANTT_STICKY_DEFAULT;
 
                                     // Extract order type badges
                                     const orderTypes = Array.isArray(task.orderType)
@@ -1376,7 +1387,9 @@ const TaskGanttView = ({
                                                 <td
                                                     style={{ left: columnOffsets.offsets.edit }}
                                                     className={cn(
-                                                        "sticky z-20 w-10 min-w-[40px] max-w-[40px] p-2 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b border-r border-border text-center",
+                                                        "sticky z-20 w-10 min-w-[40px] max-w-[40px] p-2 transition-colors border-b border-r border-border text-center",
+                                                        stickyBg,
+                                                        hl && "edit" === columnOffsets.firstVisibleId && hl.edge,
                                                         "edit" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                                     )}
                                                 >
@@ -1410,8 +1423,10 @@ const TaskGanttView = ({
                                                 <td
                                                     style={{ left: columnOffsets.offsets.project }}
                                                     className={cn(
-                                                        "sticky z-20 w-52 min-w-[210px] max-w-[210px] p-2.5 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b border-r border-border",
+                                                        "sticky z-20 w-52 min-w-[210px] max-w-[210px] p-2.5 transition-colors border-b border-r border-border",
                                                         rowHeightClass,
+                                                        stickyBg,
+                                                        hl && "project" === columnOffsets.firstVisibleId && hl.edge,
                                                         "project" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                                     )}
                                                 >
@@ -1449,7 +1464,9 @@ const TaskGanttView = ({
                                                 <td
                                                     style={{ left: columnOffsets.offsets.type }}
                                                     className={cn(
-                                                        "sticky z-20 w-20 min-w-[80px] max-w-[80px] p-2 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b border-r border-border text-center",
+                                                        "sticky z-20 w-20 min-w-[80px] max-w-[80px] p-2 transition-colors border-b border-r border-border text-center",
+                                                        stickyBg,
+                                                        hl && "type" === columnOffsets.firstVisibleId && hl.edge,
                                                         "type" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                                     )}
                                                 >
@@ -1479,7 +1496,9 @@ const TaskGanttView = ({
                                                 <td
                                                     style={{ left: columnOffsets.offsets.priority }}
                                                     className={cn(
-                                                        "sticky z-20 w-20 min-w-[80px] max-w-[80px] p-2 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b border-r border-border text-center",
+                                                        "sticky z-20 w-20 min-w-[80px] max-w-[80px] p-2 transition-colors border-b border-r border-border text-center",
+                                                        stickyBg,
+                                                        hl && "priority" === columnOffsets.firstVisibleId && hl.edge,
                                                         "priority" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                                     )}
                                                 >
@@ -1498,7 +1517,9 @@ const TaskGanttView = ({
                                                 <td
                                                     style={{ left: columnOffsets.offsets.status }}
                                                     className={cn(
-                                                        "sticky z-20 w-24 min-w-[95px] max-w-[95px] p-2 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b border-r border-border text-center",
+                                                        "sticky z-20 w-24 min-w-[95px] max-w-[95px] p-2 transition-colors border-b border-r border-border text-center",
+                                                        stickyBg,
+                                                        hl && "status" === columnOffsets.firstVisibleId && hl.edge,
                                                         "status" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                                     )}
                                                 >
@@ -1517,7 +1538,9 @@ const TaskGanttView = ({
                                                 <td
                                                     style={{ left: columnOffsets.offsets.orderType }}
                                                     className={cn(
-                                                        "sticky z-20 w-28 min-w-[110px] max-w-[110px] p-2 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b border-r border-border text-center",
+                                                        "sticky z-20 w-28 min-w-[110px] max-w-[110px] p-2 transition-colors border-b border-r border-border text-center",
+                                                        stickyBg,
+                                                        hl && "orderType" === columnOffsets.firstVisibleId && hl.edge,
                                                         "orderType" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                                     )}
                                                 >
@@ -1544,7 +1567,9 @@ const TaskGanttView = ({
                                                 <td
                                                     style={{ left: columnOffsets.offsets.timeline }}
                                                     className={cn(
-                                                        "sticky z-20 w-28 min-w-[115px] max-w-[115px] p-2 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b border-r border-border text-center",
+                                                        "sticky z-20 w-28 min-w-[115px] max-w-[115px] p-2 transition-colors border-b border-r border-border text-center",
+                                                        stickyBg,
+                                                        hl && "timeline" === columnOffsets.firstVisibleId && hl.edge,
                                                         "timeline" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                                     )}
                                                 >
@@ -1579,7 +1604,9 @@ const TaskGanttView = ({
                                                 <td
                                                     style={{ left: columnOffsets.offsets.coordinators }}
                                                     className={cn(
-                                                        "sticky z-20 w-32 min-w-[125px] max-w-[125px] p-2 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b border-r border-border text-center",
+                                                        "sticky z-20 w-32 min-w-[125px] max-w-[125px] p-2 transition-colors border-b border-r border-border text-center",
+                                                        stickyBg,
+                                                        hl && "coordinators" === columnOffsets.firstVisibleId && hl.edge,
                                                         "coordinators" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                                     )}
                                                 >
@@ -1600,7 +1627,9 @@ const TaskGanttView = ({
                                                 <td
                                                     style={{ left: columnOffsets.offsets.hours }}
                                                     className={cn(
-                                                        "sticky z-20 w-20 min-w-[80px] max-w-[80px] p-2 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b border-r border-border text-center",
+                                                        "sticky z-20 w-20 min-w-[80px] max-w-[80px] p-2 transition-colors border-b border-r border-border text-center",
+                                                        stickyBg,
+                                                        hl && "hours" === columnOffsets.firstVisibleId && hl.edge,
                                                         "hours" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                                     )}
                                                 >
@@ -1645,7 +1674,9 @@ const TaskGanttView = ({
                                                 <td
                                                     style={{ left: columnOffsets.offsets.employee }}
                                                     className={cn(
-                                                        "sticky z-20 w-48 min-w-[185px] max-w-[185px] p-2 bg-white dark:bg-gray-900 group-hover:bg-gray-50 dark:group-hover:bg-gray-800 transition-colors border-b border-r border-border text-center",
+                                                        "sticky z-20 w-48 min-w-[185px] max-w-[185px] p-2 transition-colors border-b border-r border-border text-center",
+                                                        stickyBg,
+                                                        hl && "employee" === columnOffsets.firstVisibleId && hl.edge,
                                                         "employee" === columnOffsets.lastVisibleId && "border-r-2 border-border shadow-[5px_0_12px_-3px_rgba(0,0,0,0.18)]"
                                                     )}
                                                 >
@@ -1687,6 +1718,7 @@ const TaskGanttView = ({
                                                         className={cn(
                                                             "p-1 text-center border-b border-r border-border transition-colors relative",
                                                             dayColWidthClass,
+                                                            hl && hl.cell,
                                                             isDayToday && "bg-blue-50/40 dark:bg-blue-900/10 border-x-2 border-blue-500",
                                                             isWeekend && !isDayToday && "bg-muted/10 dark:bg-gray-800/10",
                                                             isTaskDueDay && "border-t-2 border-t-rose-400 dark:border-t-rose-500"
@@ -1833,8 +1865,10 @@ const TaskGanttView = ({
                         <span className="font-semibold text-foreground">{totalHoursInView} hrs in view</span>
                     </div>
 
-                    {/* Updated Legend with sleek milestone */}
+                    {/* Legend — row colours match the List view */}
                     <div className="flex items-center gap-4 flex-wrap">
+                        <TaskHighlightLegend />
+                        <span className="h-3 w-px bg-border" aria-hidden />
                         <div className="flex items-center gap-1.5">
                             <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
                             <span>In Progress</span>

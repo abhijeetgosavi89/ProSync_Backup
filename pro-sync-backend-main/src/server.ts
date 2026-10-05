@@ -134,7 +134,7 @@ const server = (credentials.key && credentials.cert && !forceHttp)
 console.log((credentials.key && !forceHttp) ? "🔒 Running with HTTPS" : "🌐 Running with HTTP");
 
 // Ensure directories exist
-const directories = ["logs", "logs/pm2", "logs/pm2/archive", "uploads/templates", "uploads/resumes", "uploads/forum"];
+const directories = ["logs", "logs/pm2", "logs/pm2/archive", "uploads/templates", "uploads/resumes", "uploads/forum", "uploads/inventory"];
 directories.forEach((dir) => {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -155,6 +155,7 @@ app.use(compression());
 
 // Serve forum file uploads as static assets
 app.use("/uploads/forum", express.static("uploads/forum"));
+// Inventory attachments are NOT served statically — see GET /inventory/assets/:id/attachments/:attId/download.
 
 // ═══════════════════════════════════════════════════════════════
 // 5. GRACEFUL SHUTDOWN

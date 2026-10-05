@@ -5,6 +5,7 @@ import ITTask from "../models/taskModel/it.task.model";
 import { logOperationTiming } from "../utils/operationTiming";
 import WebSocketService from "../utils/webSocket";
 import { canManageCompletedTasks } from "../utils/completedTaskAccess";
+import { prepareCompletion, saveCompletionForm, discardForm, supersedeForTask, ReviewError } from "./taskReview/taskReviewService";
 import { updateEmployeeWorkLogs } from "./developmentTaskServices";
 import { getOrSetCache, delCache, delCachePattern } from "../models/cacheModel/cache.model";
 import { isTaskOverdue, daysUntilDue, getTaskDueState, isTerminalStatus } from "../utils/taskStatus";
@@ -28,6 +29,20 @@ export async function invalidateTaskCountCaches(): Promise<void> {
 
 export const createTask = async (taskData: any, createdByUser?: any) => {
   try {
+    // 📋 A task can't be born "Completed" past the Task Review Form gate.
+    if (taskData?.draftingStatus === "Completed") {
+      const { clientReviewFlag } = await import("./taskReview/taskReviewService");
+      const { reviewerRole } = await import("./taskReview/rules");
+      const flag = await clientReviewFlag(taskData);
+      if (flag.mode === "mandatory") {
+        return `${flag.clientName || "This client"} requires the Task Review Form. Create the task first, then mark it Completed from Edit Task.`;
+      }
+      if (!reviewerRole(createdByUser, taskData).ok) {
+        return "Only the task's QC / Task Leader or a Super Admin can mark a task Completed.";
+      }
+    }
+    delete taskData?.reviewForm;
+
     // ✅ STEP 1: Update worklog (validation is now skipped to allow multi-day task scheduling)
     const res = await updateEmployeeWorkLogs(taskData.employee, "create", undefined, undefined, true); // skipHoursValidation=true
 
@@ -378,11 +393,41 @@ export const editTask = async (taskId: string, taskData: any, user?: any) => {
     }
 
     // Guard: Only super roles or whitelisted users can edit completed/delivered tasks
-    if (previousTask.draftingStatus === "Completed" || previousTask.draftingStatus === "Delivered" || (previousTask as any).isTaskDelivered === true) {
+    const wasLocked = previousTask.draftingStatus === "Completed" || previousTask.draftingStatus === "Delivered" || (previousTask as any).isTaskDelivered === true;
+    if (wasLocked) {
       if (!canManageCompletedTasks(user)) {
         return "COMPLETED_TASK_LOCKED: Cannot edit a completed or delivered task. Access denied.";
       }
       console.log(`🔓 [editTask] Authorized user editing completed task ${taskId}`);
+    }
+
+    // 📋 Task Review Form gate — only QC / Task Leader (or Super Admin) may mark a task
+    // Completed, and for clients with the form enabled it must be submitted with the request.
+    // Validated BEFORE any write (work logs included) so a rejected completion changes nothing.
+    const reviewInput = taskData.reviewForm;
+    delete taskData.reviewForm;
+    const becomingCompleted = taskData.draftingStatus === "Completed" && previousTask.draftingStatus !== "Completed";
+    const reopening = previousTask.draftingStatus === "Completed" && taskData.draftingStatus !== undefined && taskData.draftingStatus !== "Completed";
+    let reviewDoc: any = null;
+    if (becomingCompleted) {
+      // Error verification: "No Errors" confirmed, or every team member has errors recorded.
+      const emps: any[] = Array.isArray(taskData.employee) ? taskData.employee : (previousTask.employee as any[]) || [];
+      const errorsVerified = taskData.errorConfirmed === true
+        || (emps.length > 0 && emps.every((e: any) => (e?.employeeErrors?.length || 0) > 0));
+      if (!errorsVerified) {
+        return {
+          reviewError: "TASK_ERRORS_UNVERIFIED",
+          message: "Verify errors before completing: add errors for each team member or confirm “No Errors”.",
+          status: 409,
+        };
+      }
+      try {
+        // Roles come from the saved task, not the payload — nobody can make themselves QC in the same save.
+        reviewDoc = (await prepareCompletion(previousTask, user, reviewInput)).doc;
+      } catch (err: any) {
+        if (err instanceof ReviewError) return { reviewError: err.code, message: err.message, status: err.status, fields: err.fields };
+        throw err;
+      }
     }
 
     // ✅ STEP 1: Update work logs (validation is now skipped to allow multi-day task scheduling)
@@ -418,15 +463,47 @@ export const editTask = async (taskId: string, taskData: any, user?: any) => {
       updates.completedAt = null;
     }
 
+    // Save the review form right before the task update; roll it back if the update fails.
+    let savedReview: any = null;
+    if (reviewDoc) savedReview = await saveCompletionForm(reviewDoc, user);
+
     // ✅ STEP 3: NOW update the task in database
-    const updatedTask = await Task.findByIdAndUpdate(
-      taskId,
-      updates,
-      { new: true }
-    ).lean();
+    let updatedTask: any = null;
+    try {
+      updatedTask = await Task.findByIdAndUpdate(
+        taskId,
+        updates,
+        { new: true }
+      ).lean();
+    } catch (err) {
+      await discardForm(savedReview?._id);
+      throw err;
+    }
 
     if (!updatedTask) {
+      await discardForm(savedReview?._id);
       return "Task not found";
+    }
+
+    if (reopening) supersedeForTask(taskId, user).catch(() => undefined);
+
+    // 🔓 Override edit of a completed task — explicit audit entry on top of the normal update log.
+    if (wasLocked) {
+      import('./auditLogService').then(({ createAuditLog, detectChanges, TASK_FIELD_LABELS }) => {
+        const changes = detectChanges(previousTask, updatedTask, TASK_FIELD_LABELS);
+        createAuditLog({
+          entityType: 'task',
+          entityId: taskId,
+          entityName: (updatedTask as any)?.project?.projectNumber || (updatedTask as any)?.project?.projectName,
+          action: 'COMPLETED_TASK_OVERRIDE_EDIT',
+          actionDescription: `Completed task edited via override by ${user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email : 'System'}${reopening ? ' (reopened)' : ''}`,
+          changes: changes.slice(0, 50) as any,
+          userId: user?._id,
+          userName: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'User' : 'System',
+          userEmail: user?.email || '',
+          userRole: user?.userRole,
+        }).catch(() => undefined);
+      }).catch(() => undefined);
     }
 
     // ✅ OPTIMIZED: Audit logging and detailed notifications
@@ -1692,6 +1769,8 @@ const mapITTaskToRecentTaskEntry = (itTask: any, userId: string) => {
     draftingStatus,
     qCStatus: isCompleted ? "Completed" : "Pending",
     difficultyLevel: "N/A",
+    coordinatorName: itTask.recordOwnerName || null,
+    coordinatorsList: itTask.recordOwnerName ? [itTask.recordOwnerName] : [],
     project: {
       _id: itTask.projectId,
       projectName: itTask.projectName,
@@ -2127,6 +2206,8 @@ export const getUserRecentTasks = async (userId: string, limit: number = 5) => {
           path: 'employee.employeeErrors.addedBy',
           select: 'firstName lastName _id'
         })
+        .populate('coordinatorId', 'firstName lastName fullName')
+        .populate('coordinator2Id', 'firstName lastName fullName')
         .sort({ createdAt: -1 })
         .limit(limit)
         .lean(),
@@ -2178,6 +2259,14 @@ export const getUserRecentTasks = async (userId: string, limit: number = 5) => {
           ? "Completed"
           : task.qCStatus;
 
+        // Resolve Coordinator details
+        const coordinator1 = task.coordinatorId as any;
+        const coordinator2 = task.coordinator2Id as any;
+        const coordinator1Name = coordinator1 ? (coordinator1.fullName || `${coordinator1.firstName || ''} ${coordinator1.lastName || ''}`.trim()) : null;
+        const coordinator2Name = coordinator2 ? (coordinator2.fullName || `${coordinator2.firstName || ''} ${coordinator2.lastName || ''}`.trim()) : null;
+        const coordinatorsList = [coordinator1Name, coordinator2Name].filter(Boolean);
+        const coordinatorName = coordinator1Name || coordinator2Name || null;
+
         return {
           _id: task._id,
           taskType: task.taskType,
@@ -2187,6 +2276,12 @@ export const getUserRecentTasks = async (userId: string, limit: number = 5) => {
           draftingStatus: task.draftingStatus,
           qCStatus: finalQcStatus,
           difficultyLevel: task.difficultyLevel,
+          coordinatorId: coordinator1?._id || task.coordinatorId || null,
+          coordinator2Id: coordinator2?._id || task.coordinator2Id || null,
+          coordinatorName,
+          coordinator2Name,
+          coordinatorsList,
+          coordinator: coordinator1 || null,
           project: {
             _id: task.project._id,
             projectName: task.project.projectName,

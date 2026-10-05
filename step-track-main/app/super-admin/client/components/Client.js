@@ -1,7 +1,8 @@
 "use client";
 import { DeleteCall, GetCall, PostCall } from "@/app/assets/apicall";
 import { Button } from "@heroui/button";
-import { Chip, Input, Pagination, Select, SelectItem, Spinner } from "@heroui/react";
+import { Chip, Input, Pagination, Select, SelectItem, Spinner, Tooltip } from "@heroui/react";
+import { PatchCall } from "@/app/assets/apicall";
 import moment from "moment";
 import React, { useEffect, useState } from "react";
 import AddClientModal from "./AddClientModal";
@@ -18,8 +19,48 @@ import {
   DropdownItem,
 } from "@heroui/dropdown";
 import { getPermissions } from "@/app/utilities/permissions";
-import { BarChart3, Building2, Search, Filter, Plus, Users, TrendingUp, UserCheck, UserX } from "lucide-react";
+import { BarChart3, Building2, Search, Filter, Plus, Users, TrendingUp, UserCheck, UserX, ClipboardCheck } from "lucide-react";
 import { useTheme } from "@/app/components/ThemeProvider";
+
+/** Task Review Form mode per client. Default is Optional; clients switched on before this existed stay Mandatory. */
+const REVIEW_MODES = {
+  mandatory: { label: "Mandatory", hint: "Must be filled before a task can be saved as Completed", cls: "bg-red-600 text-white", badge: "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300" },
+  optional: { label: "Optional", hint: "Shown when completing a task; can be skipped", cls: "bg-blue-600 text-white", badge: "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" },
+  off: { label: "Off", hint: "Not shown for this client", cls: "bg-gray-500 text-white", badge: "bg-gray-100 text-gray-500 dark:bg-gray-700/40 dark:text-gray-400" },
+};
+const reviewModeOf = (c) => (REVIEW_MODES[c?.taskReviewFormMode] ? c.taskReviewFormMode : c?.taskReviewFormEnabled ? "mandatory" : "optional");
+
+function ReviewModeControl({ mode, editable, saving, onChange, clientName }) {
+  if (!editable) {
+    return (
+      <Tooltip content={`QC review form: ${REVIEW_MODES[mode].hint}`}>
+        <span className={`inline-flex items-center gap-1 text-[10px] font-semibold rounded-full px-2 py-0.5 shrink-0 ${REVIEW_MODES[mode].badge}`}>
+          <ClipboardCheck size={11} /> Review {REVIEW_MODES[mode].label.toLowerCase()}
+        </span>
+      </Tooltip>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 shrink-0" role="radiogroup" aria-label={`QC review form for ${clientName}`}>
+      <ClipboardCheck size={13} className="text-gray-400" />
+      <span className={`inline-flex rounded-lg border border-gray-200 dark:border-gray-700 p-0.5 bg-gray-50 dark:bg-gray-800/60 ${saving ? "opacity-60 pointer-events-none" : ""}`}>
+        {Object.entries(REVIEW_MODES).map(([key, m]) => (
+          <Tooltip key={key} content={m.hint}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={mode === key}
+              onClick={() => onChange(key)}
+              className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-colors ${mode === key ? m.cls : "text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"}`}
+            >
+              {m.label}
+            </button>
+          </Tooltip>
+        ))}
+      </span>
+    </span>
+  );
+}
 
 export default function Client() {
   const [clients, setClients] = useState([]);
@@ -68,20 +109,7 @@ export default function Client() {
 
   // Get permissions for current user
   const userPermissions = getPermissions(user, 'clients');
-
-  // Check if user can view this component at all
-  if (!userPermissions.canView) {
-    return (
-      <div
-        className="flex flex-col items-center justify-center py-20 rounded-2xl"
-        style={glassStyle}
-      >
-        <Building2 className={`w-16 h-16 ${isDark ? 'text-gray-500' : 'text-gray-400'} mb-4`} />
-        <p className={`text-lg font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>Access Denied</p>
-        <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>You don't have permission to view this page</p>
-      </div>
-    );
-  }
+  const [reviewSaving, setReviewSaving] = useState(null);
 
   // Debounce search effect
   useEffect(() => {
@@ -192,6 +220,24 @@ export default function Client() {
     setIsAddClientModalOpen(true);
   };
 
+  // 📋 Task Review Form (2nd QC – Rework Cause Verification) per client.
+  const canToggleReview = ["admin", "super", "super developer"].includes(String(user?.userRole || "").toLowerCase());
+  const setReviewMode = async (client, mode) => {
+    const previous = reviewModeOf(client);
+    if (mode === previous) return;
+    setReviewSaving(client._id);
+    setClients((list) => list.map((c) => (c._id === client._id ? { ...c, taskReviewFormMode: mode } : c)));
+    try {
+      const res = await PatchCall(`client/${client._id}/task-review-form`, { mode }, user.token, { suppressErrorToast: true });
+      addToast({ title: res?.data?.message || `Review form ${REVIEW_MODES[mode].label.toLowerCase()}`, color: "success" });
+    } catch (error) {
+      setClients((list) => list.map((c) => (c._id === client._id ? { ...c, taskReviewFormMode: previous } : c)));
+      addToast({ title: "Couldn't update the review form setting", description: error?.response?.data?.message, color: "danger" });
+    } finally {
+      setReviewSaving(null);
+    }
+  };
+
   const handleSearchChange = (value) => {
     setSearchDebounce(value);
   };
@@ -280,7 +326,18 @@ export default function Client() {
           </div>
         </td>
       )}
-      <td className={tableStyles.tdBold}>{item.name}</td>
+      <td className={tableStyles.tdBold}>
+        <div className="flex items-center gap-3">
+          <span>{item.name}</span>
+          <ReviewModeControl
+            mode={reviewModeOf(item.originalData)}
+            editable={canToggleReview}
+            saving={reviewSaving === item.originalData._id}
+            onChange={(m) => setReviewMode(item.originalData, m)}
+            clientName={item.name}
+          />
+        </div>
+      </td>
       <td className={tableStyles.td}>{item.shortName}</td>
       <td className={tableStyles.td}>{item.email}</td>
       <td className={tableStyles.td}>{item.address}</td>
@@ -304,6 +361,20 @@ export default function Client() {
       default: return 'All Clients';
     }
   };
+
+  // Check if user can view this component at all
+  if (!userPermissions.canView) {
+    return (
+      <div
+        className="flex flex-col items-center justify-center py-20 rounded-2xl"
+        style={glassStyle}
+      >
+        <Building2 className={`w-16 h-16 ${isDark ? 'text-gray-500' : 'text-gray-400'} mb-4`} />
+        <p className={`text-lg font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>Access Denied</p>
+        <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>You don't have permission to view this page</p>
+      </div>
+    );
+  }
 
   return (
     <>

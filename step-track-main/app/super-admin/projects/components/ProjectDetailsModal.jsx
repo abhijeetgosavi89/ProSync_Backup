@@ -699,6 +699,10 @@ const ProjectDetailsModal = ({ isOpen, onClose, project }) => {
                                                         : "N/A"}
                                         </span>
                                     </div>
+                                    <div className="flex justify-between items-center text-sm">
+                                        <span className={styles.textSecondary}>Review form</span>
+                                        <a href={`/super-admin/task/${selectedTask._id}`} className="text-xs font-semibold text-primary hover:underline" title="Open the task — the review form is under “Review form”">📋 View on task page</a>
+                                    </div>
                                 </>
                             )}
                         </div>

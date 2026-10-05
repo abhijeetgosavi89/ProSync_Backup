@@ -13,6 +13,7 @@ import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import QCAnalysisCard from "@/app/employee/components/QCAnalysisCard";
 import UnifiedDashboardHeader from "@/app/components/UnifiedDashboardHeader";
 import TodayFocusHero from "@/app/employee/components/TodayFocusHero";
+import { SurveyFocusCard } from "@/app/components/survey/SurveyFocus";
 import { useRouter } from "next/navigation";
 import { useTheme } from "@/app/components/ThemeProvider";
 import CelebrationBanner from "@/app/components/CelebrationBanner";
@@ -492,6 +493,7 @@ function DashBoard() {
         loading={loading}
       />
 
+      <SurveyFocusCard />
       <TodayFocusHero
         tasks={myTasks}
         user={user}

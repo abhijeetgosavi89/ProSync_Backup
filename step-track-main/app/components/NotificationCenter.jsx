@@ -19,6 +19,10 @@ import {
     RefreshCw,
     Inbox,
     X,
+    BellRing,
+    Send,
+    Timer,
+    Mail,
 } from "lucide-react";
 import moment from "moment";
 import { GetCall, PostCall, PutCall } from "@/app/assets/apicall";
@@ -33,6 +37,15 @@ import {
     SheetDescription,
     SheetTrigger,
 } from "@/components/ui/sheet";
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogDescription,
+    DialogFooter,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -156,7 +169,68 @@ export default function NotificationCenter({ onNotificationClick }) {
             label: "System",
             priority: "low",
         },
+        acknowledgment_reminder: {
+            icon: BellRing,
+            gradient: "from-amber-500 to-orange-500",
+            bgUnread: "bg-amber-50 dark:bg-amber-950/20",
+            borderColor: "border-amber-500",
+            iconBg: "bg-amber-100 dark:bg-amber-900/30",
+            iconColor: "text-amber-600 dark:text-amber-400",
+            label: "Task Reminder",
+            priority: "high",
+        },
+        reminder: {
+            icon: BellRing,
+            gradient: "from-amber-500 to-orange-500",
+            bgUnread: "bg-amber-50 dark:bg-amber-950/20",
+            borderColor: "border-amber-500",
+            iconBg: "bg-amber-100 dark:bg-amber-900/30",
+            iconColor: "text-amber-600 dark:text-amber-400",
+            label: "Reminder Alert",
+            priority: "high",
+        },
     }), []);
+
+    // 🧪 Test Reminder States
+    const [testModalOpen, setTestModalOpen] = useState(false);
+    const [testDelay, setTestDelay] = useState(0);
+    const [testEmail, setTestEmail] = useState("");
+    const [testMessage, setTestMessage] = useState("🔔 ProSync Reminder Alert: In-app real-time notification and email channels are operational!");
+    const [testingReminder, setTestingReminder] = useState(false);
+
+    useEffect(() => {
+        if (user?.email && !testEmail) {
+            setTestEmail(user.email);
+        }
+    }, [user?.email, testEmail]);
+
+    const handleTriggerTestReminder = async () => {
+        setTestingReminder(true);
+        try {
+            const res = await PostCall("notification/test-reminder", {
+                delaySeconds: Number(testDelay) || 0,
+                email: testEmail?.trim() || user?.email,
+                title: testDelay > 0 ? `⏰ Scheduled Reminder (${testDelay}s)` : "🔔 Immediate ProSync Reminder",
+                message: testMessage || "Test reminder fired successfully."
+            }, user.token);
+
+            if (res.status === 200) {
+                if (testDelay > 0) {
+                    toast.success(`Reminder scheduled! Alert will fire in ${testDelay} seconds.`);
+                } else {
+                    toast.success("Reminder triggered! In-app notification & email dispatched.");
+                }
+                setTestModalOpen(false);
+            } else {
+                toast.error(res.data?.message || "Failed to trigger test reminder");
+            }
+        } catch (err) {
+            console.error("Test reminder error:", err);
+            toast.error("Failed to trigger test reminder");
+        } finally {
+            setTestingReminder(false);
+        }
+    };
 
     // Fetch notifications on mount
     useEffect(() => {
@@ -516,22 +590,147 @@ export default function NotificationCenter({ onNotificationClick }) {
                         </ScrollArea>
                     </Tabs>
 
-                    <div className="p-4 border-t bg-background">
-                        <div className="flex justify-between items-center gap-4">
+                    <div className="p-3.5 border-t bg-background">
+                        <div className="flex items-center gap-2">
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="w-full text-xs"
+                                className="flex-1 text-xs"
                                 onClick={markAllAsRead}
                                 disabled={unreadCount === 0}
                             >
-                                <CheckCheck className="mr-2 h-3.5 w-3.5" />
+                                <CheckCheck className="mr-1.5 h-3.5 w-3.5" />
                                 Mark all read
+                            </Button>
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                className="text-xs bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 dark:text-amber-400 border border-amber-500/30 font-medium"
+                                onClick={() => setTestModalOpen(true)}
+                            >
+                                <BellRing className="mr-1.5 h-3.5 w-3.5 text-amber-500" />
+                                Test Alert
                             </Button>
                         </div>
                     </div>
                 </SheetContent>
             </Sheet>
+
+            {/* 🧪 Test In-App & Email Reminder Dialog */}
+            <Dialog open={testModalOpen} onOpenChange={setTestModalOpen}>
+                <DialogContent className="sm:max-w-[460px] p-6">
+                    <DialogHeader className="space-y-1">
+                        <DialogTitle className="text-lg font-bold flex items-center gap-2 text-foreground">
+                            <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                                <BellRing className="h-5 w-5" />
+                            </div>
+                            Test In-App & Email Reminder
+                        </DialogTitle>
+                        <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
+                            Simulate real-time task alerts. This tests the complete dual-channel pipeline: in-app notification badge, live audio chime, Sonner toast, and SMTP HTML email delivery.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4 py-2 text-xs">
+                        {/* Alert Timing */}
+                        <div className="space-y-2">
+                            <label className="font-semibold text-foreground flex items-center gap-1.5">
+                                <Timer className="h-3.5 w-3.5 text-blue-500" />
+                                Schedule / Delay
+                            </label>
+                            <div className="grid grid-cols-4 gap-1.5">
+                                {[
+                                    { label: "Instant", value: 0 },
+                                    { label: "10 Sec", value: 10 },
+                                    { label: "30 Sec", value: 30 },
+                                    { label: "1 Min", value: 60 },
+                                ].map((opt) => (
+                                    <button
+                                        key={opt.value}
+                                        type="button"
+                                        onClick={() => setTestDelay(opt.value)}
+                                        className={cn(
+                                            "py-2 px-2.5 rounded-md border font-medium text-center transition-all",
+                                            testDelay === opt.value
+                                                ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                                : "bg-muted/40 hover:bg-muted text-muted-foreground border-border"
+                                        )}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                            {testDelay > 0 && (
+                                <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                                    ⏳ Alert will fire in background exactly {testDelay} seconds after triggering.
+                                </p>
+                            )}
+                        </div>
+
+                        {/* Destination Email */}
+                        <div className="space-y-1.5">
+                            <label className="font-semibold text-foreground flex items-center gap-1.5">
+                                <Mail className="h-3.5 w-3.5 text-emerald-500" />
+                                Recipient Email (SMTP Test)
+                            </label>
+                            <Input
+                                type="email"
+                                value={testEmail}
+                                onChange={(e) => setTestEmail(e.target.value)}
+                                placeholder="your-email@company.com"
+                                className="h-9 text-xs"
+                            />
+                            <p className="text-[10px] text-muted-foreground">
+                                Branded reminder email will be delivered to this address via ProSync SMTP mailer.
+                            </p>
+                        </div>
+
+                        {/* Custom Message */}
+                        <div className="space-y-1.5">
+                            <label className="font-semibold text-foreground flex items-center gap-1.5">
+                                <FileText className="h-3.5 w-3.5 text-indigo-500" />
+                                Alert Content
+                            </label>
+                            <Input
+                                value={testMessage}
+                                onChange={(e) => setTestMessage(e.target.value)}
+                                placeholder="Enter reminder message..."
+                                className="h-9 text-xs"
+                            />
+                        </div>
+                    </div>
+
+                    <DialogFooter className="flex items-center justify-end gap-2 pt-2 border-t">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setTestModalOpen(false)}
+                            disabled={testingReminder}
+                            className="text-xs"
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            size="sm"
+                            onClick={handleTriggerTestReminder}
+                            disabled={testingReminder}
+                            className="text-xs gap-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-sm"
+                        >
+                            {testingReminder ? (
+                                <>
+                                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                    Sending...
+                                </>
+                            ) : (
+                                <>
+                                    <Send className="h-3.5 w-3.5" />
+                                    {testDelay > 0 ? `Schedule in ${testDelay}s` : "Trigger Alert Now"}
+                                </>
+                            )}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

@@ -31,6 +31,7 @@ import { differenceInCalendarDays, startOfDay } from "date-fns";
 import { toast } from "sonner";
 
 import TaskComments from "@/app/components/TaskComments";
+import TaskReviewFormDialog from "@/app/components/taskReview/TaskReviewFormDialog";
 import EmployeeTaskAcknowledgment from "@/app/employee/components/EmployeeTaskAcknowledgment";
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -284,6 +285,7 @@ export default function TaskDetailPage({ taskId, isAdmin }) {
   });
 
   const [task, setTask] = useState(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   useEffect(() => {
     if (taskData) setTask(taskData);
@@ -410,6 +412,16 @@ export default function TaskDetailPage({ taskId, isAdmin }) {
            <div className={cn("px-4 py-2 rounded-xl border text-sm font-bold shadow-sm", sColor)}>
              {task.draftingStatus || "N/A"}
            </div>
+           {task.draftingStatus === "Completed" && (
+             <>
+               <span className="hidden sm:inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold text-muted-foreground" title="Completed tasks are locked">
+                 🔒 Read-only
+               </span>
+               <Button variant="outline" size="sm" className="h-9" onClick={() => setReviewOpen(true)}>
+                 📋 Review form
+               </Button>
+             </>
+           )}
            {isOverdue && (
              <div className="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-bold shadow-lg animate-pulse">
                OVERDUE
@@ -829,6 +841,7 @@ export default function TaskDetailPage({ taskId, isAdmin }) {
           </Section>
         </div>
       </div>
+      <TaskReviewFormDialog open={reviewOpen} onOpenChange={setReviewOpen} taskId={taskId} mode="view" />
     </div>
   );
 }

@@ -114,8 +114,17 @@ export async function updateSubscription(id: string, data: any, userId?: string)
         existing.reminders.forEach((r) => { r.sentForRenewalDate = undefined; });
     }
 
+    // Tracked licenses derive seats.used from Inventory assignments — never overwrite it here.
+    if ((data?.trackLicenses ?? existing.trackLicenses) && data?.seats) {
+        data = { ...data, seats: { ...data.seats, used: existing.seats?.used } };
+    }
+
     Object.assign(existing, data, { updatedBy: userId });
     await existing.save();
+    if (existing.trackLicenses) {
+        const { recomputeSeatsUsed } = await import("./inventoryService");
+        await recomputeSeatsUsed(existing._id);
+    }
     return existing;
 }
 

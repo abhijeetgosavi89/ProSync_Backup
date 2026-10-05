@@ -6,6 +6,14 @@ import { AppSettings } from "../models/appSettingsModel/appSettings.model";
 import { syncAllDevices, startAllRealTimeListeners } from "../services/biometricSyncService";
 import { recalculateAttendanceForDate, markAbsentForDate } from "../services/attendanceService";
 import { processSubscriptionReminders, rollForwardRenewals } from "../services/subscriptionService";
+import { runInventoryReminders } from "../services/inventoryService";
+import { runLowStockAlerts } from "../services/consumablesService";
+import { runOnboardingReminders } from "../services/hrService";
+import { runSurveyCron } from "../services/survey/surveyService";
+import { runDocumentExpiryReminders } from "../services/coreHr/documents";
+import { runProbationCycle } from "../services/coreHr/probation";
+import { runExitReminders } from "../services/coreHr/exits";
+import { runPolicyReminders } from "../services/coreHr/policies";
 import { processCelebrationReminders } from "../services/celebrationService";
 import { verifyMailer } from "../services/mailer";
 import {
@@ -14,6 +22,10 @@ import {
   processMonthlyDigests,
 } from "../services/emailDigestService";
 import { processCustomDigests } from "../services/customDigestService";
+import { syncCloudAttendanceLogs } from "../services/esslCloudSyncService";
+import { runSyncHealthAlerts } from "../services/biometric/syncHealth";
+import moment from "moment-timezone";
+import AttendanceSettings from "../models/attendanceSettingsModel/attendanceSettings.model";
 
 /**
  * ⏰ Cron Job Scheduler
@@ -46,6 +58,9 @@ type CronJobName =
   | "BIOMETRIC_SYNC"              // DATA-CRITICAL: pulls punches from devices
   | "ATTENDANCE_FINALIZATION"     // DATA-CRITICAL: writes attendance records
   | "SUBSCRIPTION_REMINDER"       // sends email
+  | "INVENTORY_REMINDER"          // sends email: warranty, overdue returns, acknowledgements
+  | "SURVEY_REMINDERS"             // in-app + email: 360° survey reminders, auto-close
+  | "HR_REMINDERS"                // in-app: onboarding deadlines (+ documents, probation, exits, policies)
   | "CELEBRATION_REMINDER"        // sends email
   | "EMAIL_DIGEST";               // sends email
 
@@ -153,25 +168,50 @@ export function initializeCronJobs() {
     "sends scheduled broadcast messages"
   );
 
-  // Biometric Attendance Sync — Every 15 minutes
-  // const biometricSyncJob = new CronJob(
-  //   "*/15 * * * *",
-  //   async () => {
-  //     try {
-  //       console.log("🔄 [BIOMETRIC CRON] Running 15-min attendance sync...");
-  //       const syncResult: any = await syncAllDevices();
-  //       if (syncResult.totalNewRecords > 0) {
-  //         console.log(`📊 [BIOMETRIC CRON] Synced ${syncResult.totalNewRecords} new records. Recalculating attendance...`);
-  //         await recalculateAttendanceForDate(new Date());
-  //       }
-  //     } catch (error) {
-  //       console.error("❌ [BIOMETRIC CRON] Error in biometric sync:", error);
-  //     }
-  //   },
-  //   null,
-  //   true,
-  //   "Asia/Kolkata"
-  // );
+  // Biometric Attendance Sync — checks every 5 minutes and runs when the
+  // interval configured in Attendance → Settings (esslCloud.syncIntervalMinutes, default 15) has elapsed.
+  registerJob(
+    "BIOMETRIC_SYNC",
+    "*/5 * * * *",
+    async () => {
+      try {
+        const settings = await AttendanceSettings.getSettings();
+        const cloud = settings.esslCloud || {};
+        if (!cloud.enabled || !cloud.autoSyncEnabled) return;
+
+        // Catch-up: 23:55 (end-of-day gap) and 06:00 (overnight uploads) re-fetch the last N days.
+        const now = moment.tz("Asia/Kolkata");
+        const hm = now.hour() * 60 + now.minute();
+        const inCatchUpSlot = (hm >= 23 * 60 + 55) || (hm >= 6 * 60 && hm < 6 * 60 + 5);
+        const lastCatchUp = cloud.lastCatchUpAt ? new Date(cloud.lastCatchUpAt).getTime() : 0;
+        if (inCatchUpSlot && Date.now() - lastCatchUp > 3 * 3600_000) {
+          const days = Math.min(31, Math.max(1, cloud.catchUpDays || 3));
+          const from = now.clone().subtract(days - 1, "days").startOf("day");
+          console.log(`🔁 [ATTENDANCE CRON] Catch-up sync for the last ${days} day(s)...`);
+          await AttendanceSettings.updateOne({ _singleton: "attendance_settings" }, { $set: { "esslCloud.lastCatchUpAt": new Date() } });
+          const res = await syncCloudAttendanceLogs({ fromDate: from.toDate(), toDate: now.toDate(), updateWatermark: true });
+          console.log(`🔁 [ATTENDANCE CRON] Catch-up: ${res.totalFetched} fetched, ${res.newLogsSaved} new, ${res.skippedUnparsed} unreadable.`);
+        } else {
+          const intervalMin = Math.max(5, cloud.syncIntervalMinutes || 15);
+          const last = cloud.lastSyncTime ? new Date(cloud.lastSyncTime).getTime() : 0;
+          if (Date.now() - last < intervalMin * 60_000 - 30_000) return; // not due yet
+          // Incremental window: from shortly before the watermark (≥ yesterday 00:00) to now.
+          const syncRes = await syncCloudAttendanceLogs({ updateWatermark: true });
+          console.log(`📊 [ATTENDANCE CRON] Cloud sync ${syncRes.from} → ${syncRes.to}: ${syncRes.totalFetched} fetched, ${syncRes.newLogsSaved} new.`);
+        }
+      } catch (error: any) {
+        console.error("❌ [ATTENDANCE CRON] Error in biometric sync:", error?.message || error);
+      }
+      try {
+        const alerted = await runSyncHealthAlerts();
+        if (alerted) console.warn(`⚠️ [ATTENDANCE CRON] Biometric sync health alert sent to ${alerted} user(s).`);
+      } catch (error: any) {
+        console.error("❌ [ATTENDANCE CRON] Sync health check failed:", error?.message || error);
+      }
+    },
+    "pulls biometric punches from eSSL Cloud (incremental + catch-up), recalculates attendance, alerts on stale data"
+  );
+
 
   // End-of-day attendance finalization — 8:30 PM IST — DATA-CRITICAL
   registerJob(
@@ -211,6 +251,59 @@ export function initializeCronJobs() {
       }
     },
     "sends subscription renewal reminder email"
+  );
+
+  // Inventory housekeeping — 8:30 AM IST daily. Flags overdue loans, nudges
+  // unacknowledged handovers and emails Super Developers a digest.
+  registerJob(
+    "INVENTORY_REMINDER",
+    "30 8 * * *",
+    async () => {
+      const stats = await runInventoryReminders();
+      const lowStock = await runLowStockAlerts();
+      if (lowStock) console.log(`📉 [INVENTORY CRON] Low-stock alert for ${lowStock} consumable item(s)`);
+      console.log(
+        `📦 [INVENTORY CRON] ${stats.warranty} warranty alert(s), ${stats.overdue} overdue, ` +
+        `${stats.ackReminders} acknowledgement reminder(s), digest ${stats.digestSent ? "sent" : "not needed"}`
+      );
+    },
+    "sends inventory warranty / overdue-return digest"
+  );
+
+  // 360° Survey — hourly 09:00–18:00 IST: reminders per survey plan (once per bucket) and auto-close after the end date.
+  registerJob(
+    "SURVEY_REMINDERS",
+    "0 9-18 * * *",
+    async () => {
+      const r = await runSurveyCron();
+      if (r.reminded || r.closed) console.log(`📋 [SURVEY CRON] Reminded ${r.reminded} rater(s), closed ${r.closed} survey(s).`);
+    },
+    "360° survey reminders and auto-close"
+  );
+
+  // HR reminders — 9:00 AM IST daily. Each reminder type is idempotent (per-record markers).
+  registerJob(
+    "HR_REMINDERS",
+    "0 9 * * *",
+    async () => {
+      // Each step is isolated so one failure doesn't skip the rest.
+      const steps: [string, () => Promise<unknown>][] = [
+        ["onboarding", runOnboardingReminders],
+        ["documents", runDocumentExpiryReminders],
+        ["probation", runProbationCycle],
+        ["exits", runExitReminders],
+        ["policies", runPolicyReminders],
+      ];
+      for (const [name, run] of steps) {
+        try {
+          const result = await run();
+          console.log(`🧑‍💼 [HR CRON] ${name}: ${JSON.stringify(result)}`);
+        } catch (err) {
+          console.error(`🧑‍💼 [HR CRON] ${name} failed:`, err);
+        }
+      }
+    },
+    "onboarding, document expiry, probation, exit and policy reminders"
   );
 
   // Celebration reminders (birthdays, anniversaries, appraisals) — 7:00 AM IST.

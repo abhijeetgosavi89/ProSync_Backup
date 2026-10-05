@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSelector } from "react-redux";
 import { addToast } from "@heroui/toast";
 import {
@@ -330,6 +331,7 @@ export default function SubscriptionsPage() {
                                                 <SubscriptionRow
                                                     key={s._id}
                                                     sub={s}
+                                                    isSuperDev={user?.userRole === "Super Developer"}
                                                     onEdit={() => {
                                                         setEditing(s);
                                                         setFormOpen(true);
@@ -513,7 +515,7 @@ function StatTiles({ stats, loading, currency }) {
     );
 }
 
-function SubscriptionRow({ sub, onEdit, onHistory, onDelete }) {
+function SubscriptionRow({ sub, isSuperDev, onEdit, onHistory, onDelete }) {
     const tone = renewalTone(sub.daysUntilRenewal);
     const cycle = BILLING_CYCLES.find((c) => c.value === sub.cost?.billingCycle);
 
@@ -561,6 +563,14 @@ function SubscriptionRow({ sub, onEdit, onHistory, onDelete }) {
                 {sub.seats?.total
                     ? `${sub.seats.used ?? "?"} / ${sub.seats.total}`
                     : "—"}
+                {sub.trackLicenses && isSuperDev && (
+                    <Link
+                        href={`/super-admin/inventory/licenses?sub=${sub._id}`}
+                        className="block text-xs text-primary hover:underline mt-0.5"
+                    >
+                        Manage seats →
+                    </Link>
+                )}
             </TableCell>
             <TableCell>
                 <button

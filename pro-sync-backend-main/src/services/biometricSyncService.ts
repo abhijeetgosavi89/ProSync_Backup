@@ -1,60 +1,16 @@
+import mongoose from 'mongoose';
 import BiometricDevice from '../models/biometricDeviceModel/biometricDevice.model';
 import BiometricLog from '../models/biometricLogModel/biometricLog.model';
 import Employee from '../models/employeeModel/employee.model';
 import AttendanceSettings from '../models/attendanceSettingsModel/attendanceSettings.model';
 import * as attendanceService from './attendanceService';
+import { syncCloudAttendanceLogs } from './esslCloudSyncService';
 import RawBiometricLog from '../models/biometricLogModel/rawBiometricLog.model';
-import moment, { isMoment } from 'moment-timezone';
+import moment from 'moment-timezone';
+import { IST, parsePunchValue, istDaysBetween } from './biometric/punchTime';
 
-/**
- * Device/SDK punch fields may be Date, Moment, ISO string, unix ms, or "YYYY-MM-DD HH:mm:ss".
- * Never pass a Moment (or ambiguous object) into moment.utc(x) — Moment 2.x logs a deprecation
- * stack and uses unreliable JS-Date fallback.
- */
-function punchTimeToRawDigitsString(punchTime: unknown): string | null {
-    if (punchTime === null || punchTime === undefined || punchTime === '') {
-        return null;
-    }
-    if (isMoment(punchTime)) {
-        return punchTime.format('YYYY-MM-DD HH:mm:ss');
-    }
-    if (punchTime instanceof Date) {
-        const pad = (value: number) => value.toString().padStart(2, '0');
-        const dateValue = punchTime;
-        // The SDK creates a UTC Date object from device local time (e.g. 11:30 device time -> 11:30Z UTC)
-        // We MUST use getUTC* methods to extract the exact digits the device intended, regardless of the server's local timezone.
-        return `${dateValue.getUTCFullYear()}-${pad(dateValue.getUTCMonth() + 1)}-${pad(dateValue.getUTCDate())} ${pad(dateValue.getUTCHours())}:${pad(dateValue.getUTCMinutes())}:${pad(dateValue.getUTCSeconds())}`;
-    }
-    if (typeof punchTime === 'number' && Number.isFinite(punchTime)) {
-        return moment.utc(punchTime).format('YYYY-MM-DD HH:mm:ss');
-    }
-    if (typeof punchTime === 'string') {
-        const trimmed = punchTime.trim();
-        if (!trimmed) return null;
-        const isoStrict = moment(trimmed, moment.ISO_8601, true);
-        if (isoStrict.isValid()) {
-            return isoStrict.utc().format('YYYY-MM-DD HH:mm:ss');
-        }
-        const wallStrict = moment(trimmed, 'YYYY-MM-DD HH:mm:ss', true);
-        if (wallStrict.isValid()) {
-            return wallStrict.format('YYYY-MM-DD HH:mm:ss');
-        }
-        return trimmed;
-    }
-    if (typeof punchTime === 'object' && punchTime !== null && '$date' in (punchTime as object)) {
-        const inner = (punchTime as { $date?: unknown }).$date;
-        return punchTimeToRawDigitsString(inner ?? null);
-    }
-    return null;
-}
-
-function punchTimeToIstDate(punchTime: unknown): Date | null {
-    const rawDigits = punchTimeToRawDigitsString(punchTime);
-    if (!rawDigits) return null;
-    const punchDate = moment.tz(rawDigits, 'Asia/Kolkata').toDate();
-    if (Number.isNaN(punchDate.getTime())) return null;
-    return punchDate;
-}
+/** Device/SDK punch → absolute Date (wall-clock digits read as IST). See services/biometric/punchTime.ts. */
+const punchTimeToIstDate = (punchTime: unknown): Date | null => parsePunchValue(punchTime);
 
 // ========== HELPER FUNCTIONS ==========
 
@@ -94,8 +50,8 @@ export const testConnection = async (ip: string, port: number = 4370) => {
     let device: any = null;
     try {
         const SDK = await getZKDevice();
-        // Increased timeout to 30s to handle large log buffers (60k+ records)
-        device = new SDK(ip, port, 30000, 20000);
+        // 12s timeout to avoid blocking LAN requests
+        device = new SDK(ip, port, 12000, 8000);
 
         await device.createSocket();
 
@@ -125,12 +81,13 @@ export const testConnection = async (ip: string, port: number = 4370) => {
         if (device) {
             try { await device.disconnect(); } catch (e) { /* ignore */ }
         }
+        const rawErrMsg = error?.err?.message || error?.message || (typeof error === 'object' ? JSON.stringify(error) : String(error));
         return {
             success: false,
             ip,
             port,
-            error: error.message || error || 'Connection failed',
-            message: `Failed to connect to device at ${ip}:${port}. ${error.message || ''}. Check if device is powered on and on the same network.`
+            error: rawErrMsg,
+            message: `Failed to connect to device at ${ip}:${port}. ${rawErrMsg}. Check if device is powered on and on the same network.`
         };
     }
 };
@@ -149,8 +106,8 @@ export const fetchAndSyncLogs = async (deviceIp: string, port: number = 4370, fo
         console.log(`🔄 [BIOMETRIC] Starting ${forceFullSync ? 'FULL' : 'INCREMENTAL'} sync for device ${deviceIp}:${port}`);
 
         const SDK = await getZKDevice();
-        // Increased timeout to 120s to handle large log buffers (60k+ records)
-        device = new SDK(deviceIp, port, 120000, 100000);
+        // 12s socket timeout: ample for LAN query without stalling fallback
+        device = new SDK(deviceIp, port, 12000, 8000);
 
         await device.createSocket();
 
@@ -188,13 +145,16 @@ export const fetchAndSyncLogs = async (deviceIp: string, port: number = 4370, fo
         let newAttendances = attendances;
 
         if (lastSyncAt && !forceFullSync) {
+            // Re-read the last 48 h every time: inserts are idempotent, and a punch the
+            // device buffered (offline, clock drift) must not be dropped for being "old".
+            const since = new Date(lastSyncAt.getTime() - 48 * 3600_000);
             newAttendances = attendances.filter((record: any) => {
                 const punchTime = record.recordTime || record.timestamp || record.date;
                 const punchDate = punchTimeToIstDate(punchTime);
                 if (!punchDate) return false;
-                return punchDate > lastSyncAt;
+                return punchDate > since;
             });
-            console.log(`🔍 [BIOMETRIC] Incremental sync: ${newAttendances.length} new records since ${lastSyncAt.toISOString()} (filtered from ${totalFetched} total)`);
+            console.log(`🔍 [BIOMETRIC] Incremental sync: ${newAttendances.length} record(s) since ${since.toISOString()} (48 h overlap, from ${totalFetched} total)`);
         } else {
             console.log(`📦 [BIOMETRIC] ${forceFullSync ? 'Full' : 'Initial'} sync: processing all ${totalFetched} records`);
         }
@@ -225,8 +185,8 @@ export const fetchAndSyncLogs = async (deviceIp: string, port: number = 4370, fo
         const bulkOps: any[] = [];
         const rawBulkOps: any[] = [];
         
-        const settings = await AttendanceSettings.getSettings();
-        const dayStartHour = parseInt((settings.shift?.dayStartTime || '06:00').split(':')[0]);
+        // Resolve employees once per sync so logs are mapped on insert (no later updateMany pass).
+        const employeeByBioId = await getBiometricEmployeeMap();
 
         for (const record of newAttendances) {
             const punchTime = record.recordTime || record.timestamp || record.date;
@@ -241,12 +201,8 @@ export const fetchAndSyncLogs = async (deviceIp: string, port: number = 4370, fo
                 continue;
             }
 
-            const punchMomentIst = moment.tz(parsedPunchTime, 'Asia/Kolkata');
-            if (punchMomentIst.hour() < dayStartHour) {
-                uniqueDatesToRecalc.add(punchMomentIst.clone().subtract(1, 'day').format('YYYY-MM-DD'));
-            } else {
-                uniqueDatesToRecalc.add(punchMomentIst.format('YYYY-MM-DD'));
-            }
+            // Attendance days are IST calendar days (see getDayBounds in attendanceService).
+            uniqueDatesToRecalc.add(moment.tz(parsedPunchTime, IST).format('YYYY-MM-DD'));
 
             const bulkRecord = {
                 deviceUserId,
@@ -257,6 +213,8 @@ export const fetchAndSyncLogs = async (deviceIp: string, port: number = 4370, fo
                 verifyMode: record.verifyMode || null,
                 inOutStatus: record.inOutStatus || null,
                 rawData: record,
+                employeeId: employeeByBioId.get(deviceUserId) || null,
+                isMapped: employeeByBioId.has(deviceUserId),
                 createdAt: new Date()
             };
 
@@ -321,12 +279,8 @@ export const fetchAndSyncLogs = async (deviceIp: string, port: number = 4370, fo
             
             // 1. Add explicitly forced window (last 35 days for dashboard accuracy)
             if (forceRecalculate) {
-                const today = new Date();
-                for (let i = 0; i < 35; i++) {
-                    const d = new Date(today);
-                    d.setDate(d.getDate() - i);
-                    datesToProcess.add(d.toISOString().split('T')[0]);
-                }
+                const today = moment.tz(IST);
+                for (let i = 0; i < 35; i++) datesToProcess.add(today.clone().subtract(i, 'days').format('YYYY-MM-DD'));
             }
             
             // 2. Add all dates that actually had logs in this sync session
@@ -337,7 +291,7 @@ export const fetchAndSyncLogs = async (deviceIp: string, port: number = 4370, fo
                 // Sort dates to process chronologically for consistency
                 const sortedDates = Array.from(datesToProcess).sort();
                 for (const dateStr of sortedDates) {
-                    await attendanceService.recalculateAttendanceForDate(new Date(dateStr)).catch(() => { });
+                    await attendanceService.recalculateAttendanceForDate(moment.tz(dateStr, IST).toDate()).catch(() => { });
                 }
                 console.log(`✅ [BIOMETRIC] Background attendance recalculation complete for ${datesToProcess.size} dates.`);
             }
@@ -355,66 +309,119 @@ export const fetchAndSyncLogs = async (deviceIp: string, port: number = 4370, fo
             try { await device.disconnect(); } catch (e) { /* ignore */ }
         }
 
+        const rawErrMsg = error?.err?.message || error?.message || (typeof error === 'object' ? JSON.stringify(error) : String(error));
+        let errorMsg = rawErrMsg;
+        if (
+            errorMsg.includes('INVALID_REPLY_BUFFER') ||
+            errorMsg.includes('TIMEOUT') ||
+            errorMsg.includes('ERROR_IN_UNHANDLE_CMD') ||
+            errorMsg.includes('ECONNRESET') ||
+            errorMsg.includes('UNAUTH')
+        ) {
+            errorMsg = 'Device rejected query (code 2032/unauthorized). The device is operating in ADMS / Cloud Server mode and pushes logs to eSSL Cloud rather than allowing local LAN pull.';
+        }
+
         // Update device sync status as failed
         try {
             await BiometricDevice.findOneAndUpdate(
                 { ip: deviceIp },
                 {
-                    // DO NOT update lastSyncAt on failure, it blocks the next full sync attempt
                     lastSyncStatus: 'failed',
-                    lastSyncError: error.message || 'Unknown error'
+                    lastSyncError: errorMsg
                 }
             );
         } catch (e) { /* ignore */ }
 
-        console.error(`❌ [BIOMETRIC] Sync failed for ${deviceIp}:`, error.message || error);
+        console.error(`❌ [BIOMETRIC] Sync failed for ${deviceIp}:`, errorMsg);
 
         return {
             success: false,
             totalFetched: 0,
             newRecords: 0,
             duplicates: 0,
-            error: error.message || error,
-            message: `Sync failed for ${deviceIp}: ${error.message || error}`
+            error: errorMsg,
+            message: `Sync failed for ${deviceIp}: ${errorMsg}`
         };
     }
 };
 
 /**
- * Sync all active devices
+ * Sync all active devices (primary: LAN pull, fallback: eSSL Cloud).
+ *
+ * The cloud fallback covers `fromDate`–`toDate` (default: the last 3 days), not
+ * just today — otherwise a resync could never repair a past day. It runs when
+ * any device pull failed or nothing new arrived from the devices.
  */
-export const syncAllDevices = async (forceRecalculate: boolean = false) => {
+export const syncAllDevices = async (
+    forceRecalculate: boolean = false,
+    range: { fromDate?: string | Date; toDate?: string | Date } = {}
+) => {
     const devices = await BiometricDevice.find({ isActive: true });
-
-    if (devices.length === 0) {
-        console.log('ℹ️ [BIOMETRIC] No active devices to sync');
-        return { success: true, results: [], message: 'No active devices configured' };
-    }
-
-    console.log(`🔄 [BIOMETRIC] Syncing ${devices.length} active device(s)...`);
+    const now = moment.tz(IST);
+    const fromDate = range.fromDate || now.clone().subtract(2, 'days').format('YYYY-MM-DD');
+    const toDate = range.toDate || now.format('YYYY-MM-DD');
+    const days = istDaysBetween(moment.tz(String(fromDate).slice(0, 10), IST).toDate(), moment.tz(String(toDate).slice(0, 10), IST).toDate());
 
     const results = [];
     let totalNewRecords = 0;
-    
-    for (const device of devices) {
-        const result = await fetchAndSyncLogs(device.ip, device.port, forceRecalculate, forceRecalculate); // Use force flag for both recalc and full sync
-        if (result.success && result.newRecords) {
-            totalNewRecords += result.newRecords;
+
+    if (devices.length > 0) {
+        console.log(`🔄 [BIOMETRIC] Primary Sync: Attempting to pull logs from ${devices.length} active device(s)...`);
+        for (const device of devices) {
+            const result = await fetchAndSyncLogs(device.ip, device.port, false, forceRecalculate);
+            if (result.success && result.newRecords) totalNewRecords += result.newRecords;
+            results.push({ deviceIp: device.ip, deviceName: device.name, ...result });
         }
-        results.push({ deviceIp: device.ip, deviceName: device.name, ...result });
+    } else {
+        console.log('ℹ️ [BIOMETRIC] No active physical devices configured in system.');
+    }
+
+    const deviceSuccessCount = results.filter(r => r.success && (r.newRecords || 0) > 0).length;
+    const anyDeviceFailed = results.some(r => !r.success);
+    let cloudResult: any = null;
+    let fallbackTriggered = false;
+
+    if (totalNewRecords === 0 || anyDeviceFailed) {
+        try {
+            const settings = await AttendanceSettings.getSettings();
+            if (settings?.esslCloud?.enabled && settings.esslCloud.username && settings.esslCloud.password) {
+                console.log(`🌐 [BIOMETRIC] Falling back to eSSL Cloud for ${days[0]} → ${days[days.length - 1]}...`);
+                fallbackTriggered = true;
+                cloudResult = await syncCloudAttendanceLogs({ fromDate: `${days[0]} 00:00`, toDate: `${days[days.length - 1]} 23:59` });
+                if (cloudResult?.newLogsSaved) totalNewRecords += cloudResult.newLogsSaved;
+            }
+        } catch (cloudErr: any) {
+            console.error('❌ [BIOMETRIC] Cloud fallback sync notice:', cloudErr.message);
+            cloudResult = { success: false, error: cloudErr.message };
+        }
+    }
+
+    // Full recalculation of the range for everyone (new punches were already recalculated per employee-day).
+    let recalculated: any = null;
+    if (forceRecalculate) {
+        recalculated = await attendanceService.recalculateAllAttendanceForDateRange(days[0], days[days.length - 1]).catch((e: any) => ({ error: e.message }));
+        for (const d of days) await attendanceService.markAbsentForDate(moment.tz(d, IST).toDate()).catch(() => undefined);
     }
 
     const summary = {
         success: true,
+        range: { from: days[0], to: days[days.length - 1] },
         totalDevices: devices.length,
-        successCount: results.filter(r => r.success).length,
-        failCount: results.filter(r => !r.success).length,
-        totalNewRecords: results.reduce((sum, r) => sum + (r.newRecords || 0), 0),
-        results
+        deviceSuccessCount,
+        deviceFailCount: results.filter(r => !r.success).length,
+        totalNewRecords,
+        fallbackTriggered,
+        cloudResult,
+        recalculated,
+        results,
+        message: totalNewRecords > 0
+            ? `Sync completed for ${days[0]} → ${days[days.length - 1]}: ${totalNewRecords} new punch record(s).`
+            : fallbackTriggered
+                ? `Checked the device and eSSL Cloud for ${days[0]} → ${days[days.length - 1]} — no missing punches found.`
+                : `Device sync checked. No new records found.`
     };
 
-    console.log(`✅ [BIOMETRIC] All devices synced: ${summary.successCount}/${summary.totalDevices} succeeded, ${summary.totalNewRecords} new records total`);
-
+    console.log(`✅ [BIOMETRIC] Sync pipeline finished: ${totalNewRecords} total new records ingested.`);
     return summary;
 };
 
@@ -525,12 +532,10 @@ async function handleRealTimePunch(data: any, deviceIp: string, deviceName: stri
             return;
         }
 
+        // Single round trip: the employee comes from the cached biometricId map.
+        const employeeId = (await getBiometricEmployeeMap()).get(deviceUserId) || null;
         await BiometricLog.updateOne(
-            {
-                deviceUserId,
-                deviceIp,
-                punchTime: finalPunchTime
-            },
+            { deviceUserId, deviceIp, punchTime: finalPunchTime },
             {
                 $setOnInsert: {
                     deviceUserId,
@@ -541,21 +546,16 @@ async function handleRealTimePunch(data: any, deviceIp: string, deviceName: stri
                     verifyMode: data.verifyMode || null,
                     inOutStatus: data.inOutStatus || null,
                     rawData: data,
+                    employeeId,
+                    isMapped: !!employeeId,
                     createdAt: new Date()
                 }
             },
             { upsert: true }
         );
- 
-        // Auto-map to employee
-        const employee = await Employee.findOne({ biometricId: deviceUserId });
-        if (employee) {
-            await BiometricLog.updateOne(
-                { deviceUserId, deviceIp, punchTime: finalPunchTime },
-                { $set: { employeeId: employee._id, isMapped: true } }
-            );
- 
-            console.log(`🟢 [BIOMETRIC RT] Punch: ${employee.firstName} ${employee.lastName} at ${finalPunchTime.toLocaleTimeString('en-IN')}`);
+
+        if (employeeId) {
+            console.log(`🟢 [BIOMETRIC RT] Punch: employee ${employeeId} (device user ${deviceUserId}) at ${finalPunchTime.toLocaleTimeString('en-IN')}`);
         } else {
             console.log(`🟡 [BIOMETRIC RT] Unmapped punch: Device User ${deviceUserId} at ${finalPunchTime.toLocaleTimeString('en-IN')}`);
         }
@@ -570,35 +570,71 @@ async function handleRealTimePunch(data: any, deviceIp: string, deviceName: stri
 // ========== LOG MAPPING ==========
 
 /**
- * Map unmapped biometric logs to employees via biometricId
+ * biometricId -> employeeId for active employees, cached for 5 minutes.
+ * Cleared by clearBiometricEmployeeCache() whenever a biometric ID is linked or unlinked.
  */
-export const mapLogsToEmployees = async () => {
+let bioMapCache: { map: Map<string, mongoose.Types.ObjectId>; at: number } | null = null;
+
+export const clearBiometricEmployeeCache = () => { bioMapCache = null; };
+
+export const getBiometricEmployeeMap = async (): Promise<Map<string, mongoose.Types.ObjectId>> => {
+    if (bioMapCache && Date.now() - bioMapCache.at < 5 * 60_000) return bioMapCache.map;
+    const employees = await Employee.find(
+        { isDeleted: false, biometricId: { $nin: [null, ""] } },
+        { _id: 1, biometricId: 1 }
+    ).lean();
+    const map = new Map<string, mongoose.Types.ObjectId>();
+    for (const e of employees as any[]) map.set(String(e.biometricId).trim(), e._id);
+    bioMapCache = { map, at: Date.now() };
+    return map;
+};
+
+/**
+ * Map biometric logs to employees via biometricId.
+ *
+ *  - With an employee id (link / re-link): re-points every log of that
+ *    biometric ID that isn't already theirs - one updateMany.
+ *  - Without (after a sync or web punch): only UNMAPPED logs are touched,
+ *    resolved in one bulkWrite. Previously this re-updated every historical
+ *    log of every employee on each call.
+ */
+export const mapLogsToEmployees = async (specificEmployeeId?: string) => {
     try {
-        // Get all employees with biometricId set
-        const employees = await Employee.find(
-            { biometricId: { $ne: null, $exists: true } },
-            { _id: 1, biometricId: 1, firstName: 1, lastName: 1 }
-        ).lean();
-
-        if (employees.length === 0) return { mapped: 0 };
-
-        let mappedCount = 0;
-        for (const emp of employees) {
-            if (!emp.biometricId) continue;
-
+        if (specificEmployeeId) {
+            clearBiometricEmployeeCache();
+            const emp: any = await Employee.findOne(
+                { _id: new mongoose.Types.ObjectId(specificEmployeeId), isDeleted: false },
+                { _id: 1, biometricId: 1 }
+            ).lean();
+            if (!emp?.biometricId) return { mapped: 0 };
             const result = await BiometricLog.updateMany(
-                { deviceUserId: emp.biometricId, isMapped: false },
+                { deviceUserId: String(emp.biometricId).trim(), employeeId: { $ne: emp._id } },
                 { $set: { employeeId: emp._id, isMapped: true } }
             );
-
-            mappedCount += result.modifiedCount;
+            if (result.modifiedCount) console.log(`🔗 [BIOMETRIC] Linked ${result.modifiedCount} log(s) to employee ${specificEmployeeId}`);
+            return { mapped: result.modifiedCount };
         }
 
-        if (mappedCount > 0) {
-            console.log(`🔗 [BIOMETRIC] Mapped ${mappedCount} log(s) to employees`);
-        }
+        // Unmapped device users only - served by the {isMapped, deviceUserId} index.
+        const unmappedIds: string[] = await BiometricLog.distinct('deviceUserId', { isMapped: { $in: [false, null] } });
+        if (!unmappedIds.length) return { mapped: 0 };
 
-        return { mapped: mappedCount };
+        const map = await getBiometricEmployeeMap();
+        const ops = unmappedIds
+            .filter((id) => map.has(String(id).trim()))
+            .map((id) => ({
+                updateMany: {
+                    filter: { deviceUserId: id, isMapped: { $in: [false, null] } },
+                    update: { $set: { employeeId: map.get(String(id).trim()), isMapped: true } },
+                },
+            }));
+        if (!ops.length) return { mapped: 0 };
+
+        const result = await BiometricLog.bulkWrite(ops as any, { ordered: false });
+        if (result.modifiedCount > 0) {
+            console.log(`🔗 [BIOMETRIC] Linked/mapped ${result.modifiedCount} log(s) to employees`);
+        }
+        return { mapped: result.modifiedCount };
     } catch (error) {
         console.error('❌ [BIOMETRIC] Error mapping logs:', error);
         return { mapped: 0 };

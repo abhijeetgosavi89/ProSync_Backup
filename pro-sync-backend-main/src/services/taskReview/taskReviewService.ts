@@ -102,15 +102,18 @@ async function buildForm(task: any, user: any, input: ReviewInput, required: boo
  * Throws ReviewError to block the completion.
  */
 export async function prepareCompletion(task: any, user: any, input: ReviewInput | undefined) {
-    const who = reviewerRole(user, task);
-    if (!who.ok) throw new ReviewError("TASK_REVIEW_FORBIDDEN", "Only the task's QC / Task Leader or a Super Admin can mark this task Completed.", 403);
     const flag = await clientReviewFlag(task);
-    // mandatory → the form must come with the request; optional → it may be skipped,
-    // but if sent it must be complete; off → any form sent is ignored.
-    if (flag.mode === "mandatory" && !input) {
-        throw new ReviewError("TASK_REVIEW_REQUIRED", `Fill in the Task Review Form before completing tasks for ${flag.clientName || "this client"}.`, 409);
+    // off → no form; anyone who may edit the task can complete it (any form sent is ignored).
+    if (flag.mode === "off") return { required: false, doc: null };
+    const who = reviewerRole(user, task);
+    // mandatory → only the task's QC / Task Leader or a Super Admin can complete, and the form must come with it.
+    if (flag.mode === "mandatory") {
+        if (!who.ok) throw new ReviewError("TASK_REVIEW_FORBIDDEN", "Only the task's QC / Task Leader or a Super Admin can mark this task Completed.", 403);
+        if (!input) throw new ReviewError("TASK_REVIEW_REQUIRED", `Fill in the Task Review Form before completing tasks for ${flag.clientName || "this client"}.`, 409);
     }
-    if (!input || flag.mode === "off") return { required: false, doc: null };
+    // optional → the form may be skipped by anyone; if one IS sent, only QC / TL / Super Admin may submit it, and it must be complete.
+    if (!input) return { required: false, doc: null };
+    if (!who.ok) throw new ReviewError("TASK_REVIEW_FORBIDDEN", "Only the task's QC / Task Leader or a Super Admin can submit the Task Review Form.", 403);
     const doc = await buildForm(task, user, input, flag.mode === "mandatory");
     return { required: flag.mode === "mandatory", doc };
 }

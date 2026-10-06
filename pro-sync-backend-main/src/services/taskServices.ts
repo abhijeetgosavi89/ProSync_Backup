@@ -32,13 +32,10 @@ export const createTask = async (taskData: any, createdByUser?: any) => {
     // 📋 A task can't be born "Completed" past the Task Review Form gate.
     if (taskData?.draftingStatus === "Completed") {
       const { clientReviewFlag } = await import("./taskReview/taskReviewService");
-      const { reviewerRole } = await import("./taskReview/rules");
       const flag = await clientReviewFlag(taskData);
+      // Only mandatory clients restrict completion (form + QC / Task Leader / Super Admin); optional/off don't.
       if (flag.mode === "mandatory") {
         return `${flag.clientName || "This client"} requires the Task Review Form. Create the task first, then mark it Completed from Edit Task.`;
-      }
-      if (!reviewerRole(createdByUser, taskData).ok) {
-        return "Only the task's QC / Task Leader or a Super Admin can mark a task Completed.";
       }
     }
     delete taskData?.reviewForm;

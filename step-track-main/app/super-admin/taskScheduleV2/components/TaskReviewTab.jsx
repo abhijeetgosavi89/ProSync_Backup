@@ -19,6 +19,8 @@ import { validateReviewForm, toPayload, emptyForm, fromSaved, draftKey, scrollTo
  *   optional:  the same tab, but saving without it is allowed (the user is asked once;
  *              a form that IS submitted must still be complete).
  *   off:       no tab (status "not-required").
+ *   Only QC / Task Leader / Super Admin can fill the form. For an optional client,
+ *   anyone else completes without it ("not-required"); for a mandatory one they can't complete ("forbidden").
  * view mode (task already Completed): the submitted form, read-only.
  * The server enforces the same rules (PUT /task).
  *
@@ -88,6 +90,8 @@ export function useCompletionReview({ enabled, viewOnly = false, taskId, token }
     else if (!info) status = "loading";
     else if (viewOnly) status = info.active ? "view" : "none";
     else if (info.mode === "off") status = "not-required";
+    // Optional client: people who can't fill the form simply complete without it.
+    else if (!info.canFill && info.mode !== "mandatory") status = "not-required";
     else if (!info.canFill) status = "forbidden";
     else if (valid) status = "done";
     else if (info.mode === "mandatory") status = "pending";

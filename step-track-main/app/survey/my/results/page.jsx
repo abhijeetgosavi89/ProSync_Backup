@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSelector } from "react-redux";
 import { ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Tooltip, LineChart, Line, XAxis, YAxis, CartesianGrid } from "recharts";
-import { BarChart3, ChevronLeft, Lock, ThumbsUp, Target, MessageSquareQuote, Info, TrendingUp, CalendarCheck, Users } from "lucide-react";
+import { BarChart3, ChevronLeft, Lock, ThumbsUp, Target, MessageSquareQuote, Info, TrendingUp, CalendarCheck, Users, CalendarRange } from "lucide-react";
 import { GetCall } from "@/app/assets/apicall";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,7 @@ export default function MyResultsPage() {
     const r = results[idx];
     const max = r.scale.length || 5;
     const col = scoreColor(r.overall);
-    const trend = [...results].reverse().map((x) => ({ name: fmtDate(x.survey.endAt, { month: "short", year: "2-digit" }), score: x.overall }));
+    const trend = [...results].reverse().map((x) => ({ name: x.survey.ratingPeriod?.label || fmtDate(x.survey.endAt, { month: "short", year: "2-digit" }), score: x.overall }));
     const bestSection = [...r.sections].filter((s) => s.avg !== null).sort((a, b) => b.avg - a.avg)[0];
     const worstSection = [...r.sections].filter((s) => s.avg !== null).sort((a, b) => a.avg - b.avg)[0];
 
@@ -63,6 +63,7 @@ export default function MyResultsPage() {
                     <HeroEyebrow>360° Feedback · {r.survey.formName}</HeroEyebrow>
                     <HeroTitle className="mt-2">{r.survey.title}</HeroTitle>
                     <div className="mt-4 flex flex-wrap gap-2">
+                        {r.survey.ratingPeriod && <HeroPill icon={CalendarRange}>Work during {r.survey.ratingPeriod.label}</HeroPill>}
                         <HeroPill icon={CalendarCheck}>Released {fmtDate(r.survey.releasedAt)}</HeroPill>
                         <HeroPill icon={Users}>{r.responses} response{r.responses === 1 ? "" : "s"}</HeroPill>
                         <HeroPill icon={Lock}>Anonymous</HeroPill>

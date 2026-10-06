@@ -38,7 +38,10 @@ export interface SurveyExportInput {
     template: any;
     responses: { subjectId: string; submittedOn?: Date; answers: Answers }[];
     subjects: Map<string, { name: string; designation?: string; department?: string }>;
-    participation: { rater: string; designation?: string; invited: number; submitted: number; pending: number; excused: number; lastRemindedAt?: Date | null }[];
+    participation: { rater: string; designation?: string; invited: number; submitted: number; pending: number; excused: number; lastRemindedAt?: Date | null; sharedTasks?: number; noSharedWork?: number }[];
+    ratingPeriod?: { from: Date; to: Date; label: string } | null;
+    /** Per pair shared work (rater ↔ subject) — status only, never answers. */
+    sharedWork?: { rater: string; raterDesignation?: string; subject: string; subjectDesignation?: string; status: string; sharedTasks: number; raterHours: number; subjectHours: number; raterRoles: string; subjectRoles: string; lastWorked: Date | null }[];
     counts: { total: number; submitted: number; pending: number; in_progress: number; excused: number; completion: number };
     generatedBy?: string;
     includeLowSample?: boolean;
@@ -61,7 +64,8 @@ export function buildSurveyWorkbook(input: SurveyExportInput) {
     const t = sum.addRow([`${survey.title} — 360° Survey report`]);
     t.font = { bold: true, size: 15, color: { argb: "FF1E3A8A" } };
     sum.addRow([`Form: ${tpl?.name || ""} (${tpl?.raterLabel || "Rater"} → ${tpl?.subjectLabel || "Person"})`]);
-    sum.addRow([`Period: ${fmtDate(survey.startAt)} → ${fmtDate(survey.endAt)} · Status: ${survey.status}${survey.resultsReleased ? " · Results released" : ""}`]);
+    if (input.ratingPeriod) sum.addRow([`Feedback about work during: ${input.ratingPeriod.label} (${fmtDate(input.ratingPeriod.from)} → ${fmtDate(input.ratingPeriod.to)})`]).font = { bold: true };
+    sum.addRow([`Open for answers: ${fmtDate(survey.startAt)} → ${fmtDate(survey.endAt)} · Status: ${survey.status}${survey.resultsReleased ? " · Results released" : ""}`]);
     sum.addRow([`Generated ${moment.tz(IST).format("DD MMM YYYY HH:mm")}${input.generatedBy ? ` by ${input.generatedBy}` : ""} · Responses are anonymous`]).font = { italic: true, color: { argb: "FF6B7280" } };
     sum.addRow([]);
 
@@ -236,16 +240,38 @@ export function buildSurveyWorkbook(input: SurveyExportInput) {
         { header: "Rater", key: "r", width: 24 }, { header: "Designation", key: "d", width: 18 }, { header: "Invited", key: "i", width: 9 },
         { header: "Submitted", key: "s", width: 10 }, { header: "Pending", key: "p", width: 9 }, { header: "Excused", key: "e", width: 9 },
         { header: "Last reminder", key: "lr", width: 16 }, { header: "Overdue", key: "o", width: 9 },
+        { header: "Shared tasks (all pairs)", key: "st", width: 22 }, { header: "Pairs with no shared work", key: "ns", width: 24 },
     ];
     header(pt, pt.getRow(1));
     const overdue = survey.endAt ? new Date(survey.endAt).getTime() < Date.now() : false;
     for (const x of [...input.participation].sort((a, b) => b.pending - a.pending || a.rater.localeCompare(b.rater))) {
-        const r = pt.addRow({ r: x.rater, d: x.designation || "", i: x.invited, s: x.submitted, p: x.pending, e: x.excused, lr: fmtDate(x.lastRemindedAt), o: overdue && x.pending ? "Yes" : "" });
+        const r = pt.addRow({ r: x.rater, d: x.designation || "", i: x.invited, s: x.submitted, p: x.pending, e: x.excused, lr: fmtDate(x.lastRemindedAt), o: overdue && x.pending ? "Yes" : "", st: x.sharedTasks ?? "", ns: x.noSharedWork || "" });
+        if (x.noSharedWork) r.getCell("ns").font = { bold: true, color: { argb: "FFB45309" } };
         if (x.pending) r.getCell("p").font = { bold: true, color: { argb: "FFB45309" } };
         r.eachCell((c) => (c.border = border));
     }
     pt.addRow([]);
     pt.addRow(["Shows who has submitted — never what anyone answered."]).font = { italic: true, color: { argb: "FF6B7280" } };
+
+    // ── 7. Shared work (who worked with whom in the rating period) ──
+    if (input.sharedWork?.length) {
+        const sw = wb.addWorksheet("Shared Work", { views: [{ state: "frozen", ySplit: 1 }] });
+        sw.columns = [
+            { header: "Rater", key: "r", width: 24 }, { header: "Rater designation", key: "rd", width: 18 }, { header: "Rater role(s)", key: "rr", width: 20 },
+            { header: "Person rated", key: "s", width: 24 }, { header: "Designation", key: "sd", width: 18 }, { header: "Their role(s)", key: "sr", width: 20 },
+            { header: "Shared tasks", key: "t", width: 13 }, { header: "Rater hours", key: "rh", width: 12 }, { header: "Their hours", key: "sh", width: 12 },
+            { header: "Last worked together", key: "lw", width: 20 }, { header: "Status", key: "st", width: 12 },
+        ];
+        header(sw, sw.getRow(1));
+        const STATUS: Record<string, string> = { submitted: "Submitted", pending: "Not started", in_progress: "In progress", excused: "Excused" };
+        for (const x of [...input.sharedWork].sort((a, b) => a.rater.localeCompare(b.rater) || b.sharedTasks - a.sharedTasks)) {
+            const r = sw.addRow({ r: x.rater, rd: x.raterDesignation || "", rr: x.raterRoles, s: x.subject, sd: x.subjectDesignation || "", sr: x.subjectRoles, t: x.sharedTasks, rh: x.raterHours, sh: x.subjectHours, lw: fmtDate(x.lastWorked), st: STATUS[x.status] || x.status });
+            if (!x.sharedTasks) r.getCell("t").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF3C7" } };
+            r.eachCell((c) => (c.border = border));
+        }
+        sw.addRow([]);
+        sw.addRow([`Live tasks where both people are on the team and at least one logged hours during ${input.ratingPeriod?.label || "the rating period"}. Frozen at launch. Never shows answers.`]).font = { italic: true, color: { argb: "FF6B7280" } };
+    }
 
     return { workbook: wb, insights: ins };
 }

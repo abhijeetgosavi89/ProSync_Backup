@@ -85,6 +85,13 @@ const surveySchema = new Schema(
         templateSnapshot: { type: Schema.Types.Mixed, required: true },
         startAt: { type: Date, required: true },
         endAt: { type: Date, required: true },
+        /** What the feedback is ABOUT (work done in this period) — separate from when people can answer. */
+        ratingPeriod: {
+            from: Date,
+            to: Date,
+            preset: { type: String, trim: true, maxlength: 30 },
+            label: { type: String, trim: true, maxlength: 60 },
+        },
         status: { type: String, enum: ["draft", "live", "closed", "cancelled"], default: "draft" },
         /** Days relative to the end date: positive = before, 0 = due day, -1 = daily while overdue. */
         reminderPlan: { type: [Number], default: [3, 1, 0, -1] },
@@ -123,6 +130,25 @@ const surveyAssignmentSchema = new Schema(
         submittedAt: Date,
         remindedFor: [String],
         lastRemindedAt: Date,
+        /**
+         * Work the rater and subject shared in the rating period, frozen at launch.
+         * Lives ONLY here (the assignment already names the rater) — never on SurveyResponse.
+         * `tasks` holds every shared task (no cap).
+         */
+        context: {
+            from: Date,
+            to: Date,
+            sharedTasks: { type: Number, default: 0 },
+            hours: { type: Number, default: 0 },
+            raterHours: { type: Number, default: 0 },
+            subjectHours: { type: Number, default: 0 },
+            raterRoles: [String],
+            subjectRoles: [String],
+            firstWorked: Date,
+            lastWorked: Date,
+            tasks: { type: [Schema.Types.Mixed], default: undefined },
+            computedAt: Date,
+        },
     },
     { timestamps: true }
 );

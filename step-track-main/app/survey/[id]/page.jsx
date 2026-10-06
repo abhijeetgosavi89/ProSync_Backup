@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import { ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, BarChart, Bar, XAxis, YAxis, Tooltip, Cell } from "recharts";
-import { ChevronLeft, Bell, Download, Users, BarChart3, Settings, CheckCircle2, Clock, CircleSlash, Search, Info, Lock, ThumbsUp, Target, MessageSquareQuote, Eye, EyeOff, CalendarPlus, XCircle, RotateCcw, Copy, AlertTriangle } from "lucide-react";
+import { ChevronLeft, Bell, Download, Users, BarChart3, Settings, CheckCircle2, Clock, CircleSlash, Search, Info, Lock, ThumbsUp, Target, MessageSquareQuote, Eye, EyeOff, CalendarPlus, XCircle, RotateCcw, Copy, AlertTriangle, CalendarRange, Briefcase } from "lucide-react";
 import { toast } from "sonner";
 import { GetCall, PostCall, PatchCall } from "@/app/assets/apicall";
 import { useReportDownload } from "@/app/hooks/useReportDownload";
@@ -17,6 +17,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import SurveyShell from "@/app/components/survey/SurveyShell";
 import { Avatar, Ring, useAccent, fmtDate, daysLeftLabel, scoreColor } from "@/app/components/survey/surveyUi";
+import { AssignmentTasksDrawer } from "@/app/components/survey/coWorkUi";
 
 const TABS = [
     { key: "progress", label: "Progress", icon: Users },
@@ -76,7 +77,8 @@ export default function SurveyDetailPage() {
                 <Ring percent={c.completion} size={72} stroke={7} color={c.completion === 100 ? "#10b981" : accent} />
                 <div className="flex-1 min-w-[220px]">
                     <p className="text-sm text-muted-foreground">{s.templateSnapshot?.name} · {s.templateSnapshot?.raterLabel} → {s.templateSnapshot?.subjectLabel}</p>
-                    <p className="text-sm text-foreground mt-0.5">{fmtDate(s.startAt)} → {fmtDate(s.endAt)} {live && <b className={new Date(s.endAt) < new Date() ? "text-red-600 dark:text-red-400" : ""}>· {daysLeftLabel(s.endAt)}</b>}</p>
+                    {s.ratingPeriod?.from && <p className="text-sm font-semibold text-foreground mt-0.5 flex items-center gap-1.5"><CalendarRange className="h-4 w-4" style={{ color: accent }} /> Feedback on work during {s.ratingPeriod.label || `${fmtDate(s.ratingPeriod.from)} – ${fmtDate(s.ratingPeriod.to)}`}</p>}
+                    <p className="text-sm text-foreground mt-0.5"><span className="text-muted-foreground">Open</span> {fmtDate(s.startAt)} → {fmtDate(s.endAt)} {live && <b className={new Date(s.endAt) < new Date() ? "text-red-600 dark:text-red-400" : ""}>· {daysLeftLabel(s.endAt)}</b>}</p>
                     <div className="flex flex-wrap gap-2 mt-2 text-xs">
                         <Pill cls={STATUS.submitted.cls}>{c.submitted} submitted</Pill>
                         <Pill cls={STATUS.in_progress.cls}>{c.in_progress} in progress</Pill>
@@ -109,7 +111,9 @@ const Pill = ({ cls, children }) => <span className={`rounded-full px-2 py-0.5 f
 function ProgressTab({ data, post, accent }) {
     const [filter, setFilter] = useState("all");
     const [q, setQ] = useState("");
+    const [tasksFor, setTasksFor] = useState(null);
     const live = data.survey.status === "live";
+    const hasContext = data.assignments.some((a) => a.context?.computedAt);
     const overdue = new Date(data.survey.endAt) < new Date();
     const rows = data.assignments.filter((a) =>
         (filter === "all" || (filter === "pending" ? ["pending", "in_progress"].includes(a.status) : filter === "overdue" ? overdue && ["pending", "in_progress"].includes(a.status) : a.status === filter))
@@ -126,7 +130,7 @@ function ProgressTab({ data, post, accent }) {
             <p className="px-4 py-2 text-[11px] text-muted-foreground flex items-center gap-1.5 border-b"><Lock className="h-3.5 w-3.5" /> Shows who has responded, never what they answered.</p>
             <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                    <thead><tr className="text-[11px] uppercase tracking-wide text-muted-foreground border-b"><th className="text-left font-medium px-4 py-2">Rater</th><th className="text-left font-medium px-4 py-2">Rating</th><th className="text-left font-medium px-4 py-2">Status</th><th className="text-left font-medium px-4 py-2">Progress</th><th className="text-left font-medium px-4 py-2">Last reminder</th><th /></tr></thead>
+                    <thead><tr className="text-[11px] uppercase tracking-wide text-muted-foreground border-b"><th className="text-left font-medium px-4 py-2">Rater</th><th className="text-left font-medium px-4 py-2">Rating</th><th className="text-left font-medium px-4 py-2">Status</th>{hasContext && <th className="text-left font-medium px-4 py-2">Shared work</th>}<th className="text-left font-medium px-4 py-2">Progress</th><th className="text-left font-medium px-4 py-2">Last reminder</th><th /></tr></thead>
                     <tbody>
                         {rows.map((a) => {
                             const st = STATUS[a.status];
@@ -135,6 +139,15 @@ function ProgressTab({ data, post, accent }) {
                                     <td className="px-4 py-2"><span className="flex items-center gap-2"><Avatar person={a.rater} size={28} /><span><span className="block text-foreground">{a.rater?.name}</span><span className="block text-[11px] text-muted-foreground">{a.rater?.designation}</span></span></span></td>
                                     <td className="px-4 py-2 text-foreground">{a.subject?.name}<span className="block text-[11px] text-muted-foreground">{a.subject?.designation}</span></td>
                                     <td className="px-4 py-2"><span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${st.cls}`}><st.icon className="h-3 w-3" /> {st.label}</span></td>
+                                    {hasContext && (
+                                        <td className="px-4 py-2 whitespace-nowrap">
+                                            {a.context?.sharedTasks > 0 ? (
+                                                <button type="button" onClick={() => setTasksFor(a._id)} className="inline-flex items-center gap-1 text-xs font-semibold hover:underline" style={{ color: accent }}>
+                                                    <Briefcase className="h-3.5 w-3.5" /> {a.context.sharedTasks} task{a.context.sharedTasks === 1 ? "" : "s"} · {a.context.hours}h
+                                                </button>
+                                            ) : <span className="text-[11px] text-amber-700 dark:text-amber-300">No shared work</span>}
+                                        </td>
+                                    )}
                                     <td className="px-4 py-2 w-40">{a.status === "submitted" ? <span className="text-[11px] text-muted-foreground">{fmtDate(a.submittedAt)}</span> : <span className="flex items-center gap-2"><span className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${a.progress}%`, background: accent }} /></span><span className="text-[11px] tabular-nums text-muted-foreground">{a.progress}%</span></span>}</td>
                                     <td className="px-4 py-2 text-[11px] text-muted-foreground">{a.lastRemindedAt ? new Date(a.lastRemindedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"}</td>
                                     <td className="px-4 py-2 text-right whitespace-nowrap">
@@ -144,10 +157,11 @@ function ProgressTab({ data, post, accent }) {
                                 </tr>
                             );
                         })}
-                        {!rows.length && <tr><td colSpan={6} className="py-10 text-center text-muted-foreground">Nobody here.</td></tr>}
+                        {!rows.length && <tr><td colSpan={hasContext ? 7 : 6} className="py-10 text-center text-muted-foreground">Nobody here.</td></tr>}
                     </tbody>
                 </table>
             </div>
+            <AssignmentTasksDrawer assignmentId={tasksFor} onClose={() => setTasksFor(null)} accent={accent} />
         </section>
     );
 }
@@ -193,7 +207,7 @@ function InsightsTab({ id, accent }) {
                         <tbody>
                             {ins.people.map((p) => (
                                 <tr key={p.subjectId} className="border-b last:border-0 hover:bg-muted/30 cursor-pointer" onClick={() => setPerson(p)}>
-                                    <td className="px-4 py-2"><span className="flex items-center gap-2"><Avatar person={p.subject} size={28} /><span className="min-w-0"><span className="block text-foreground truncate">{p.subject?.name}</span><span className="block text-[11px] text-muted-foreground">{p.subject?.designation} · {p.responses} resp.{p.lowSample && <span className="ml-1 text-amber-600 dark:text-amber-400">low sample</span>}</span></span></span></td>
+                                    <td className="px-4 py-2"><span className="flex items-center gap-2"><Avatar person={p.subject} size={28} /><span className="min-w-0"><span className="block text-foreground truncate">{p.subject?.name}</span><span className="block text-[11px] text-muted-foreground">{p.subject?.designation} · {p.responses} resp.{p.avgSharedTasks != null && <> · ~{p.avgSharedTasks} shared tasks/rater</>}{p.lowSample && <span className="ml-1 text-amber-600 dark:text-amber-400">low sample</span>}</span></span></span></td>
                                     <HeatCell v={p.overall} bold />
                                     {p.sections.map((s) => <HeatCell key={s.key} v={s.avg} />)}
                                 </tr>
@@ -239,7 +253,7 @@ function InsightsTab({ id, accent }) {
                         <>
                             <SheetHeader>
                                 <SheetTitle className="flex items-center gap-3"><Avatar person={person.subject} size={40} /> {person.subject?.name}</SheetTitle>
-                                <SheetDescription>{person.subject?.designation} · {person.responses} response{person.responses === 1 ? "" : "s"} · overall <b>{person.overall}</b> ({person.overallLabel}){person.vsCompany !== null ? ` · ${person.vsCompany >= 0 ? "+" : ""}${person.vsCompany} vs team` : ""}</SheetDescription>
+                                <SheetDescription>{person.subject?.designation} · {person.responses} response{person.responses === 1 ? "" : "s"} · overall <b>{person.overall}</b> ({person.overallLabel}){person.vsCompany !== null ? ` · ${person.vsCompany >= 0 ? "+" : ""}${person.vsCompany} vs team` : ""}{person.avgSharedTasks != null ? ` · raters shared ~${person.avgSharedTasks} tasks with them` : ""}</SheetDescription>
                             </SheetHeader>
                             {person.lowSample && <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-700 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-1.5"><Info className="h-3.5 w-3.5" /> Fewer than 3 responses — scores are less reliable and a rater could be identifiable.</p>}
                             <div className="h-64 mt-4">

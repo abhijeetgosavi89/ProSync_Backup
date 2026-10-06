@@ -6,6 +6,7 @@ import { buildSurveyWorkbook } from "../services/survey/surveyExport";
 import { Survey, SurveyAssignment } from "../models/surveyModel/survey.models";
 import Employee from "../models/employeeModel/employee.model";
 import { createAuditLog } from "../services/auditLogService";
+import * as coWork from "../services/survey/coWork";
 
 /**
  * 360° Survey.
@@ -24,6 +25,7 @@ const h = (fn: (req: Request, res: Response) => Promise<any>): RequestHandler =>
         await fn(req, res);
     } catch (err: any) {
         if (err instanceof svc.SurveyError) { res.status(err.status).json({ success: false, message: err.message, fields: err.fields }); return; }
+        if (err instanceof coWork.CoWorkError) { res.status(err.status).json({ success: false, message: err.message }); return; }
         if (err?.name === "ValidationError") { res.status(400).json({ success: false, message: Object.values(err.errors || {}).map((e: any) => e.message).join(" • ") }); return; }
         console.error("[Survey]", err);
         res.status(500).json({ success: false, message: "Something went wrong with the survey." });
@@ -74,6 +76,17 @@ router.post("/survey/templates/:id/status", auth, manager, h(async (req, res) =>
 }));
 
 // ── Surveys ──
+// Who worked with whom in a rating period (live tasks; every shared task counted).
+router.get("/survey/co-work/matrix", auth, manager, h(async (req, res) => {
+    const period = coWork.parsePeriod(req.query.from, req.query.to);
+    res.json({ success: true, from: period.from, to: period.to, label: coWork.periodLabel(period.from, period.to), matrix: await coWork.matrix(period) });
+}));
+router.get("/survey/co-work/tasks", auth, manager, h(async (req, res) => {
+    const period = coWork.parsePeriod(req.query.from, req.query.to);
+    const p = await coWork.pairTasks(period, String(req.query.raterId || ""), String(req.query.subjectId || ""));
+    res.json({ success: true, from: period.from, to: period.to, label: coWork.periodLabel(period.from, period.to), summary: p ? { ...p, tasks: undefined } : null, tasks: p?.tasks || [] });
+}));
+
 router.get("/survey/surveys", auth, manager, h(async (req, res) => { res.json({ success: true, surveys: await svc.listSurveys(req.query.status as string) }); }));
 router.post("/survey/surveys", auth, manager, h(async (req, res) => { res.status(201).json({ success: true, message: "Draft saved", survey: await svc.createSurvey(req.body || {}, me(req)) }); }));
 router.get("/survey/surveys/:id", auth, manager, h(async (req, res) => { res.json({ success: true, ...(await svc.getSurvey(req.params.id)) }); }));
@@ -84,11 +97,19 @@ router.put("/survey/surveys/:id/pairs", auth, manager, h(async (req, res) => {
 }));
 router.post("/survey/surveys/:id/launch", auth, manager, h(async (req, res) => {
     const r = await svc.launch(req.params.id, me(req));
-    res.json({ success: true, message: `Launched to ${r.raters} rater(s)`, ...r });
+    res.json({ success: true, message: `Launched to ${r.raters} rater(s)`, raters: r.raters, pairs: r.pairs, noSharedWork: r.noSharedWork, survey: r.survey });
 }));
 router.post("/survey/surveys/:id/remind", auth, manager, h(async (req, res) => {
     const r: any = await svc.remind(req.params.id, me(req), req.body?.assignmentIds);
     res.json({ success: true, message: r.message || `Reminded ${r.reminded} rater(s)`, ...r });
+}));
+// Frozen shared-work context for one pair (status + work only, never answers).
+router.get("/survey/assignments/:id/context", auth, manager, h(async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) throw new svc.SurveyError("Invalid id.", 400);
+    const a: any = await SurveyAssignment.findById(req.params.id).select("surveyId rater subject context").lean();
+    if (!a) throw new svc.SurveyError("Not found.", 404);
+    const s: any = await Survey.findById(a.surveyId).select("ratingPeriod").lean();
+    res.json({ success: true, rater: a.rater, subject: a.subject, period: svc.periodOut(s), context: a.context?.computedAt ? a.context : null });
 }));
 router.post("/survey/assignments/:id/excuse", auth, manager, h(async (req, res) => { res.json({ success: true, assignment: await svc.excuse(req.params.id, req.body?.excused !== false, me(req)) }); }));
 router.post("/survey/surveys/:id/status", auth, manager, h(async (req, res) => {
@@ -108,7 +129,7 @@ router.get("/survey/surveys/:id/export", auth, manager, h(async (req, res) => {
     if (!s) throw new svc.SurveyError("Survey not found.", 404);
     const [responses, assignments] = await Promise.all([
         svc.loadResponses(s._id),
-        SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId rater subject status lastRemindedAt").lean(),
+        SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId rater subject status lastRemindedAt context.sharedTasks context.hours context.raterHours context.subjectHours context.raterRoles context.subjectRoles context.lastWorked context.computedAt").lean(),
     ]);
     const subjectIds = [...new Set([...responses.map((r) => r.subjectId), ...(assignments as any[]).map((a) => String(a.subjectId))])];
     const emps: any[] = await Employee.find({ _id: { $in: subjectIds } }).select("firstName lastName designation department").lean();
@@ -116,8 +137,10 @@ router.get("/survey/surveys/:id/export", auth, manager, h(async (req, res) => {
     const byRater = new Map<string, any>();
     for (const a of assignments as any[]) {
         const k = String(a.raterId);
-        const x = byRater.get(k) || { rater: a.rater?.name || "—", designation: a.rater?.designation || "", invited: 0, submitted: 0, pending: 0, excused: 0, lastRemindedAt: null };
+        const x = byRater.get(k) || { rater: a.rater?.name || "—", designation: a.rater?.designation || "", invited: 0, submitted: 0, pending: 0, excused: 0, lastRemindedAt: null, sharedTasks: 0, noSharedWork: 0 };
         x.invited++;
+        x.sharedTasks += a.context?.sharedTasks || 0;
+        if (a.context?.computedAt && !a.context.sharedTasks) x.noSharedWork++;
         if (a.status === "submitted") x.submitted++; else if (a.status === "excused") x.excused++; else x.pending++;
         if (a.lastRemindedAt && (!x.lastRemindedAt || a.lastRemindedAt > x.lastRemindedAt)) x.lastRemindedAt = a.lastRemindedAt;
         byRater.set(k, x);
@@ -128,6 +151,12 @@ router.get("/survey/surveys/:id/export", auth, manager, h(async (req, res) => {
     const { workbook } = buildSurveyWorkbook({
         survey: s, template: s.templateSnapshot, responses, subjects,
         participation: [...byRater.values()], counts: c,
+        ratingPeriod: svc.periodOut(s),
+        sharedWork: (assignments as any[]).filter((a) => a.context?.computedAt).map((a) => ({
+            rater: a.rater?.name || "—", raterDesignation: a.rater?.designation || "", subject: a.subject?.name || "—", subjectDesignation: a.subject?.designation || "",
+            status: a.status, sharedTasks: a.context.sharedTasks || 0, raterHours: a.context.raterHours || 0, subjectHours: a.context.subjectHours || 0,
+            raterRoles: (a.context.raterRoles || []).join(", "), subjectRoles: (a.context.subjectRoles || []).join(", "), lastWorked: a.context.lastWorked || null,
+        })),
         generatedBy: `${u?.firstName || ""} ${u?.lastName || ""}`.trim() || u?.email,
         includeLowSample: req.query.includeLowSample !== "0",
     });

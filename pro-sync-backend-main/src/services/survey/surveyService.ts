@@ -7,7 +7,8 @@ import { createAuditLog } from "../auditLogService";
 import { sendMail, renderEmailShell } from "../mailer";
 import { encrypt, decrypt, isPiiKeyConfigured } from "../../utils/fieldCrypto";
 import { SYSTEM_TEMPLATES } from "./seed";
-import { cleanAnswers, progressOf, validateSubmission, sanitizeTemplate, checkPairs, computeInsights, questionsOf, Answers } from "./logic";
+import { cleanAnswers, progressOf, validateSubmission, sanitizeTemplate, checkPairs, computeInsights, questionsOf, Answers, LOW_SAMPLE } from "./logic";
+import { parsePeriod, periodLabel, summariesFor, toContext, CoWorkError } from "./coWork";
 
 /**
  * 360° Survey service. Anonymity rules:
@@ -169,6 +170,39 @@ const snapPerson = (e: any) => ({ name: nameOf(e), designation: e?.designation |
 const endOfDay = (d: string | Date) => moment.tz(typeof d === "string" ? d.slice(0, 10) : d, IST).endOf("day").toDate();
 const startOfDay = (d: string | Date) => moment.tz(typeof d === "string" ? d.slice(0, 10) : d, IST).startOf("day").toDate();
 
+/** Validate { from, to, preset?, label? } → stored rating period. */
+function readPeriod(input: any) {
+    if (!input || (!input.from && !input.to)) return null;
+    try {
+        const p = parsePeriod(input.from, input.to);
+        return { from: p.from, to: p.to, preset: String(input.preset || "custom").slice(0, 30), label: String(input.label || "").trim().slice(0, 60) || periodLabel(p.from, p.to) };
+    } catch (e: any) {
+        throw new SurveyError(e instanceof CoWorkError ? e.message : "Choose a valid rating period.", 400, { ratingPeriod: "Invalid" });
+    }
+}
+/** Rating period as sent to the client. */
+export const periodOut = (s: any) => (s?.ratingPeriod?.from && s?.ratingPeriod?.to
+    ? { from: s.ratingPeriod.from, to: s.ratingPeriod.to, preset: s.ratingPeriod.preset || "custom", label: s.ratingPeriod.label || periodLabel(s.ratingPeriod.from, s.ratingPeriod.to) }
+    : null);
+/** Freeze shared-work context onto assignments (all, or the given ids). Returns how many have no shared tasks. */
+async function freezeContext(s: any, assignmentIds?: any[]) {
+    const period = periodOut(s);
+    if (!period) return { computed: 0, noSharedWork: 0 };
+    const q: any = { surveyId: s._id };
+    if (assignmentIds) q._id = { $in: assignmentIds };
+    const list: any[] = await SurveyAssignment.find(q).select("raterId subjectId").lean();
+    if (!list.length) return { computed: 0, noSharedWork: 0 };
+    const sums = await summariesFor({ from: new Date(period.from), to: new Date(period.to) }, list.map((a) => ({ raterId: String(a.raterId), subjectId: String(a.subjectId) })));
+    let none = 0;
+    const ops = list.map((a) => {
+        const sum = sums.get(`${a.raterId}|${a.subjectId}`) || null;
+        if (!sum?.sharedTasks) none++;
+        return { updateOne: { filter: { _id: a._id }, update: { $set: { context: toContext({ from: new Date(period.from), to: new Date(period.to) }, sum) } } } };
+    });
+    await SurveyAssignment.bulkWrite(ops as any, { ordered: false });
+    return { computed: list.length, noSharedWork: none };
+}
+
 async function counts(surveyIds: any[]) {
     const agg = await SurveyAssignment.aggregate([
         { $match: { surveyId: { $in: surveyIds } } },
@@ -212,7 +246,7 @@ export async function getSurvey(id: string) {
     const s: any = await Survey.findById(oid(id)).populate("createdBy", "firstName lastName").lean();
     if (!s) throw new SurveyError("Survey not found.", 404);
     const [assignments, c] = await Promise.all([
-        SurveyAssignment.find({ surveyId: s._id }).select("-draft").sort({ "rater.name": 1, "subject.name": 1 }).lean(),
+        SurveyAssignment.find({ surveyId: s._id }).select("-draft -context.tasks").sort({ "rater.name": 1, "subject.name": 1 }).lean(),
         counts([s._id]),
     ]);
     return { survey: s, assignments, counts: c.get(String(s._id)) || { total: 0, pending: 0, in_progress: 0, submitted: 0, excused: 0, completion: 0 } };
@@ -233,9 +267,10 @@ export async function createSurvey(body: any, actor: any) {
     const startAt = body.startAt ? startOfDay(body.startAt) : dayIST();
     const endAt = endOfDay(body.endAt);
     if (endAt < startAt) throw new SurveyError("The end date is before the start date.", 400, { endAt: "Before start" });
+    const ratingPeriod = readPeriod(body.ratingPeriod);
     const s = await Survey.create({
         title, instructions: String(body.instructions || "").slice(0, 2000),
-        templateId: t._id, templateSnapshot: snap, startAt, endAt,
+        templateId: t._id, templateSnapshot: snap, startAt, endAt, ...(ratingPeriod ? { ratingPeriod } : {}),
         reminderPlan: Array.isArray(body.reminderPlan) ? body.reminderPlan.map(Number).filter((n: number) => Number.isInteger(n) && n >= -1 && n <= 30) : [3, 1, 0, -1],
         allowLate: !!body.allowLate, status: "draft", createdBy: actor?._id,
     });
@@ -257,6 +292,9 @@ export async function updateSurvey(id: string, body: any, actor: any) {
             s.templateId = t._id; s.templateSnapshot = snap;
         }
         if (body.startAt) s.startAt = startOfDay(body.startAt);
+        if (body.ratingPeriod !== undefined) s.ratingPeriod = readPeriod(body.ratingPeriod) || undefined;
+    } else if (body.ratingPeriod && JSON.stringify(readPeriod(body.ratingPeriod)?.from) !== JSON.stringify(s.ratingPeriod?.from)) {
+        throw new SurveyError("The rating period is fixed once a survey is launched.", 409);
     }
     if (body.endAt) {
         const e = endOfDay(body.endAt);
@@ -301,6 +339,8 @@ export async function setPairs(id: string, pairs: any[], actor: any) {
         })), { ordered: false }).catch((e) => { if (e?.code !== 11000 && !e?.writeErrors) throw e; });
     }
     if (s.status === "live" && toAdd.length) {
+        const added: any[] = await SurveyAssignment.find({ surveyId: s._id, $or: toAdd.map((p) => ({ raterId: p.raterId, subjectId: p.subjectId })) }).select("_id").lean();
+        await freezeContext(s, added.map((a) => a._id)).catch((e) => console.error("[Survey] context", e));
         const raters = [...new Set(toAdd.map((p) => p.raterId))];
         await notifyRaters(s, raters, `📝 New feedback to give: ${s.title}`, `Please complete it by ${moment.tz(s.endAt, IST).format("D MMM")}.`);
     }
@@ -347,6 +387,7 @@ export async function launch(id: string, actor: any) {
     const n = await SurveyAssignment.countDocuments({ surveyId: s._id });
     if (!n) throw new SurveyError("Add at least one rater → person pair before launching.", 400);
     if (s.endAt < new Date()) throw new SurveyError("The end date has passed — choose a later date.", 400);
+    if (!periodOut(s)) throw new SurveyError("Choose the rating period (which month or dates this feedback is about) before launching.", 400, { ratingPeriod: "Required" });
     // Freeze the latest copy of the form at launch.
     const { snap } = await loadTemplateSnapshot(s.templateId);
     s.templateSnapshot = snap;
@@ -354,9 +395,12 @@ export async function launch(id: string, actor: any) {
     s.launchedAt = new Date();
     s.launchedBy = actor?._id;
     await s.save();
-    const raters = await notifyRaters(s, "all", `📝 360° feedback: ${s.title}`, `Your feedback has been requested. Please complete it by ${moment.tz(s.endAt, IST).format("D MMM")}.`);
-    audit(actor, "SURVEY_LAUNCHED", s._id, `Launched “${s.title}” to ${raters} rater(s), ${n} pair(s)`, s.title);
-    return { survey: s, raters, pairs: n };
+    // Freeze who-worked-with-whom for the rating period, so the numbers don't drift while the survey runs.
+    const ctx = await freezeContext(s);
+    const period = periodOut(s);
+    const raters = await notifyRaters(s, "all", `📝 360° feedback: ${s.title}`, `Your feedback on work during ${period?.label} has been requested. Please complete it by ${moment.tz(s.endAt, IST).format("D MMM")}.`);
+    audit(actor, "SURVEY_LAUNCHED", s._id, `Launched “${s.title}” to ${raters} rater(s), ${n} pair(s) · period ${period?.label}`, s.title);
+    return { survey: s, raters, pairs: n, noSharedWork: ctx.noSharedWork };
 }
 
 export async function remind(id: string, actor: any, assignmentIds?: string[]) {
@@ -422,10 +466,30 @@ export async function copySurvey(id: string, actor: any) {
     if (!s) throw new SurveyError("Survey not found.", 404);
     const pairs: any[] = await SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId").lean();
     const days = Math.max(1, Math.round((new Date(s.endAt).getTime() - new Date(s.startAt).getTime()) / 864e5));
+    // Next period: whole months move by their length in months; other ranges by their length in days.
+    let ratingPeriod: any;
+    const per = periodOut(s);
+    if (per) {
+        const f = moment.tz(per.from, IST), t = moment.tz(per.to, IST);
+        const wholeMonths = f.date() === 1 && t.isSame(t.clone().endOf("month"), "day");
+        let nf, nt;
+        if (wholeMonths) {
+            const months = t.diff(f, "months") + 1;
+            nf = f.clone().add(months, "months");
+            nt = nf.clone().add(months - 1, "months").endOf("month");
+        } else {
+            const len = t.clone().startOf("day").diff(f.clone().startOf("day"), "days") + 1;
+            nf = f.clone().add(len, "days");
+            nt = t.clone().add(len, "days");
+        }
+        // Never point the copy at the future — keep it if the shifted range hasn't happened yet.
+        if (nt.isAfter(moment.tz(IST).endOf("day"))) { nf = f; nt = t; }
+        ratingPeriod = { from: nf.format("YYYY-MM-DD"), to: nt.format("YYYY-MM-DD"), preset: per.preset };
+    }
     const created: any = await createSurvey({
         title: `${s.title} (copy)`.slice(0, 150), instructions: s.instructions, templateId: s.templateId,
         startAt: moment.tz(IST).format("YYYY-MM-DD"), endAt: moment.tz(IST).add(days, "days").format("YYYY-MM-DD"),
-        reminderPlan: s.reminderPlan, allowLate: s.allowLate,
+        reminderPlan: s.reminderPlan, allowLate: s.allowLate, ratingPeriod,
         pairs: pairs.map((p) => ({ raterId: String(p.raterId), subjectId: String(p.subjectId) })),
     }, actor);
     created.copiedFrom = s._id;
@@ -439,9 +503,9 @@ export async function copySurvey(id: string, actor: any) {
 const acceptingAnswers = (s: any) => s.status === "live" && (s.allowLate || new Date(s.endAt).getTime() >= Date.now());
 
 export async function myAssignments(userId: string) {
-    const list: any[] = await SurveyAssignment.find({ raterId: userId, status: { $ne: "excused" } }).select("-draft").sort({ createdAt: -1 }).limit(200).lean();
+    const list: any[] = await SurveyAssignment.find({ raterId: userId, status: { $ne: "excused" } }).select("-draft -context.tasks").sort({ createdAt: -1 }).limit(200).lean();
     const surveys: any[] = await Survey.find({ _id: { $in: [...new Set(list.map((a) => String(a.surveyId)))] }, status: { $in: ["live", "closed"] } })
-        .select("title instructions endAt status allowLate templateSnapshot.name templateSnapshot.subjectLabel templateSnapshot.sections").lean();
+        .select("title instructions endAt status allowLate ratingPeriod templateSnapshot.name templateSnapshot.subjectLabel templateSnapshot.sections").lean();
     const byId = new Map(surveys.map((s) => [String(s._id), s]));
     const now = Date.now();
     return list.filter((a) => byId.has(String(a.surveyId))).map((a) => {
@@ -450,7 +514,8 @@ export async function myAssignments(userId: string) {
         return {
             _id: a._id, status: a.status, progress: a.progress, lastSavedAt: a.lastSavedAt, submittedAt: a.submittedAt,
             subject: a.subject, subjectId: a.subjectId,
-            survey: { _id: s._id, title: s.title, endAt: s.endAt, status: s.status, formName: s.templateSnapshot?.name, subjectLabel: s.templateSnapshot?.subjectLabel, questionCount: qCount },
+            context: a.context?.computedAt ? { sharedTasks: a.context.sharedTasks || 0, hours: a.context.hours || 0 } : null,
+            survey: { _id: s._id, title: s.title, endAt: s.endAt, status: s.status, formName: s.templateSnapshot?.name, subjectLabel: s.templateSnapshot?.subjectLabel, questionCount: qCount, ratingPeriod: periodOut(s) },
             open: a.status !== "submitted" && acceptingAnswers(s),
             overdue: a.status !== "submitted" && new Date(s.endAt).getTime() < now,
             daysLeft: Math.ceil((new Date(s.endAt).getTime() - now) / 864e5),
@@ -477,7 +542,13 @@ export async function getMyAssignment(id: string, user: any) {
     const subj: any = await Employee.findById(a.subjectId).select("firstName lastName designation department color initials").lean();
     return {
         assignment: { _id: a._id, status: a.status, progress: a.progress, lastSavedAt: a.lastSavedAt, submittedAt: a.submittedAt, subject: { ...a.subject, ...(subj ? snapPerson(subj) : {}) } },
-        survey: { _id: s._id, title: s.title, instructions: s.instructions, endAt: s.endAt, status: s.status, allowLate: s.allowLate },
+        survey: { _id: s._id, title: s.title, instructions: s.instructions, endAt: s.endAt, status: s.status, allowLate: s.allowLate, ratingPeriod: periodOut(s) },
+        // Shared work with the person being rated (only the rater ever sees this pair's details).
+        context: a.context?.computedAt ? {
+            sharedTasks: a.context.sharedTasks || 0, hours: a.context.hours || 0, raterHours: a.context.raterHours || 0, subjectHours: a.context.subjectHours || 0,
+            raterRoles: a.context.raterRoles || [], subjectRoles: a.context.subjectRoles || [], firstWorked: a.context.firstWorked, lastWorked: a.context.lastWorked,
+            tasks: a.context.tasks || [],
+        } : null,
         template: s.templateSnapshot,
         // Submitted answers are anonymous and not kept on the assignment.
         answers: a.status === "submitted" ? null : a.draft || {},
@@ -553,7 +624,16 @@ export async function insights(id: string) {
     const emps: any[] = await Employee.find({ _id: { $in: subjectIds } }).select("firstName lastName designation department color initials").lean();
     const subjects = new Map(emps.map((e) => [String(e._id), { _id: e._id, ...snapPerson(e) }]));
     const c = (await counts([s._id])).get(String(s._id));
-    return { survey: { _id: s._id, title: s.title, status: s.status, endAt: s.endAt, resultsReleased: s.resultsReleased }, template: s.templateSnapshot, counts: c, ...computeInsights(s.templateSnapshot, responses, subjects) };
+    const result: any = computeInsights(s.templateSnapshot, responses, subjects);
+    // Average shared work per person — only with enough submissions that no single rater stands out.
+    const ctx: any[] = await SurveyAssignment.find({ surveyId: s._id, status: "submitted" }).select("subjectId context.sharedTasks context.computedAt").lean();
+    const bySubject = new Map<string, number[]>();
+    for (const a of ctx) { if (!a.context?.computedAt) continue; const k = String(a.subjectId); if (!bySubject.has(k)) bySubject.set(k, []); bySubject.get(k)!.push(a.context.sharedTasks || 0); }
+    for (const p of result.people || []) {
+        const list = bySubject.get(String(p.subjectId)) || [];
+        p.avgSharedTasks = list.length >= LOW_SAMPLE ? Math.round((list.reduce((x, y) => x + y, 0) / list.length) * 10) / 10 : null;
+    }
+    return { survey: { _id: s._id, title: s.title, status: s.status, endAt: s.endAt, resultsReleased: s.resultsReleased, ratingPeriod: periodOut(s) }, template: s.templateSnapshot, counts: c, ...result };
 }
 
 /** A person's own results — released surveys only, never who answered. */
@@ -567,7 +647,7 @@ export async function myResults(userId: string) {
         const company = computeInsights(s.templateSnapshot, all);
         if (!me) continue;
         out.push({
-            survey: { _id: s._id, title: s.title, releasedAt: s.releasedAt, endAt: s.endAt, formName: s.templateSnapshot?.name },
+            survey: { _id: s._id, title: s.title, releasedAt: s.releasedAt, endAt: s.endAt, formName: s.templateSnapshot?.name, ratingPeriod: periodOut(s) },
             scale: s.templateSnapshot?.ratingScale || [],
             responses: me.responses, overall: me.overall, overallLabel: me.overallLabel, companyAvg: company.companyAvg,
             sections: me.sections, top: me.top, bottom: me.bottom, distribution: me.distribution, choices: me.choices, comments: me.comments,

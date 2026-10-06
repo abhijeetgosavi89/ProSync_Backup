@@ -6,14 +6,15 @@ import { useParams, useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
-    Lock, Clock, ListChecks, ChevronLeft, ChevronRight, CheckCircle2, Circle, CircleDot, Save, Send, Pencil, ArrowRight, Info, WifiOff, Loader2, PartyPopper, AlertTriangle,
+    Lock, Clock, ListChecks, CalendarRange, Briefcase, ChevronLeft, ChevronRight, CheckCircle2, Circle, CircleDot, Save, Send, Pencil, ArrowRight, Info, WifiOff, Loader2, PartyPopper, AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { GetCall, PutCall, PostCall } from "@/app/assets/apicall";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { RatingScale, Avatar, useAccent, fmtDate, daysLeftLabel, surveyChanged, scaleColor, GradientHero, HeroEyebrow, HeroTitle } from "@/app/components/survey/surveyUi";
+import { RatingScale, Avatar, useAccent, fmtDate, daysLeftLabel, surveyChanged, scaleColor, GradientHero, HeroEyebrow, HeroTitle, HeroPill } from "@/app/components/survey/surveyUi";
+import { WorkTogetherCard, WorkTogetherSheet } from "@/app/components/survey/coWorkUi";
 
 const localKey = (id) => `survey:draft:${id}`;
 const isAnswered = (q, a) => {
@@ -41,6 +42,7 @@ export default function SurveyFormPage() {
     const [submitting, setSubmitting] = useState(false);
     const [fieldErrors, setFieldErrors] = useState({});
     const [next, setNext] = useState(null);
+    const [workOpen, setWorkOpen] = useState(false);
     const dirty = useRef(false);
     const saveTimer = useRef(null);
     const questionRefs = useRef({});
@@ -168,6 +170,8 @@ export default function SurveyFormPage() {
     if (!data) return <div className="max-w-5xl mx-auto p-4 space-y-4"><Skeleton className="h-40 rounded-3xl" /><Skeleton className="h-96 rounded-3xl" /></div>;
 
     const subject = data.assignment.subject || {};
+    const period = data.survey.ratingPeriod;
+    const ctx = data.context;
     const overdue = new Date(data.survey.endAt).getTime() < Date.now();
 
     if (step === "submitted") {
@@ -201,11 +205,12 @@ export default function SurveyFormPage() {
     if (step === "welcome") {
         const minutes = Math.max(2, Math.round(allQs.length * 0.3));
         return (
-            <div className="max-w-3xl mx-auto p-3 md:p-6">
+            <div className="max-w-4xl mx-auto p-3 md:p-6">
                 <div className="rounded-3xl border bg-card overflow-hidden">
                     <GradientHero className="px-6 py-8 md:px-8">
                         <HeroEyebrow>360° Feedback · {tpl.name}</HeroEyebrow>
                         <HeroTitle className="mt-2 md:text-3xl">{data.survey.title}</HeroTitle>
+                        {period && <div className="mt-4"><HeroPill icon={CalendarRange}>Feedback on work during {period.label}</HeroPill></div>}
                     </GradientHero>
                     <div className="p-6 md:p-8 space-y-6">
                         <div className="flex items-center gap-4 rounded-2xl border p-4">
@@ -216,6 +221,7 @@ export default function SurveyFormPage() {
                                 <p className="text-sm text-muted-foreground">{[subject.designation, subject.department].filter(Boolean).join(" · ") || tpl.subjectLabel}</p>
                             </div>
                         </div>
+                        {period && <WorkTogetherCard context={ctx || { sharedTasks: 0 }} period={period} subjectName={subject.name} accent={accent} soft={soft} />}
                         <div className="grid gap-3 sm:grid-cols-3 text-sm">
                             <Fact icon={ListChecks} label={`${allQs.length} questions`} sub={`${sections.length} short sections`} />
                             <Fact icon={Clock} label={`About ${minutes} minutes`} sub="Save and finish later any time" />
@@ -256,6 +262,8 @@ export default function SurveyFormPage() {
     );
 
     const header = (
+        <>
+        {period && <WorkTogetherSheet open={workOpen} onClose={() => setWorkOpen(false)} context={ctx} period={period} subjectName={subject.name} accent={accent} soft={soft} />}
         <div className="sticky top-0 z-30 -mx-3 md:mx-0 mb-4 border-b md:border md:rounded-2xl bg-background/95 backdrop-blur px-3 md:px-4 py-2.5">
             <div className="flex items-center gap-3">
                 <Avatar person={subject} size={34} />
@@ -266,11 +274,18 @@ export default function SurveyFormPage() {
                         <span className="text-[11px] text-muted-foreground tabular-nums">{answeredReq}/{required.length}</span>
                     </div>
                 </div>
+                {period && (
+                    <button type="button" onClick={() => setWorkOpen(true)} title="See the tasks you shared"
+                        className="hidden md:inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium hover:opacity-80" style={{ background: soft, color: accent }}>
+                        <Briefcase className="h-3.5 w-3.5" /> {period.label} · {ctx?.sharedTasks || 0} shared task{ctx?.sharedTasks === 1 ? "" : "s"}
+                    </button>
+                )}
                 <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3.5 w-3.5" /> Anonymous</span>
                 {SaveIndicator}
                 {editable && <Button size="sm" variant="outline" onClick={finishLater}><Save className="h-4 w-4 mr-1" /> <span className="hidden sm:inline">Save &amp; finish later</span><span className="sm:hidden">Later</span></Button>}
             </div>
         </div>
+        </>
     );
 
     // Review
@@ -432,6 +447,13 @@ export default function SurveyFormPage() {
 
                 {/* Scale legend */}
                 <aside className="hidden lg:block sticky top-24 rounded-2xl border bg-card p-4 space-y-2">
+                    {period && (
+                        <button type="button" onClick={() => setWorkOpen(true)} className="w-full text-left rounded-xl p-3 mb-2 hover:opacity-90" style={{ background: soft }}>
+                            <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: accent }}>Your work together</p>
+                            <p className="text-sm text-foreground mt-0.5"><b>{ctx?.sharedTasks || 0}</b> task{ctx?.sharedTasks === 1 ? "" : "s"} in {period.label}</p>
+                            {ctx?.sharedTasks > 0 && <p className="text-[11px] text-muted-foreground">You {ctx.raterHours}h · them {ctx.subjectHours}h · see tasks →</p>}
+                        </button>
+                    )}
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5"><Info className="h-3.5 w-3.5" /> Rating guide</p>
                     {scale.map((x) => { const c = scaleColor(x.value, scale.length); return (
                         <div key={x.value} className="flex gap-2">

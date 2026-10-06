@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSelector } from "react-redux";
-import { CheckCircle2, Lock, ArrowRight, BarChart3, Inbox } from "lucide-react";
+import { CheckCircle2, Lock, ArrowRight, BarChart3, Inbox, CalendarRange, Briefcase } from "lucide-react";
 import { GetCall } from "@/app/assets/apicall";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -72,6 +72,7 @@ export default function MySurveysPage() {
                             <div className="flex-1 min-w-[200px]">
                                 <p className="font-semibold text-foreground">{g.survey.title}</p>
                                 <p className="text-xs text-muted-foreground">{g.survey.formName} · {g.items.length} {g.items.length === 1 ? "person" : "people"}</p>
+                                {g.survey.ratingPeriod && <p className="text-xs font-medium mt-0.5 inline-flex items-center gap-1" style={{ color: accent }}><CalendarRange className="h-3.5 w-3.5" /> Feedback on work during {g.survey.ratingPeriod.label}</p>}
                             </div>
                             <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${overdue ? "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300" : "bg-muted text-muted-foreground"}`}>
                                 Due {fmtDate(g.survey.endAt)} · {daysLeftLabel(g.survey.endAt)}
@@ -84,7 +85,10 @@ export default function MySurveysPage() {
                                         <Avatar person={a.subject} size={40} />
                                         <div className="flex-1 min-w-0">
                                             <p className="font-medium text-foreground truncate">{a.subject?.name}</p>
-                                            <p className="text-xs text-muted-foreground truncate">{a.subject?.designation || a.survey.subjectLabel}</p>
+                                            <p className="text-xs text-muted-foreground truncate">
+                                                {a.subject?.designation || a.survey.subjectLabel}
+                                                {a.context && <span className="ml-1.5 inline-flex items-center gap-1"><Briefcase className="h-3 w-3" />{a.context.sharedTasks ? `${a.context.sharedTasks} task${a.context.sharedTasks === 1 ? "" : "s"} together · ${a.context.hours}h` : "no shared tasks"}</span>}
+                                            </p>
                                         </div>
                                         {a.status === "submitted" ? (
                                             <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"><CheckCircle2 className="h-4 w-4" /> Submitted</span>

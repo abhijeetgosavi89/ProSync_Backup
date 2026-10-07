@@ -27,6 +27,8 @@ export class SurveyError extends Error {
 
 const nameOf = (e: any) => `${e?.firstName || ""} ${e?.lastName || ""}`.trim() || e?.email || "—";
 const isSuperDev = (u: any) => String(u?.userRole || "").toLowerCase() === "super developer";
+/** Super Admin = "Super" or "Super Developer". Only they see, restore or delete cancelled surveys. */
+export const isSuperAdmin = (u: any) => ["super", "super developer"].includes(String(u?.userRole || "").toLowerCase());
 const dayIST = (d: Date = new Date()) => moment.tz(d, IST).startOf("day").toDate();
 const oid = (id: any) => { if (!mongoose.isValidObjectId(id)) throw new SurveyError("Invalid id.", 400); return new mongoose.Types.ObjectId(String(id)); };
 const audit = (user: any, action: string, entityId: any, description: string, entityName?: string) =>
@@ -286,9 +288,11 @@ async function counts(surveyIds: any[]) {
     return out;
 }
 
-export async function listSurveys(status?: string) {
+export async function listSurveys(status?: string, user?: any) {
     const q: any = {};
     if (status && status !== "all") q.status = status;
+    // Cancelled surveys are visible to Super Admins only.
+    if (!isSuperAdmin(user)) q.status = status && status !== "all" && status !== "cancelled" ? status : status === "cancelled" ? "__none__" : { $ne: "cancelled" };
     const surveys: any[] = await Survey.find(q).select("-templateSnapshot -formSnapshots").populate("createdBy", "firstName lastName").sort({ status: 1, endAt: 1, createdAt: -1 }).limit(300).lean();
     const c = await counts(surveys.map((s) => s._id));
     const tplNames = new Map(((await SurveyTemplate.find({ _id: { $in: surveys.map((s) => s.templateId) } }).select("name").lean()) as any[]).map((t) => [String(t._id), t.name]));
@@ -539,11 +543,72 @@ export async function setStatus(id: string, status: "closed" | "cancelled" | "li
         if (s.status !== "closed") throw new SurveyError("Only a closed survey can be reopened.", 409);
         if (s.endAt < new Date()) throw new SurveyError("Extend the end date before reopening.", 400);
     }
+    if (status === "cancelled") {
+        if (s.status === "cancelled") return s;
+        s.statusBeforeCancel = s.status;
+        s.cancelledAt = new Date();
+        s.cancelledBy = actor?._id;
+    }
     s.status = status;
     if (status === "closed") s.closedAt = new Date();
     await s.save();
     audit(actor, status === "closed" ? "SURVEY_CLOSED" : status === "cancelled" ? "SURVEY_CLOSED" : "SURVEY_LAUNCHED", s._id, `${status === "live" ? "Reopened" : status === "closed" ? "Closed" : "Cancelled"} “${s.title}”`, s.title);
     return s;
+}
+
+/**
+ * Undo a cancel. Nothing was deleted by cancelling (pairs, drafts and responses stay),
+ * so the survey comes back exactly as it was:
+ *   never launched → draft · launched and still open → live · past its end date → closed.
+ */
+function restoreTarget(s: any): "draft" | "live" | "closed" {
+    if (!s.launchedAt) return "draft";
+    if (s.statusBeforeCancel === "closed") return "closed";
+    const open = s.allowLate || new Date(s.endAt).getTime() >= Date.now();
+    return open ? "live" : "closed";
+}
+export async function restoreSurvey(id: string, actor: any) {
+    const s: any = await Survey.findById(oid(id));
+    if (!s) throw new SurveyError("Survey not found.", 404);
+    if (s.status !== "cancelled") throw new SurveyError("Only a cancelled survey can be restored.", 409);
+    const to = restoreTarget(s);
+    s.status = to;
+    if (to === "closed" && !s.closedAt) s.closedAt = new Date();
+    s.cancelledAt = undefined; s.cancelledBy = undefined; s.statusBeforeCancel = undefined;
+    await s.save();
+    audit(actor, "SURVEY_RESTORED", s._id, `Restored “${s.title}” (now ${to})`, s.title);
+    return s;
+}
+/** Restore every survey cancelled in the last `hours` hours. */
+export async function restoreRecent(hours: number, actor: any) {
+    const h = Math.max(1, Math.min(24 * 30, Number(hours) || 3));
+    const since = new Date(Date.now() - h * 3600_000);
+    // Surveys cancelled before cancelledAt existed: fall back to their last update time.
+    const list: any[] = await Survey.find({ status: "cancelled", $or: [{ cancelledAt: { $gte: since } }, { cancelledAt: { $exists: false }, updatedAt: { $gte: since } }] }).select("_id").lean();
+    const restored: { _id: any; title: string; status: string }[] = [];
+    for (const x of list) {
+        const s = await restoreSurvey(String(x._id), actor);
+        restored.push({ _id: s._id, title: s.title, status: s.status });
+    }
+    return { hours: h, restored };
+}
+
+/**
+ * Super Admin only: remove a survey and EVERYTHING belonging to it —
+ * its pairs (incl. drafts) and its anonymous responses. Other surveys are untouched.
+ */
+export async function deleteSurveyPermanently(id: string, confirmTitle: string, actor: any) {
+    if (!isSuperAdmin(actor)) throw new SurveyError("Only a Super Admin can delete a survey permanently.", 403);
+    const s: any = await Survey.findById(oid(id)).select("title status").lean();
+    if (!s) throw new SurveyError("Survey not found.", 404);
+    if (String(confirmTitle || "").trim() !== String(s.title).trim()) throw new SurveyError("Type the survey title exactly to confirm.", 400, { confirm: "Mismatch" });
+    const [responses, assignments] = await Promise.all([
+        SurveyResponse.deleteMany({ surveyId: s._id }),
+        SurveyAssignment.deleteMany({ surveyId: s._id }),
+    ]);
+    await Survey.deleteOne({ _id: s._id });
+    audit(actor, "SURVEY_DELETED", s._id, `Permanently deleted “${s.title}” (${s.status}) — ${assignments.deletedCount} pair(s), ${responses.deletedCount} response(s)`, s.title);
+    return { title: s.title, pairs: assignments.deletedCount, responses: responses.deletedCount };
 }
 
 export async function releaseResults(id: string, release: boolean, actor: any) {

@@ -40,6 +40,10 @@ const manager: RequestHandler = async (req: Request, res: Response, next: NextFu
         res.status(403).json({ success: false, message: "You don't have access to 360° Survey management." });
     } catch (e) { next(e); }
 };
+const superAdmin: RequestHandler = (req, res, next) => {
+    if (svc.isSuperAdmin(me(req))) return next();
+    res.status(403).json({ success: false, message: "Only a Super Admin can do this." });
+};
 const superDev: RequestHandler = (req, res, next) => {
     if (isSuperDev(me(req))) return next();
     res.status(403).json({ success: false, message: "Only the Super Developer can manage survey access." });
@@ -110,7 +114,17 @@ router.get("/survey/co-work/tasks", auth, manager, h(async (req, res) => {
     res.json({ success: true, from: period.from, to: period.to, label: coWork.periodLabel(period.from, period.to), summary: p ? { ...p, tasks: undefined } : null, tasks: p?.tasks || [] });
 }));
 
-router.get("/survey/surveys", auth, manager, h(async (req, res) => { res.json({ success: true, surveys: await svc.listSurveys(req.query.status as string) }); }));
+router.get("/survey/surveys", auth, manager, h(async (req, res) => { res.json({ success: true, surveys: await svc.listSurveys(req.query.status as string, me(req)), canSeeCancelled: svc.isSuperAdmin(me(req)) }); }));
+// A cancelled survey is invisible (404) to everyone but Super Admins — on every /survey/surveys/:id route.
+const hideCancelled: RequestHandler = async (req, res, next) => {
+    try {
+        if (!mongoose.isValidObjectId(req.params.id) || svc.isSuperAdmin(me(req))) return next();
+        const s: any = await Survey.findById(req.params.id).select("status").lean();
+        if (s?.status === "cancelled") { res.status(404).json({ success: false, message: "Survey not found." }); return; }
+        next();
+    } catch (e) { next(e); }
+};
+router.use("/survey/surveys/:id", auth, hideCancelled);
 router.post("/survey/surveys", auth, manager, h(async (req, res) => { res.status(201).json({ success: true, message: "Draft saved", survey: await svc.createSurvey(req.body || {}, me(req)) }); }));
 router.get("/survey/surveys/:id", auth, manager, h(async (req, res) => { res.json({ success: true, ...(await svc.getSurvey(req.params.id)) }); }));
 router.patch("/survey/surveys/:id", auth, manager, h(async (req, res) => { res.json({ success: true, message: "Saved", survey: await svc.updateSurvey(req.params.id, req.body || {}, me(req)) }); }));
@@ -142,6 +156,18 @@ router.post("/survey/surveys/:id/status", auth, manager, h(async (req, res) => {
 router.post("/survey/surveys/:id/release", auth, manager, h(async (req, res) => {
     const s = await svc.releaseResults(req.params.id, req.body?.release !== false, me(req));
     res.json({ success: true, message: s.resultsReleased ? "Results released to the people rated" : "Results hidden again", survey: s });
+}));
+router.post("/survey/surveys/restore-recent", auth, superAdmin, h(async (req, res) => {
+    const r = await svc.restoreRecent(Number(req.body?.hours) || 3, me(req));
+    res.json({ success: true, message: r.restored.length ? `Restored ${r.restored.length} survey(s) cancelled in the last ${r.hours} hour(s)` : `No surveys were cancelled in the last ${r.hours} hour(s)`, ...r });
+}));
+router.post("/survey/surveys/:id/restore", auth, superAdmin, h(async (req, res) => {
+    const s = await svc.restoreSurvey(req.params.id, me(req));
+    res.json({ success: true, message: `Restored — now ${s.status}`, survey: s });
+}));
+router.delete("/survey/surveys/:id", auth, superAdmin, h(async (req, res) => {
+    const r = await svc.deleteSurveyPermanently(req.params.id, req.body?.confirmTitle || "", me(req));
+    res.json({ success: true, message: `Deleted “${r.title}” — ${r.pairs} pair(s) and ${r.responses} response(s) removed`, ...r });
 }));
 router.post("/survey/surveys/:id/copy", auth, manager, h(async (req, res) => { res.status(201).json({ success: true, message: "Copied as a new draft", survey: await svc.copySurvey(req.params.id, me(req)) }); }));
 router.get("/survey/surveys/:id/insights", auth, manager, h(async (req, res) => { res.json({ success: true, ...(await svc.insights(req.params.id, req.query.templateId ? String(req.query.templateId) : undefined)) }); }));

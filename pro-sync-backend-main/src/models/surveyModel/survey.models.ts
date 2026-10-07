@@ -113,6 +113,10 @@ const surveySchema = new Schema(
         launchedBy: ref(EMP),
         closedAt: Date,
         lastBulkRemindAt: Date,
+        /** Cancel is reversible: when it happened and what to go back to. */
+        cancelledAt: Date,
+        cancelledBy: ref(EMP),
+        statusBeforeCancel: { type: String, enum: ["draft", "live", "closed"] },
         /** Copied from another survey (rerun). */
         copiedFrom: ref("Survey"),
     },

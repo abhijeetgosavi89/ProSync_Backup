@@ -389,7 +389,11 @@ export default function MiddleWare({ children }) {
       .then((res) => {
         if (res?.data?.success) dispatch(updateUser({ isSurveyManager: !!res.data.isManager, surveyPending: res.data.pending || 0 }));
       })
-      .catch(() => { });
+      .catch((err) => {
+        // Don't hide the 360° menu from the Super Developer just because this call failed (e.g. backend not restarted yet).
+        console.warn("[survey] access check failed", err?.response?.status || err?.message);
+        if (String(user?.userRole || "").toLowerCase() === "super developer") dispatch(updateUser({ isSurveyManager: true }));
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.token]);
   useEffect(() => {

@@ -4,7 +4,7 @@ import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSelector } from "react-redux";
-import { Check, ChevronLeft, ChevronRight, FileText, CalendarDays, Users, Rocket, AlertTriangle, Bell, Mail, Save, CalendarRange, Clock } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FileText, CalendarDays, Users, Rocket, AlertTriangle, Bell, Mail, Save, CalendarRange, Clock, Wand2, Route, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { GetCall, PostCall, PutCall, PatchCall } from "@/app/assets/apicall";
 import { useEmployees } from "@/app/hooks/useEmployees";
@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import SurveyShell from "@/app/components/survey/SurveyShell";
 import { useAccent, fmtDate } from "@/app/components/survey/surveyUi";
 import PairsPicker from "@/app/components/survey/PairsPicker";
+import { useFormResolver, formForPair, SOURCE_STYLE } from "@/app/components/survey/formRouting";
 import { RatingPeriodPicker, presetRange, periodLabel, periodError, periodFromServer, useCoWorkMatrix } from "@/app/components/survey/coWorkUi";
 
 const STEPS = [
@@ -49,11 +50,13 @@ function NewSurveyPage() {
     const [templates, setTemplates] = useState(null);
     const [step, setStep] = useState(0);
     const [surveyId, setSurveyId] = useState(draftId || null);
-    const [form, setForm] = useState({ templateId: params?.get("templateId") || "", title: "", instructions: "", startAt: todayKey(), endAt: plus(todayKey(), 7), reminderPlan: [3, 1, 0, -1], allowLate: false });
+    // Automatic forms by designation unless we came from a specific form ("Launch" on the Forms page).
+    const [form, setForm] = useState({ formMode: params?.get("templateId") ? "single" : "auto", templateId: params?.get("templateId") || "", title: "", instructions: "", startAt: todayKey(), endAt: plus(todayKey(), 7), reminderPlan: [3, 1, 0, -1], allowLate: false });
     // What the feedback is about. Defaults to last calendar month.
     const [period, setPeriod] = useState(() => ({ preset: "last_month", ...presetRange("last_month") }));
     const [titleAuto, setTitleAuto] = useState(true); // keep the suggested title in sync with the period until edited
-    const [pairs, setPairs] = useState([]); // [{raterId, subjectId}]
+    const [pairs, setPairs] = useState([]); // [{raterId, subjectId, templateId?, manual?}]
+    const [routing, setRouting] = useState(null);
     const [loading, setLoading] = useState(!!draftId);
     const [busy, setBusy] = useState(false);
     const [confirm, setConfirm] = useState(false);
@@ -63,26 +66,36 @@ function NewSurveyPage() {
     useEffect(() => {
         if (!user?.token) return;
         GetCall("survey/templates", null, user.token, { suppressErrorToast: true }).then((r) => setTemplates(r?.data?.templates || [])).catch(() => setTemplates([]));
+        GetCall("survey/routing", null, user.token, { suppressErrorToast: true, silent: true }).then((r) => setRouting(r?.data || null)).catch(() => setRouting(null));
         if (!draftId) return;
         GetCall(`survey/surveys/${draftId}`, null, user.token, { suppressErrorToast: true })
             .then((r) => {
                 const s = r.data.survey;
                 if (s.status !== "draft") { router.replace(`/survey/${s._id}`); return; }
-                setForm({ templateId: String(s.templateId), title: s.title, instructions: s.instructions || "", startAt: s.startAt.slice(0, 10), endAt: new Date(s.endAt).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }), reminderPlan: s.reminderPlan || [], allowLate: !!s.allowLate });
+                setForm({ formMode: s.formMode || "single", templateId: s.templateId ? String(s.templateId) : "", title: s.title, instructions: s.instructions || "", startAt: s.startAt.slice(0, 10), endAt: new Date(s.endAt).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }), reminderPlan: s.reminderPlan || [], allowLate: !!s.allowLate });
                 const rp = periodFromServer(s.ratingPeriod);
                 if (rp) setPeriod(rp);
                 setTitleAuto(false);
-                setPairs((r.data.assignments || []).map((a) => ({ raterId: String(a.raterId), subjectId: String(a.subjectId) })));
+                setPairs((r.data.assignments || []).map((a) => ({ raterId: String(a.raterId), subjectId: String(a.subjectId), ...(a.formSource === "manual" && a.templateId ? { templateId: String(a.templateId), manual: true } : {}) })));
                 setStep(2);
             })
             .catch(() => toast.error("Couldn't load the draft"))
             .finally(() => setLoading(false));
     }, [user?.token, draftId, router]);
 
-    const tpl = templates?.find((t) => String(t._id) === String(form.templateId));
+    const auto = form.formMode === "auto";
+    const tpl = auto ? null : templates?.find((t) => String(t._id) === String(form.templateId));
     const label = periodLabel(period.from, period.to);
     // Suggested title follows the form + period until the manager types their own.
-    useEffect(() => { if (tpl && (titleAuto || !form.title) && !periodError(period)) setForm((f) => ({ ...f, title: `${tpl.name} — ${label}` })); }, [tpl, label]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => {
+        if ((auto || tpl) && (titleAuto || !form.title) && !periodError(period)) setForm((f) => ({ ...f, title: `${auto ? "360° Feedback" : tpl.name} — ${label}` }));
+    }, [tpl, label, auto]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Which form each pair gets (auto mode) — resolved by the server from designations.
+    const resolver = useFormResolver(user?.token, auto);
+    useEffect(() => { if (auto) resolver.request(pairs); }, [auto, pairs]); // eslint-disable-line react-hooks/exhaustive-deps
+    const pairForm = (p) => (auto ? formForPair(p, resolver.cache, templates) : tpl ? { templateId: String(tpl._id), name: tpl.name, source: "single" } : null);
+    const setPairForm = (raterId, subjectId, templateId) => setPairs((ps) => ps.map((p) => (p.raterId === raterId && p.subjectId === subjectId
+        ? (templateId ? { raterId, subjectId, templateId, manual: true } : { raterId, subjectId }) : p)));
     const coWork = useCoWorkMatrix(step >= 2 ? period : null);
     const ratingPeriod = { from: period.from, to: period.to, preset: period.preset, label };
 
@@ -90,7 +103,7 @@ function NewSurveyPage() {
     const subjects = [...new Set(pairs.map((p) => p.subjectId))];
 
     const canNext = [
-        !!form.templateId,
+        auto || !!form.templateId,
         form.title.trim() && form.endAt && form.endAt >= form.startAt && form.endAt >= todayKey() && !periodError(period),
         pairs.length > 0,
         true,
@@ -160,6 +173,29 @@ function NewSurveyPage() {
             </ol>
 
             {step === 0 && (
+                <div className="space-y-4">
+                <div className="grid gap-3 md:grid-cols-2" role="radiogroup" aria-label="How forms are chosen">
+                    {[
+                        { k: "auto", icon: Wand2, title: "Automatic by designation", sub: "Each rater gets the right form for each person — e.g. a Team Leader rating a Junior Design Engineer gets the JR / Senior Performance Review.", badge: "Recommended" },
+                        { k: "single", icon: FileText, title: "One form for everyone", sub: "Every pair uses the same form. Good for a custom or one-off questionnaire." },
+                    ].map((m) => {
+                        const on = form.formMode === m.k;
+                        return (
+                            <button key={m.k} type="button" role="radio" aria-checked={on} onClick={() => setForm((f) => ({ ...f, formMode: m.k }))}
+                                className={`text-left rounded-2xl border-2 bg-card p-4 transition-all ${on ? "shadow-md" : "border-border hover:border-foreground/20"}`}
+                                style={on ? { borderColor: accent, background: soft } : undefined}>
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="flex items-center gap-2 font-semibold text-foreground"><m.icon className="h-5 w-5" style={{ color: accent }} /> {m.title}</span>
+                                    {m.badge && <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white" style={{ background: accent }}>{m.badge}</span>}
+                                </div>
+                                <p className="mt-1.5 text-xs text-muted-foreground">{m.sub}</p>
+                            </button>
+                        );
+                    })}
+                </div>
+                {auto ? (
+                    <RoutingSummary routing={routing} accent={accent} soft={soft} />
+                ) : (
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                     {templates.map((t) => {
                         const on = String(t._id) === String(form.templateId);
@@ -175,6 +211,8 @@ function NewSurveyPage() {
                             </button>
                         );
                     })}
+                </div>
+                )}
                 </div>
             )}
 
@@ -226,14 +264,14 @@ function NewSurveyPage() {
                 </div>
             )}
 
-            {step === 2 && <PairsPicker employees={employees} empById={empById} pairs={pairs} setPairs={setPairs} tpl={tpl} accent={accent} soft={soft} period={period} coWork={coWork} />}
+            {step === 2 && <PairsPicker employees={employees} empById={empById} pairs={pairs} setPairs={setPairs} tpl={tpl} accent={accent} soft={soft} period={period} coWork={coWork} auto={auto} pairForm={pairForm} setPairForm={setPairForm} templates={templates} resolver={resolver} />}
 
             {step === 3 && (
                 <div className="grid gap-4 lg:grid-cols-3">
                     <section className="rounded-2xl border bg-card p-5 space-y-3 lg:col-span-2">
                         <p className="font-semibold text-foreground">{form.title}</p>
                         <div className="grid gap-2 sm:grid-cols-4 text-sm">
-                            <Stat label="Form" value={tpl?.name} />
+                            <Stat label="Form" value={auto ? "Automatic" : tpl?.name} />
                             <Stat label="Pairs" value={pairs.length} />
                             <Stat label="Raters" value={raters.length} />
                             <Stat label="People rated" value={subjects.length} />
@@ -242,6 +280,7 @@ function NewSurveyPage() {
                             <div className="rounded-xl border p-3"><p className="text-[11px] text-muted-foreground flex items-center gap-1"><CalendarRange className="h-3.5 w-3.5" /> Feedback is about</p><p className="font-semibold text-foreground">{label}</p><p className="text-[11px] text-muted-foreground">{fmtDate(period.from)} – {fmtDate(period.to)}</p></div>
                             <div className="rounded-xl border p-3"><p className="text-[11px] text-muted-foreground flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> Survey open</p><p className="font-semibold text-foreground">{fmtDate(form.startAt, { day: "numeric", month: "short" })} → {fmtDate(form.endAt)}</p><p className="text-[11px] text-muted-foreground">{form.allowLate ? "Late answers accepted" : "Closes end of day"}</p></div>
                         </div>
+                        {auto && <FormsSummary pairs={pairs} pairForm={pairForm} empById={empById} accent={accent} />}
                         <SharedWorkSummary pairs={pairs} matrix={coWork.matrix} empById={empById} label={label} accent={accent} />
                         <div className="rounded-xl border p-3">
                             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Reminder timeline</p>
@@ -277,7 +316,7 @@ function NewSurveyPage() {
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle>Launch “{form.title}”?</DialogTitle>
-                        <DialogDescription>{raters.length} rater(s) will be notified in-app and by email. The form&apos;s questions are frozen for this survey.</DialogDescription>
+                        <DialogDescription>{raters.length} rater(s) will be notified in-app and by email. {auto ? "Each pair gets its form from the rater's and person's designations; the forms' questions are frozen for this survey." : "The form's questions are frozen for this survey."}</DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setConfirm(false)} disabled={busy}>Not yet</Button>
@@ -311,6 +350,61 @@ function SharedWorkSummary({ pairs, matrix, empById, label, accent }) {
                     <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 mt-1 line-clamp-3">{none.slice(0, 12).map((p) => `${name(p.raterId)} → ${name(p.subjectId)}`).join(" · ")}{none.length > 12 ? ` · +${none.length - 12} more` : ""}</p>
                 </div>
             )}
+        </div>
+    );
+}
+
+/** Step 1 (auto): the rules in use, with a link to change them. */
+function RoutingSummary({ routing, accent, soft }) {
+    if (!routing) return <Skeleton className="h-40 rounded-2xl" />;
+    const groups = [...(routing.groups || [])].sort((a, b) => a.rank - b.rank);
+    const label = (k) => groups.find((g) => g.key === k)?.label || k;
+    const formName = (sid) => (routing.forms || []).find((f) => f.seriesId === String(sid))?.name || "Missing form";
+    return (
+        <section className="rounded-2xl border bg-card p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-foreground flex items-center gap-2"><Route className="h-4 w-4" style={{ color: accent }} /> How forms are picked</p>
+                <Link href="/survey/routing" className="text-xs font-medium hover:underline" style={{ color: accent }}>Edit groups &amp; rules →</Link>
+            </div>
+            <div className="grid gap-2 md:grid-cols-2">
+                {(routing.rules || []).map((r) => (
+                    <div key={`${r.raterGroup}|${r.subjectGroup}`} className="rounded-xl border px-3 py-2 text-sm">
+                        <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><b className="text-foreground">{label(r.raterGroup)}</b> <ArrowRight className="h-3 w-3" /> <b className="text-foreground">{label(r.subjectGroup)}</b></p>
+                        <p className="font-medium text-foreground">{formName(r.seriesId)}</p>
+                    </div>
+                ))}
+            </div>
+            <p className="text-xs text-muted-foreground rounded-lg px-3 py-2" style={{ background: soft }}>
+                Other combinations (peers, managers, designations not in a group) get the <b>closest</b> form and are flagged so you can check them. You can change any pair&apos;s form on the next steps.
+            </p>
+        </section>
+    );
+}
+
+/** Review (auto): how many pairs use each form; pairs that got a closest-form guess. */
+function FormsSummary({ pairs, pairForm, empById, accent }) {
+    const rows = pairs.map((p) => ({ p, f: pairForm(p) }));
+    const byForm = new Map();
+    for (const { f } of rows) { const k = f?.name || "…"; byForm.set(k, (byForm.get(k) || 0) + 1); }
+    const guesses = rows.filter((r) => r.f?.source === "closest");
+    const none = rows.filter((r) => r.f && r.f.source === "none");
+    const name = (id) => { const e = empById.get(id); return `${e?.firstName || ""} ${e?.lastName || ""}`.trim() || "—"; };
+    return (
+        <div className="rounded-xl border p-3 space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Forms</p>
+            <div className="flex flex-wrap gap-1.5">
+                {[...byForm.entries()].sort((a, b) => b[1] - a[1]).map(([n, c]) => (
+                    <span key={n} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-foreground"><FileText className="h-3.5 w-3.5" style={{ color: accent }} /> {n} <b>{c}</b></span>
+                ))}
+            </div>
+            {none.length > 0 && <p className="text-xs font-medium text-red-600 dark:text-red-400 flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" /> {none.length} pair(s) have no form — pick one on the previous step.</p>}
+            {guesses.length > 0 && (
+                <div className="rounded-lg bg-amber-50 dark:bg-amber-500/10 p-2.5">
+                    <p className="text-xs font-medium text-amber-800 dark:text-amber-300 flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" /> {guesses.length} pair(s) use the closest form (no exact rule). Check them on the previous step.</p>
+                    <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 mt-1 line-clamp-3">{guesses.slice(0, 10).map(({ p, f }) => `${name(p.raterId)} → ${name(p.subjectId)}: ${f.name}`).join(" · ")}{guesses.length > 10 ? ` · +${guesses.length - 10} more` : ""}</p>
+                </div>
+            )}
+            <p className="text-[11px] text-muted-foreground">Legend: <span className={`rounded px-1 ${SOURCE_STYLE.auto.cls}`}>Auto</span> by designation · <span className={`rounded px-1 ${SOURCE_STYLE.closest.cls}`}>Closest</span> best guess · <span className={`rounded px-1 ${SOURCE_STYLE.manual.cls}`}>Picked</span> by you</p>
         </div>
     );
 }

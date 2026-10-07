@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
     Search, X, AlertTriangle, ClipboardPaste, UserPlus, Sparkles, Briefcase, CalendarRange, Users, ArrowDownWideNarrow, CheckSquare,
@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Avatar, fmtDate } from "./surveyUi";
 import { periodLabel, SharedTasksDrawer } from "./coWorkUi";
+import { formForPair, SOURCE_STYLE } from "./formRouting";
 
 const nameOf = (e) => `${e?.firstName || ""} ${e?.lastName || ""}`.trim() || e?.email || "—";
 const person = (e) => ({ _id: String(e?._id), name: nameOf(e), color: e?.color, initials: e?.initials, designation: e?.designation });
@@ -20,7 +21,7 @@ const person = (e) => ({ _id: String(e?._id), name: nameOf(e), color: e?.color, 
  * worked with during the rating period, with shared task counts and hours.
  * `coWork` = { loading, matrix: { raterId: { subjectId: { t, h, rh, sh, rr, sr, lw } } }, error }.
  */
-export default function PairsPicker({ employees, empById, pairs, setPairs, tpl, accent, soft, period, coWork }) {
+export default function PairsPicker({ employees, empById, pairs, setPairs, tpl, accent, soft, period, coWork, auto = false, pairForm, setPairForm, templates = [], resolver }) {
     const [rater, setRater] = useState(null);
     const [qL, setQL] = useState("");
     const [qR, setQR] = useState("");
@@ -58,6 +59,13 @@ export default function PairsPicker({ employees, empById, pairs, setPairs, tpl, 
         return list.sort((a, b) => (row[String(b._id)]?.t || 0) - (row[String(a._id)]?.t || 0) || nameOf(a).localeCompare(nameOf(b)));
     }, [rater, matrix, active, qR, desig, tab]); // eslint-disable-line react-hooks/exhaustive-deps
     const maxT = Math.max(1, ...right.map((e) => shared(rater, String(e._id))?.t || 0));
+    useEffect(() => {
+        if (auto && rater && resolver) resolver.request(right.slice(0, 400).map((e) => ({ raterId: rater, subjectId: String(e._id) })));
+    }, [auto, rater, right]); // eslint-disable-line react-hooks/exhaustive-deps
+    const candidateForm = (subjectId) => {
+        const existing = pairs.find((p) => p.raterId === rater && p.subjectId === subjectId);
+        return existing ? pairForm?.(existing) : formForPair({ raterId: rater, subjectId }, resolver?.cache, templates);
+    };
     const workedCount = rater && matrix?.[rater] ? Object.keys(matrix[rater]).filter((k) => empById.has(k) && matrix[rater][k].t > 0).length : 0;
 
     const toggle = (subjectId) => {
@@ -199,6 +207,7 @@ export default function PairsPicker({ employees, empById, pairs, setPairs, tpl, 
                                                         {w?.t > 0 && <> · {w.sr?.length ? `their role: ${w.sr.join(", ")}` : ""}{w.lw ? ` · last ${fmtDate(w.lw, { day: "numeric", month: "short" })}` : ""}</>}
                                                     </span>
                                                     {w?.t > 0 && <span className="mt-1 block h-1 rounded-full bg-muted overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${Math.max(6, (w.t / maxT) * 100)}%`, background: accent }} /></span>}
+                                                    {auto && <FormChip f={candidateForm(id)} />}
                                                 </span>
                                             </button>
                                             {w?.t > 0 ? (
@@ -221,6 +230,11 @@ export default function PairsPicker({ employees, empById, pairs, setPairs, tpl, 
                 <section className="rounded-2xl border bg-card overflow-hidden">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b">
                         <p className="text-sm font-semibold text-foreground">Pairs ({pairs.length})</p>
+                        {auto && (() => {
+                            const fs = pairs.map((p) => pairForm?.(p));
+                            const guesses = fs.filter((f) => f?.source === "closest").length, none = fs.filter((f) => f?.source === "none").length;
+                            return (guesses || none) ? <span className="text-[11px] text-muted-foreground">{guesses ? `${guesses} closest-form guess(es) — check the Form column` : ""}{guesses && none ? " · " : ""}{none ? <b className="text-red-600 dark:text-red-400">{none} without a form</b> : null}</span> : null;
+                        })()}
                         <div className="flex items-center gap-2">
                             {noShared > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"><AlertTriangle className="h-3.5 w-3.5" /> {noShared} with no shared work</span>}
                             <Button size="sm" variant="ghost" className="h-8 text-xs text-red-600" onClick={() => setPairs([])}>Clear all</Button>
@@ -228,7 +242,7 @@ export default function PairsPicker({ employees, empById, pairs, setPairs, tpl, 
                     </div>
                     <div className="max-h-72 overflow-y-auto">
                         <table className="w-full text-sm">
-                            <thead className="sticky top-0 bg-card"><tr className="text-[11px] uppercase tracking-wide text-muted-foreground"><th className="text-left font-medium px-4 py-2">Rater</th><th /><th className="text-left font-medium px-4 py-2">Rates</th><th className="text-right font-medium px-4 py-2">Shared · {label}</th><th /></tr></thead>
+                            <thead className="sticky top-0 bg-card"><tr className="text-[11px] uppercase tracking-wide text-muted-foreground"><th className="text-left font-medium px-4 py-2">Rater</th><th /><th className="text-left font-medium px-4 py-2">Rates</th>{auto && <th className="text-left font-medium px-4 py-2">Form</th>}<th className="text-right font-medium px-4 py-2">Shared · {label}</th><th /></tr></thead>
                             <tbody>
                                 {pairs.map((p, i) => {
                                     const r = empById.get(p.raterId), s = empById.get(p.subjectId), w = shared(p.raterId, p.subjectId);
@@ -237,6 +251,11 @@ export default function PairsPicker({ employees, empById, pairs, setPairs, tpl, 
                                             <td className="px-4 py-1.5"><span className="text-foreground">{r ? nameOf(r) : <span className="text-red-600 inline-flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" /> inactive</span>}</span> <span className="text-[11px] text-muted-foreground">{r?.designation}</span></td>
                                             <td className="text-muted-foreground">→</td>
                                             <td className="px-4 py-1.5"><span className="text-foreground">{s ? nameOf(s) : <span className="text-red-600">inactive</span>}</span> <span className="text-[11px] text-muted-foreground">{s?.designation}</span></td>
+                                            {auto && (
+                                                <td className="px-4 py-1.5">
+                                                    <FormSelect f={pairForm?.(p)} templates={templates} manual={p.manual ? p.templateId : ""} onChange={(tid) => setPairForm(p.raterId, p.subjectId, tid)} />
+                                                </td>
+                                            )}
                                             <td className="px-4 py-1.5 text-right whitespace-nowrap">
                                                 {!matrix ? <span className="text-muted-foreground">…</span> : w?.t > 0 ? (
                                                     <button type="button" className="text-xs font-semibold hover:underline" style={{ color: accent }} onClick={() => setDrawer({ rater: person(r), subject: person(s) })}>{w.t} task{w.t === 1 ? "" : "s"} · {w.h}h</button>
@@ -333,5 +352,32 @@ function SuggestDialog({ active, designations, matrix, label, accent, soft, exis
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** Small "which form" chip shown on each person in the picker. */
+function FormChip({ f }) {
+    if (!f) return <span className="mt-1 block text-[10px] text-muted-foreground">Form: …</span>;
+    const st = SOURCE_STYLE[f.source] || SOURCE_STYLE.auto;
+    return (
+        <span className="mt-1 flex items-center gap-1 min-w-0" title={st.hint}>
+            <span className={`shrink-0 rounded px-1 text-[9px] font-semibold uppercase ${st.cls}`}>{st.label}</span>
+            <span className="truncate text-[10px] text-muted-foreground">{f.name}</span>
+        </span>
+    );
+}
+
+/** Pairs table: shows the picked form and lets the manager override it. "" = automatic. */
+function FormSelect({ f, templates, manual, onChange }) {
+    const st = f ? SOURCE_STYLE[f.source] || SOURCE_STYLE.auto : null;
+    return (
+        <span className="flex items-center gap-1.5 min-w-[230px]">
+            {st && <span className={`shrink-0 rounded px-1 text-[9px] font-semibold uppercase ${st.cls}`} title={st.hint}>{st.label}</span>}
+            <select value={manual || ""} onChange={(e) => onChange(e.target.value || null)} aria-label="Form for this pair"
+                className="h-7 w-full rounded-md border border-border bg-background px-1.5 text-xs text-foreground outline-none">
+                <option value="">{f && f.source !== "manual" ? `Automatic — ${f.name}` : "Automatic"}</option>
+                {templates.map((t) => <option key={t._id} value={String(t._id)}>{t.name}</option>)}
+            </select>
+        </span>
     );
 }

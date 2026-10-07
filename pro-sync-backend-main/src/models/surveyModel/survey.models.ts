@@ -80,9 +80,19 @@ const surveySchema = new Schema(
     {
         title: { type: String, trim: true, required: [true, "Survey title is required"], maxlength: 150 },
         instructions: { type: String, trim: true, maxlength: 2000, default: "" },
-        templateId: { ...ref("SurveyTemplate"), required: true },
+        /**
+         * "single": one form for everyone (templateId/templateSnapshot).
+         * "auto":   each pair gets its form from the rater's and subject's designations
+         *           (SurveyAssignment.templateId); frozen copies live in formSnapshots.
+         */
+        formMode: { type: String, enum: ["single", "auto"], default: "single" },
+        templateId: { ...ref("SurveyTemplate"), required: function (this: any) { return this.formMode !== "auto"; } },
         /** Frozen copy of the form at launch — later template edits never change it. */
-        templateSnapshot: { type: Schema.Types.Mixed, required: true },
+        templateSnapshot: { type: Schema.Types.Mixed, required: function (this: any) { return this.formMode !== "auto"; } },
+        /** auto mode: templateId → frozen form copy (set at launch, extended when pairs are added live). */
+        formSnapshots: { type: Schema.Types.Mixed, default: undefined },
+        /** Every form used by this survey (single or auto) — for "is this form in use?" checks. */
+        formTemplateIds: [ref("SurveyTemplate")],
         startAt: { type: Date, required: true },
         endAt: { type: Date, required: true },
         /** What the feedback is ABOUT (work done in this period) — separate from when people can answer. */
@@ -120,7 +130,11 @@ const surveyAssignmentSchema = new Schema(
         subjectId: { ...ref(EMP), required: true },
         rater: personSnap,
         subject: personSnap,
-        status: { type: String, enum: ["pending", "in_progress", "submitted", "excused"], default: "pending" },
+        /** The form this rater fills about this subject. */
+        templateId: ref("SurveyTemplate"),
+        formName: { type: String, trim: true },
+        /** single = survey's one form · auto = matched rule · closest = nearest rule (no exact match) · manual = picked by a manager */
+        formSource: { type: String, enum: ["single", "auto", "closest", "manual"], default: "single" },
         /** Answers in progress (key → { value, text }). Erased on submit. */
         draft: { type: Schema.Types.Mixed, default: null },
         progress: { type: Number, default: 0 },
@@ -165,6 +179,8 @@ const surveyResponseSchema = new Schema(
         _id: { type: String, default: () => crypto.randomUUID() },
         surveyId: { ...ref("Survey"), required: true },
         subjectId: { ...ref(EMP), required: true },
+        /** Which form these answers belong to (auto surveys mix forms). */
+        templateId: ref("SurveyTemplate"),
         /** Answers JSON, AES-256-GCM encrypted when PII_ENCRYPTION_KEY is set. */
         payload: { type: String, required: true },
         encrypted: { type: Boolean, default: false },
@@ -176,3 +192,37 @@ const surveyResponseSchema = new Schema(
 );
 surveyResponseSchema.index({ surveyId: 1, subjectId: 1 });
 export const SurveyResponse = mongoose.model("SurveyResponse", surveyResponseSchema);
+
+// ── Form routing (singleton) ───────────────────────────────────────────
+/**
+ * Designation groups and which form each (rater group → subject group) uses.
+ * Rules point at a form SERIES so they follow new versions automatically.
+ */
+const routingGroupSchema = new Schema(
+    {
+        key: { type: String, required: true, trim: true, maxlength: 40 },
+        label: { type: String, required: true, trim: true, maxlength: 60 },
+        /** 1 = most senior. Used to find the closest form when no rule matches exactly. */
+        rank: { type: Number, required: true, min: 1, max: 20 },
+        designations: [{ type: String, trim: true }],
+    },
+    { _id: false }
+);
+const routingRuleSchema = new Schema(
+    {
+        raterGroup: { type: String, required: true },
+        subjectGroup: { type: String, required: true },
+        seriesId: { type: Schema.Types.ObjectId, required: true },
+    },
+    { _id: false }
+);
+const surveyRoutingSchema = new Schema(
+    {
+        singleton: { type: String, default: "routing", unique: true },
+        groups: { type: [routingGroupSchema], default: [] },
+        rules: { type: [routingRuleSchema], default: [] },
+        updatedBy: ref(EMP),
+    },
+    { timestamps: true }
+);
+export const SurveyRouting = mongoose.model("SurveyRouting", surveyRoutingSchema);

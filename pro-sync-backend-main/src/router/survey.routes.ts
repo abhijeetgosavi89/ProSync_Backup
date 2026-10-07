@@ -7,6 +7,8 @@ import { Survey, SurveyAssignment } from "../models/surveyModel/survey.models";
 import Employee from "../models/employeeModel/employee.model";
 import { createAuditLog } from "../services/auditLogService";
 import * as coWork from "../services/survey/coWork";
+import * as routing from "../services/survey/routing";
+import ExcelJS from "exceljs";
 
 /**
  * 360° Survey.
@@ -25,7 +27,7 @@ const h = (fn: (req: Request, res: Response) => Promise<any>): RequestHandler =>
         await fn(req, res);
     } catch (err: any) {
         if (err instanceof svc.SurveyError) { res.status(err.status).json({ success: false, message: err.message, fields: err.fields }); return; }
-        if (err instanceof coWork.CoWorkError) { res.status(err.status).json({ success: false, message: err.message }); return; }
+        if (err instanceof coWork.CoWorkError || err instanceof routing.RoutingError) { res.status(err.status).json({ success: false, message: err.message }); return; }
         if (err?.name === "ValidationError") { res.status(400).json({ success: false, message: Object.values(err.errors || {}).map((e: any) => e.message).join(" • ") }); return; }
         console.error("[Survey]", err);
         res.status(500).json({ success: false, message: "Something went wrong with the survey." });
@@ -45,7 +47,11 @@ const superDev: RequestHandler = (req, res, next) => {
 
 // ── Everyone ──
 router.get("/survey/me/access", auth, h(async (req, res) => {
-    const [isManager, summary] = await Promise.all([svc.isSurveyManager(me(req)), svc.myPendingSummary(String(me(req)._id))]);
+    // Manager flag first and independently — a failure in the pending summary must never hide the 360° menu.
+    const isManager = await svc.isSurveyManager(me(req)).catch((e) => { console.error("[Survey] isSurveyManager", e); return isSuperDev(me(req)); });
+    let summary: any = { pending: 0, inProgress: 0, overdue: 0, soonestDue: null, items: [] };
+    try { summary = await svc.myPendingSummary(String(me(req)._id)); }
+    catch (e) { console.error("[Survey] pending summary failed", e); summary.summaryError = true; }
     res.json({ success: true, isManager, isSuperDeveloper: isSuperDev(me(req)), ...summary });
 }));
 router.get("/survey/my", auth, h(async (req, res) => { res.json({ success: true, assignments: await svc.myAssignments(String(me(req)._id)) }); }));
@@ -76,6 +82,23 @@ router.post("/survey/templates/:id/status", auth, manager, h(async (req, res) =>
 }));
 
 // ── Surveys ──
+// Form routing: designation groups → which form a rater fills about a subject.
+// The standard forms must exist before routing defaults can point at them.
+router.get("/survey/routing", auth, manager, h(async (_req, res) => { await svc.ensureSeed(); res.json({ success: true, ...(await routing.routingForEditor()) }); }));
+router.put("/survey/routing", auth, manager, h(async (req, res) => {
+    await routing.saveRouting(req.body || {}, me(req));
+    const u = me(req);
+    createAuditLog({ entityType: "other", entityId: u?._id, entityName: "360° form routing", action: "SURVEY_TEMPLATE_SAVED" as any, actionDescription: "Updated 360° form routing (designation groups and rules)", userId: u?._id, userName: `${u?.firstName || ""} ${u?.lastName || ""}`.trim() || "User", userEmail: u?.email || "", userRole: u?.userRole }).catch(() => undefined);
+    res.json({ success: true, message: "Form routing saved", ...(await routing.routingForEditor()) });
+}));
+/** Preview: which form each pair would get. */
+router.post("/survey/routing/resolve", auth, manager, h(async (req, res) => {
+    await svc.ensureSeed();
+    const pairs = (Array.isArray(req.body?.pairs) ? req.body.pairs : []).slice(0, 5000).filter((p: any) => mongoose.isValidObjectId(p?.raterId) && mongoose.isValidObjectId(p?.subjectId));
+    const map = await routing.resolvePairs(pairs.map((p: any) => ({ raterId: String(p.raterId), subjectId: String(p.subjectId) })));
+    res.json({ success: true, results: Object.fromEntries(map) });
+}));
+
 // Who worked with whom in a rating period (live tasks; every shared task counted).
 router.get("/survey/co-work/matrix", auth, manager, h(async (req, res) => {
     const period = coWork.parsePeriod(req.query.from, req.query.to);
@@ -121,7 +144,7 @@ router.post("/survey/surveys/:id/release", auth, manager, h(async (req, res) => 
     res.json({ success: true, message: s.resultsReleased ? "Results released to the people rated" : "Results hidden again", survey: s });
 }));
 router.post("/survey/surveys/:id/copy", auth, manager, h(async (req, res) => { res.status(201).json({ success: true, message: "Copied as a new draft", survey: await svc.copySurvey(req.params.id, me(req)) }); }));
-router.get("/survey/surveys/:id/insights", auth, manager, h(async (req, res) => { res.json({ success: true, ...(await svc.insights(req.params.id)) }); }));
+router.get("/survey/surveys/:id/insights", auth, manager, h(async (req, res) => { res.json({ success: true, ...(await svc.insights(req.params.id, req.query.templateId ? String(req.query.templateId) : undefined)) }); }));
 
 router.get("/survey/surveys/:id/export", auth, manager, h(async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) throw new svc.SurveyError("Invalid survey.", 400);
@@ -129,7 +152,7 @@ router.get("/survey/surveys/:id/export", auth, manager, h(async (req, res) => {
     if (!s) throw new svc.SurveyError("Survey not found.", 404);
     const [responses, assignments] = await Promise.all([
         svc.loadResponses(s._id),
-        SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId rater subject status lastRemindedAt context.sharedTasks context.hours context.raterHours context.subjectHours context.raterRoles context.subjectRoles context.lastWorked context.computedAt").lean(),
+        SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId rater subject status lastRemindedAt templateId formName formSource context.sharedTasks context.hours context.raterHours context.subjectHours context.raterRoles context.subjectRoles context.lastWorked context.computedAt").lean(),
     ]);
     const subjectIds = [...new Set([...responses.map((r) => r.subjectId), ...(assignments as any[]).map((a) => String(a.subjectId))])];
     const emps: any[] = await Employee.find({ _id: { $in: subjectIds } }).select("firstName lastName designation department").lean();
@@ -148,7 +171,7 @@ router.get("/survey/surveys/:id/export", auth, manager, h(async (req, res) => {
     const c = { total: assignments.length, submitted: 0, pending: 0, in_progress: 0, excused: 0, completion: 0 } as any;
     for (const a of assignments as any[]) c[a.status] = (c[a.status] || 0) + 1;
     const u = me(req);
-    const { workbook } = buildSurveyWorkbook({
+    const common = {
         survey: s, template: s.templateSnapshot, responses, subjects,
         participation: [...byRater.values()], counts: c,
         ratingPeriod: svc.periodOut(s),
@@ -159,7 +182,36 @@ router.get("/survey/surveys/:id/export", auth, manager, h(async (req, res) => {
         })),
         generatedBy: `${u?.firstName || ""} ${u?.lastName || ""}`.trim() || u?.email,
         includeLowSample: req.query.includeLowSample !== "0",
-    });
+    };
+    const forms = svc.surveyForms(s, responses);
+    let workbook: ExcelJS.Workbook;
+    if (s.formMode !== "auto" || forms.length <= 1) {
+        const only = forms[0]?.templateId;
+        workbook = buildSurveyWorkbook({ ...common, template: svc.formOf(s, only) || s.templateSnapshot, responses: responses.filter((r) => !only || (r.templateId || String(s.templateId)) === only) }).workbook;
+    } else {
+        // One set of sheets per form (F1, F2 …) + an overview; Participation / Shared Work once.
+        workbook = new ExcelJS.Workbook();
+        workbook.creator = "ProSync";
+        workbook.created = new Date();
+        const ov = workbook.addWorksheet("Forms");
+        ov.columns = [{ header: "Sheets", key: "p", width: 8 }, { header: "Form", key: "f", width: 42 }, { header: "Pairs", key: "n", width: 8 }, { header: "Submitted", key: "s", width: 11 }, { header: "Responses", key: "r", width: 11 }, { header: "Picked by a manager", key: "m", width: 20 }, { header: "Closest-form guesses", key: "c", width: 20 }];
+        ov.getRow(1).font = { bold: true };
+        forms.forEach((f, i) => {
+            const mine = (assignments as any[]).filter((a) => String(a.templateId) === f.templateId);
+            ov.addRow({ p: `F${i + 1}`, f: f.name, n: mine.length, s: mine.filter((a) => a.status === "submitted").length, r: f.responses, m: mine.filter((a) => a.formSource === "manual").length, c: mine.filter((a) => a.formSource === "closest").length });
+        });
+        ov.addRow([]);
+        ov.addRow([`${s.title} — each form has its own Summary, Per Person, Question Analysis, Responses and Comments sheets (prefixed F1, F2 …).`]).font = { italic: true, color: { argb: "FF6B7280" } };
+        forms.forEach((f, i) => {
+            const mine = (assignments as any[]).filter((a) => String(a.templateId) === f.templateId);
+            const fc: any = { total: mine.length, submitted: 0, pending: 0, in_progress: 0, excused: 0, completion: 0 };
+            for (const a of mine) fc[a.status] = (fc[a.status] || 0) + 1;
+            buildSurveyWorkbook({
+                ...common, counts: fc, workbook, prefix: `F${i + 1} `, surveyWide: i === forms.length - 1,
+                template: svc.formOf(s, f.templateId), responses: responses.filter((r) => r.templateId === f.templateId),
+            });
+        });
+    }
     createAuditLog({ entityType: "other", entityId: s._id, entityName: s.title, action: "SURVEY_EXPORTED" as any, actionDescription: `Exported “${s.title}” to Excel`, userId: u?._id, userName: `${u?.firstName || ""} ${u?.lastName || ""}`.trim() || "User", userEmail: u?.email || "", userRole: u?.userRole }).catch(() => undefined);
     const safe = String(s.title).replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_").slice(0, 60) || "Survey";
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");

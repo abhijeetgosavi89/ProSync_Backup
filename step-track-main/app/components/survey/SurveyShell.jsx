@@ -3,13 +3,14 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, FileText, ShieldCheck, Lock, ClipboardList } from "lucide-react";
+import { LayoutDashboard, FileText, ShieldCheck, Lock, ClipboardList, Route } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccent, useSurveyMe } from "./surveyUi";
 
 const TABS = [
     { href: "/survey", label: "Surveys", icon: LayoutDashboard, match: (p) => p === "/survey" || /^\/survey\/(new|[0-9a-f]{24})/.test(p) },
     { href: "/survey/templates", label: "Forms", icon: FileText, match: (p) => p.startsWith("/survey/templates") },
+    { href: "/survey/routing", label: "Form routing", icon: Route, match: (p) => p.startsWith("/survey/routing") },
     { href: "/survey/access", label: "Access", icon: ShieldCheck, superDev: true, match: (p) => p.startsWith("/survey/access") },
 ];
 

@@ -9,6 +9,7 @@ import { encrypt, decrypt, isPiiKeyConfigured } from "../../utils/fieldCrypto";
 import { SYSTEM_TEMPLATES } from "./seed";
 import { cleanAnswers, progressOf, validateSubmission, sanitizeTemplate, checkPairs, computeInsights, questionsOf, Answers, LOW_SAMPLE } from "./logic";
 import { parsePeriod, periodLabel, summariesFor, toContext, CoWorkError } from "./coWork";
+import { resolvePairs } from "./routing";
 
 /**
  * 360° Survey service. Anonymity rules:
@@ -106,8 +107,15 @@ export async function listTemplates(includeArchived = false) {
     const q: any = { isLatest: true };
     if (!includeArchived) q.status = "active";
     const list: any[] = await SurveyTemplate.find(q).sort({ systemKey: -1, name: 1 }).lean();
-    const usage = await Survey.aggregate([{ $group: { _id: "$templateSnapshot.seriesId", surveys: { $sum: 1 }, live: { $sum: { $cond: [{ $eq: ["$status", "live"] }, 1, 0] } } } }]);
-    const bySeries = new Map(usage.map((u: any) => [String(u._id), u]));
+    // Usage per form series — single-form surveys and every form an auto survey froze.
+    const svs: any[] = await Survey.find({}).select("status templateId formTemplateIds").lean();
+    const tids = [...new Set(svs.flatMap((x) => [x.templateId, ...(x.formTemplateIds || [])]).filter(Boolean).map(String))];
+    const seriesOf = new Map(((await SurveyTemplate.find({ _id: { $in: tids } }).select("seriesId").lean()) as any[]).map((t) => [String(t._id), String(t.seriesId)]));
+    const bySeries = new Map<string, { surveys: number; live: number }>();
+    for (const x of svs) {
+        const series = new Set([x.templateId, ...(x.formTemplateIds || [])].filter(Boolean).map((id: any) => seriesOf.get(String(id))).filter(Boolean) as string[]);
+        for (const sid of series) { const u = bySeries.get(sid) || { surveys: 0, live: 0 }; u.surveys++; if (x.status === "live") u.live++; bySeries.set(sid, u); }
+    }
     return list.map((t) => ({
         ...t,
         questionCount: questionsOf(t).length,
@@ -121,7 +129,7 @@ export async function getTemplate(id: string) {
     const t: any = await SurveyTemplate.findById(oid(id)).lean();
     if (!t) throw new SurveyError("Form not found.", 404);
     const versions = await SurveyTemplate.find({ seriesId: t.seriesId }).select("version isLatest updatedAt").sort({ version: -1 }).lean();
-    const used = await Survey.exists({ templateId: t._id, status: { $ne: "draft" } });
+    const used = await Survey.exists({ $or: [{ templateId: t._id }, { formTemplateIds: t._id }], status: { $ne: "draft" } });
     return { template: t, versions, usedByLaunched: !!used };
 }
 
@@ -135,7 +143,7 @@ export async function saveTemplate(id: string | null, body: any, actor: any) {
     }
     const cur: any = await SurveyTemplate.findById(oid(id));
     if (!cur) throw new SurveyError("Form not found.", 404);
-    const usedByLaunched = await Survey.exists({ templateId: cur._id, status: { $ne: "draft" } });
+    const usedByLaunched = await Survey.exists({ $or: [{ templateId: cur._id }, { formTemplateIds: cur._id }], status: { $ne: "draft" } });
     if (usedByLaunched) {
         // Launched surveys keep their snapshot; still start a new version so history stays exact.
         cur.isLatest = false;
@@ -169,6 +177,61 @@ export async function setTemplateStatus(id: string, status: "active" | "archived
 const snapPerson = (e: any) => ({ name: nameOf(e), designation: e?.designation || "", department: e?.department || "", color: e?.color || "", initials: e?.initials || "" });
 const endOfDay = (d: string | Date) => moment.tz(typeof d === "string" ? d.slice(0, 10) : d, IST).endOf("day").toDate();
 const startOfDay = (d: string | Date) => moment.tz(typeof d === "string" ? d.slice(0, 10) : d, IST).startOf("day").toDate();
+
+/** The form a pair fills: the survey's single form, or the pair's own form in auto mode. */
+export function formOf(s: any, templateId?: any) {
+    if (s?.formMode === "auto") return (templateId && s.formSnapshots?.[String(templateId)]) || null;
+    return s?.templateSnapshot || null;
+}
+/** Frozen copy of a form by id (archived forms allowed — a manager may have picked one before archiving). */
+async function snapshotOf(templateId: any) {
+    const t: any = await SurveyTemplate.findById(oid(templateId)).lean();
+    if (!t) return null;
+    const { createdAt, updatedAt, createdBy, updatedBy, isLatest, status, ...snap } = t;
+    return snap;
+}
+/** auto mode: make sure every form in `ids` has a frozen copy on the survey. */
+async function ensureSnapshots(s: any, ids: string[]) {
+    s.formSnapshots = s.formSnapshots || {};
+    let changed = false;
+    for (const id of [...new Set(ids.filter(Boolean).map(String))]) {
+        if (s.formSnapshots[id]) continue;
+        const snap = await snapshotOf(id);
+        if (snap) { s.formSnapshots[id] = snap; changed = true; }
+    }
+    s.formTemplateIds = Object.keys(s.formSnapshots).map((x) => new mongoose.Types.ObjectId(x));
+    if (changed) s.markModified("formSnapshots");
+}
+/**
+ * Set each not-yet-started pair's form.
+ * single → the survey's form. auto → manual picks win, others are resolved from designations.
+ * `manual` (key "rater|subject" → templateId) is authoritative when given; otherwise existing manual picks are kept.
+ * Pairs someone has started keep their form (their answers belong to it).
+ */
+async function applyForms(s: any, manual?: Map<string, string>) {
+    const list: any[] = await SurveyAssignment.find({ surveyId: s._id, status: { $ne: "submitted" } }).select("raterId subjectId templateId formSource progress status").lean();
+    const editable = list.filter((a) => !(a.progress > 0) && a.status !== "in_progress");
+    if (!editable.length) return;
+    const ops: any[] = [];
+    if (s.formMode !== "auto") {
+        const name = s.templateSnapshot?.name || "";
+        for (const a of editable) ops.push({ updateOne: { filter: { _id: a._id }, update: { $set: { templateId: s.templateId, formName: name, formSource: "single" } } } });
+    } else {
+        const key = (a: any) => `${a.raterId}|${a.subjectId}`;
+        const manualOf = (a: any) => (manual ? manual.get(key(a)) : a.formSource === "manual" ? String(a.templateId || "") : "") || "";
+        const manualIds = [...new Set(editable.map(manualOf).filter(Boolean))].filter((x) => mongoose.isValidObjectId(x));
+        const names = new Map(((await SurveyTemplate.find({ _id: { $in: manualIds } }).select("name").lean()) as any[]).map((t) => [String(t._id), t.name]));
+        const toResolve = editable.filter((a) => !names.has(manualOf(a)));
+        const resolved = toResolve.length ? await resolvePairs(toResolve.map((a) => ({ raterId: String(a.raterId), subjectId: String(a.subjectId) }))) : new Map();
+        for (const a of editable) {
+            const m = manualOf(a);
+            if (names.has(m)) { ops.push({ updateOne: { filter: { _id: a._id }, update: { $set: { templateId: m, formName: names.get(m), formSource: "manual" } } } }); continue; }
+            const r = resolved.get(key(a));
+            ops.push({ updateOne: { filter: { _id: a._id }, update: { $set: { templateId: r?.templateId || null, formName: r?.formName || "", formSource: r?.source || "closest" } } } });
+        }
+    }
+    if (ops.length) await SurveyAssignment.bulkWrite(ops, { ordered: false });
+}
 
 /** Validate { from, to, preset?, label? } → stored rating period. */
 function readPeriod(input: any) {
@@ -226,7 +289,7 @@ async function counts(surveyIds: any[]) {
 export async function listSurveys(status?: string) {
     const q: any = {};
     if (status && status !== "all") q.status = status;
-    const surveys: any[] = await Survey.find(q).select("-templateSnapshot").populate("createdBy", "firstName lastName").sort({ status: 1, endAt: 1, createdAt: -1 }).limit(300).lean();
+    const surveys: any[] = await Survey.find(q).select("-templateSnapshot -formSnapshots").populate("createdBy", "firstName lastName").sort({ status: 1, endAt: 1, createdAt: -1 }).limit(300).lean();
     const c = await counts(surveys.map((s) => s._id));
     const tplNames = new Map(((await SurveyTemplate.find({ _id: { $in: surveys.map((s) => s.templateId) } }).select("name").lean()) as any[]).map((t) => [String(t._id), t.name]));
     const now = Date.now();
@@ -234,7 +297,7 @@ export async function listSurveys(status?: string) {
         const cc = c.get(String(s._id)) || { total: 0, pending: 0, in_progress: 0, submitted: 0, excused: 0, completion: 0 };
         return {
             ...s,
-            formName: tplNames.get(String(s.templateId)) || "",
+            formName: s.formMode === "auto" ? `Automatic by designation${s.formTemplateIds?.length ? ` · ${s.formTemplateIds.length} form${s.formTemplateIds.length === 1 ? "" : "s"}` : ""}` : tplNames.get(String(s.templateId)) || "",
             counts: cc,
             overdue: s.status === "live" && new Date(s.endAt).getTime() < now ? cc.pending + cc.in_progress : 0,
             daysLeft: Math.ceil((new Date(s.endAt).getTime() - now) / 864e5),
@@ -249,7 +312,17 @@ export async function getSurvey(id: string) {
         SurveyAssignment.find({ surveyId: s._id }).select("-draft -context.tasks").sort({ "rater.name": 1, "subject.name": 1 }).lean(),
         counts([s._id]),
     ]);
-    return { survey: s, assignments, counts: c.get(String(s._id)) || { total: 0, pending: 0, in_progress: 0, submitted: 0, excused: 0, completion: 0 } };
+    const forms = new Map<string, { templateId: string; name: string; pairs: number; closest: number; manual: number }>();
+    for (const a of assignments as any[]) {
+        const k = String(a.templateId || "none");
+        const f = forms.get(k) || { templateId: k, name: a.formName || (k === "none" ? "No form" : ""), pairs: 0, closest: 0, manual: 0 };
+        f.pairs++;
+        if (a.formSource === "closest") f.closest++;
+        if (a.formSource === "manual") f.manual++;
+        forms.set(k, f);
+    }
+    const { formSnapshots, ...light } = s;
+    return { survey: light, forms: [...forms.values()].sort((a, b) => b.pairs - a.pairs), assignments, counts: c.get(String(s._id)) || { total: 0, pending: 0, in_progress: 0, submitted: 0, excused: 0, completion: 0 } };
 }
 
 async function loadTemplateSnapshot(templateId: any) {
@@ -263,14 +336,15 @@ export async function createSurvey(body: any, actor: any) {
     const title = String(body.title || "").trim();
     if (!title) throw new SurveyError("Give the survey a title.", 400, { title: "Required" });
     if (!body.endAt) throw new SurveyError("Choose an end date.", 400, { endAt: "Required" });
-    const { t, snap } = await loadTemplateSnapshot(body.templateId);
+    const formMode = body.formMode === "auto" ? "auto" : "single";
+    const { t, snap } = formMode === "auto" && !body.templateId ? { t: null as any, snap: undefined } : await loadTemplateSnapshot(body.templateId);
     const startAt = body.startAt ? startOfDay(body.startAt) : dayIST();
     const endAt = endOfDay(body.endAt);
     if (endAt < startAt) throw new SurveyError("The end date is before the start date.", 400, { endAt: "Before start" });
     const ratingPeriod = readPeriod(body.ratingPeriod);
     const s = await Survey.create({
         title, instructions: String(body.instructions || "").slice(0, 2000),
-        templateId: t._id, templateSnapshot: snap, startAt, endAt, ...(ratingPeriod ? { ratingPeriod } : {}),
+        formMode, ...(formMode === "single" ? { templateId: t._id, templateSnapshot: snap } : {}), startAt, endAt, ...(ratingPeriod ? { ratingPeriod } : {}),
         reminderPlan: Array.isArray(body.reminderPlan) ? body.reminderPlan.map(Number).filter((n: number) => Number.isInteger(n) && n >= -1 && n <= 30) : [3, 1, 0, -1],
         allowLate: !!body.allowLate, status: "draft", createdBy: actor?._id,
     });
@@ -286,11 +360,14 @@ export async function updateSurvey(id: string, body: any, actor: any) {
     if (body.instructions !== undefined) s.instructions = String(body.instructions).slice(0, 2000);
     if (body.allowLate !== undefined) s.allowLate = !!body.allowLate;
     if (Array.isArray(body.reminderPlan)) s.reminderPlan = body.reminderPlan.map(Number).filter((n: number) => Number.isInteger(n) && n >= -1 && n <= 30);
+    let formsChanged = false;
     if (s.status === "draft") {
-        if (body.templateId && String(body.templateId) !== String(s.templateId)) {
+        if (body.formMode && ["single", "auto"].includes(body.formMode) && body.formMode !== s.formMode) { s.formMode = body.formMode; formsChanged = true; }
+        if (s.formMode === "single" && body.templateId && String(body.templateId) !== String(s.templateId)) {
             const { t, snap } = await loadTemplateSnapshot(body.templateId);
-            s.templateId = t._id; s.templateSnapshot = snap;
+            s.templateId = t._id; s.templateSnapshot = snap; formsChanged = true;
         }
+        if (s.formMode === "single" && !s.templateId) throw new SurveyError("Choose a form, or switch to automatic forms.", 400, { templateId: "Required" });
         if (body.startAt) s.startAt = startOfDay(body.startAt);
         if (body.ratingPeriod !== undefined) s.ratingPeriod = readPeriod(body.ratingPeriod) || undefined;
     } else if (body.ratingPeriod && JSON.stringify(readPeriod(body.ratingPeriod)?.from) !== JSON.stringify(s.ratingPeriod?.from)) {
@@ -307,6 +384,7 @@ export async function updateSurvey(id: string, body: any, actor: any) {
         }
     }
     await s.save();
+    if (formsChanged) await applyForms(s);
     return s;
 }
 
@@ -316,6 +394,9 @@ export async function setPairs(id: string, pairs: any[], actor: any) {
     if (!s) throw new SurveyError("Survey not found.", 404);
     if (["closed", "cancelled"].includes(s.status)) throw new SurveyError("This survey is closed.", 409);
     const { clean, rejected } = checkPairs(pairs);
+    // Manual form picks (auto mode): { raterId, subjectId, templateId, manual: true }.
+    const manual = new Map<string, string>();
+    for (const p of pairs || []) if (p?.manual && p?.templateId && mongoose.isValidObjectId(p.templateId)) manual.set(`${p.raterId}|${p.subjectId}`, String(p.templateId));
     const ids = [...new Set(clean.flatMap((p) => [p.raterId, p.subjectId]))].filter((x) => mongoose.isValidObjectId(x));
     const emps: any[] = await Employee.find({ _id: { $in: ids }, isDeleted: { $ne: true } }).select("firstName lastName email designation department color initials").lean();
     const byId = new Map(emps.map((e) => [String(e._id), e]));
@@ -337,6 +418,13 @@ export async function setPairs(id: string, pairs: any[], actor: any) {
             surveyId: s._id, raterId: p.raterId, subjectId: p.subjectId,
             rater: snapPerson(byId.get(p.raterId)), subject: snapPerson(byId.get(p.subjectId)),
         })), { ordered: false }).catch((e) => { if (e?.code !== 11000 && !e?.writeErrors) throw e; });
+    }
+    await applyForms(s, manual);
+    if (s.status === "live" && s.formMode === "auto") {
+        // New pairs may use a form this live survey hasn't frozen yet.
+        const used = (await SurveyAssignment.distinct("templateId", { surveyId: s._id })).filter(Boolean).map(String);
+        await ensureSnapshots(s, used);
+        await s.save();
     }
     if (s.status === "live" && toAdd.length) {
         const added: any[] = await SurveyAssignment.find({ surveyId: s._id, $or: toAdd.map((p) => ({ raterId: p.raterId, subjectId: p.subjectId })) }).select("_id").lean();
@@ -388,9 +476,21 @@ export async function launch(id: string, actor: any) {
     if (!n) throw new SurveyError("Add at least one rater → person pair before launching.", 400);
     if (s.endAt < new Date()) throw new SurveyError("The end date has passed — choose a later date.", 400);
     if (!periodOut(s)) throw new SurveyError("Choose the rating period (which month or dates this feedback is about) before launching.", 400, { ratingPeriod: "Required" });
-    // Freeze the latest copy of the form at launch.
-    const { snap } = await loadTemplateSnapshot(s.templateId);
-    s.templateSnapshot = snap;
+    if (s.formMode === "auto") {
+        // Re-pick forms (latest versions, current designations) for everyone not manually set, then freeze each form.
+        await applyForms(s);
+        const missing = await SurveyAssignment.countDocuments({ surveyId: s._id, $or: [{ templateId: null }, { templateId: { $exists: false } }] });
+        if (missing) throw new SurveyError(`${missing} pair(s) have no form — pick one for them, or add a form rule in Survey → Form routing.`, 400, { pairs: "Missing form" });
+        const used = (await SurveyAssignment.distinct("templateId", { surveyId: s._id })).filter(Boolean).map(String);
+        s.formSnapshots = {};
+        await ensureSnapshots(s, used);
+    } else {
+        // Freeze the latest copy of the form at launch.
+        const { snap } = await loadTemplateSnapshot(s.templateId);
+        s.templateSnapshot = snap;
+        s.formTemplateIds = [s.templateId];
+        await applyForms(s);
+    }
     s.status = "live";
     s.launchedAt = new Date();
     s.launchedBy = actor?._id;
@@ -464,7 +564,7 @@ export async function releaseResults(id: string, release: boolean, actor: any) {
 export async function copySurvey(id: string, actor: any) {
     const s: any = await Survey.findById(oid(id)).lean();
     if (!s) throw new SurveyError("Survey not found.", 404);
-    const pairs: any[] = await SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId").lean();
+    const pairs: any[] = await SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId templateId formSource").lean();
     const days = Math.max(1, Math.round((new Date(s.endAt).getTime() - new Date(s.startAt).getTime()) / 864e5));
     // Next period: whole months move by their length in months; other ranges by their length in days.
     let ratingPeriod: any;
@@ -487,10 +587,10 @@ export async function copySurvey(id: string, actor: any) {
         ratingPeriod = { from: nf.format("YYYY-MM-DD"), to: nt.format("YYYY-MM-DD"), preset: per.preset };
     }
     const created: any = await createSurvey({
-        title: `${s.title} (copy)`.slice(0, 150), instructions: s.instructions, templateId: s.templateId,
+        title: `${s.title} (copy)`.slice(0, 150), instructions: s.instructions, templateId: s.templateId, formMode: s.formMode || "single",
         startAt: moment.tz(IST).format("YYYY-MM-DD"), endAt: moment.tz(IST).add(days, "days").format("YYYY-MM-DD"),
         reminderPlan: s.reminderPlan, allowLate: s.allowLate, ratingPeriod,
-        pairs: pairs.map((p) => ({ raterId: String(p.raterId), subjectId: String(p.subjectId) })),
+        pairs: pairs.map((p) => ({ raterId: String(p.raterId), subjectId: String(p.subjectId), ...(p.formSource === "manual" ? { templateId: String(p.templateId), manual: true } : {}) })),
     }, actor);
     created.copiedFrom = s._id;
     await created.save();
@@ -505,17 +605,18 @@ const acceptingAnswers = (s: any) => s.status === "live" && (s.allowLate || new 
 export async function myAssignments(userId: string) {
     const list: any[] = await SurveyAssignment.find({ raterId: userId, status: { $ne: "excused" } }).select("-draft -context.tasks").sort({ createdAt: -1 }).limit(200).lean();
     const surveys: any[] = await Survey.find({ _id: { $in: [...new Set(list.map((a) => String(a.surveyId)))] }, status: { $in: ["live", "closed"] } })
-        .select("title instructions endAt status allowLate ratingPeriod templateSnapshot.name templateSnapshot.subjectLabel templateSnapshot.sections").lean();
+        .select("title instructions endAt status allowLate ratingPeriod formMode formSnapshots templateSnapshot.name templateSnapshot.subjectLabel templateSnapshot.sections").lean();
     const byId = new Map(surveys.map((s) => [String(s._id), s]));
     const now = Date.now();
     return list.filter((a) => byId.has(String(a.surveyId))).map((a) => {
         const s = byId.get(String(a.surveyId));
-        const qCount = questionsOf(s.templateSnapshot).length;
+        const tpl = formOf(s, a.templateId) || {};
+        const qCount = questionsOf(tpl).length;
         return {
             _id: a._id, status: a.status, progress: a.progress, lastSavedAt: a.lastSavedAt, submittedAt: a.submittedAt,
             subject: a.subject, subjectId: a.subjectId,
             context: a.context?.computedAt ? { sharedTasks: a.context.sharedTasks || 0, hours: a.context.hours || 0 } : null,
-            survey: { _id: s._id, title: s.title, endAt: s.endAt, status: s.status, formName: s.templateSnapshot?.name, subjectLabel: s.templateSnapshot?.subjectLabel, questionCount: qCount, ratingPeriod: periodOut(s) },
+            survey: { _id: s._id, title: s.title, endAt: s.endAt, status: s.status, formName: tpl.name || a.formName, subjectLabel: tpl.subjectLabel, questionCount: qCount, ratingPeriod: periodOut(s) },
             open: a.status !== "submitted" && acceptingAnswers(s),
             overdue: a.status !== "submitted" && new Date(s.endAt).getTime() < now,
             daysLeft: Math.ceil((new Date(s.endAt).getTime() - now) / 864e5),
@@ -539,6 +640,7 @@ async function ownAssignment(id: string, user: any) {
 
 export async function getMyAssignment(id: string, user: any) {
     const { a, s } = await ownAssignment(id, user);
+    if (!formOf(s, a.templateId)) throw new SurveyError("This form isn't available yet — please contact the survey manager.", 409);
     const subj: any = await Employee.findById(a.subjectId).select("firstName lastName designation department color initials").lean();
     return {
         assignment: { _id: a._id, status: a.status, progress: a.progress, lastSavedAt: a.lastSavedAt, submittedAt: a.submittedAt, subject: { ...a.subject, ...(subj ? snapPerson(subj) : {}) } },
@@ -549,7 +651,7 @@ export async function getMyAssignment(id: string, user: any) {
             raterRoles: a.context.raterRoles || [], subjectRoles: a.context.subjectRoles || [], firstWorked: a.context.firstWorked, lastWorked: a.context.lastWorked,
             tasks: a.context.tasks || [],
         } : null,
-        template: s.templateSnapshot,
+        template: formOf(s, a.templateId),
         // Submitted answers are anonymous and not kept on the assignment.
         answers: a.status === "submitted" ? null : a.draft || {},
         open: a.status !== "submitted" && a.status !== "excused" && acceptingAnswers(s),
@@ -561,8 +663,10 @@ export async function saveDraft(id: string, user: any, input: any) {
     if (a.status === "submitted") throw new SurveyError("Already submitted.", 409);
     if (a.status === "excused") throw new SurveyError("You were excused from this feedback.", 409);
     if (!acceptingAnswers(s)) throw new SurveyError("This survey is closed for answers.", 409);
-    const answers = cleanAnswers(s.templateSnapshot, input);
-    const p = progressOf(s.templateSnapshot, answers);
+    const tpl = formOf(s, a.templateId);
+    if (!tpl) throw new SurveyError("This form isn't available yet — please contact the survey manager.", 409);
+    const answers = cleanAnswers(tpl, input);
+    const p = progressOf(tpl, answers);
     a.draft = answers;
     a.progress = p.percent;
     a.status = "in_progress";
@@ -578,14 +682,16 @@ export async function submit(id: string, user: any, input: any) {
     if (a.status === "submitted") throw new SurveyError("Already submitted.", 409);
     if (a.status === "excused") throw new SurveyError("You were excused from this feedback.", 409);
     if (!acceptingAnswers(s)) throw new SurveyError("This survey is closed for answers.", 409);
-    const answers = cleanAnswers(s.templateSnapshot, input);
-    const v = validateSubmission(s.templateSnapshot, answers);
+    const tpl = formOf(s, a.templateId);
+    if (!tpl) throw new SurveyError("This form isn't available yet — please contact the survey manager.", 409);
+    const answers = cleanAnswers(tpl, input);
+    const v = validateSubmission(tpl, answers);
     if (!v.ok) throw new SurveyError("Please answer every required question.", 400, v.errors);
 
     const json = JSON.stringify(answers);
     const encrypted = isPiiKeyConfigured();
     const response: any = await SurveyResponse.create({
-        surveyId: s._id, subjectId: a.subjectId,
+        surveyId: s._id, subjectId: a.subjectId, templateId: s.formMode === "auto" ? a.templateId : s.templateId,
         payload: encrypted ? encrypt(json) : json, encrypted,
         submittedOn: dayIST(),
     });
@@ -612,28 +718,39 @@ export async function loadResponses(surveyId: any, subjectId?: string) {
     return rows.map((r) => {
         let answers: Answers = {};
         try { answers = JSON.parse(r.encrypted ? decrypt(r.payload) : r.payload); } catch { /* unreadable → skip */ }
-        return { subjectId: String(r.subjectId), submittedOn: r.submittedOn, answers };
+        return { subjectId: String(r.subjectId), templateId: r.templateId ? String(r.templateId) : "", submittedOn: r.submittedOn, answers };
     });
 }
 
-export async function insights(id: string) {
+/** Forms in a survey with response counts (responses from single-form surveys have no templateId). */
+export function surveyForms(s: any, responses: { templateId?: string }[]) {
+    const ids = s.formMode === "auto" ? Object.keys(s.formSnapshots || {}) : [String(s.templateId)];
+    return ids.map((tid) => ({ templateId: tid, name: formOf(s, tid)?.name || "Form", responses: responses.filter((r) => (r.templateId || String(s.templateId)) === tid).length }))
+        .sort((a, b) => b.responses - a.responses);
+}
+
+export async function insights(id: string, templateId?: string) {
     const s: any = await Survey.findById(oid(id)).lean();
     if (!s) throw new SurveyError("Survey not found.", 404);
-    const responses = await loadResponses(s._id);
+    const all = await loadResponses(s._id);
+    const forms = surveyForms(s, all);
+    const formId = forms.some((f) => f.templateId === templateId) ? String(templateId) : forms[0]?.templateId;
+    const tplSel = formOf(s, formId) || s.templateSnapshot;
+    const responses = all.filter((r) => (r.templateId || String(s.templateId)) === formId);
     const subjectIds = [...new Set([...responses.map((r) => r.subjectId), ...((await SurveyAssignment.distinct("subjectId", { surveyId: s._id })) as any[]).map(String)])];
     const emps: any[] = await Employee.find({ _id: { $in: subjectIds } }).select("firstName lastName designation department color initials").lean();
     const subjects = new Map(emps.map((e) => [String(e._id), { _id: e._id, ...snapPerson(e) }]));
     const c = (await counts([s._id])).get(String(s._id));
-    const result: any = computeInsights(s.templateSnapshot, responses, subjects);
+    const result: any = computeInsights(tplSel, responses, subjects);
     // Average shared work per person — only with enough submissions that no single rater stands out.
-    const ctx: any[] = await SurveyAssignment.find({ surveyId: s._id, status: "submitted" }).select("subjectId context.sharedTasks context.computedAt").lean();
+    const ctx: any[] = await SurveyAssignment.find({ surveyId: s._id, status: "submitted", ...(s.formMode === "auto" ? { templateId: formId } : {}) }).select("subjectId context.sharedTasks context.computedAt").lean();
     const bySubject = new Map<string, number[]>();
     for (const a of ctx) { if (!a.context?.computedAt) continue; const k = String(a.subjectId); if (!bySubject.has(k)) bySubject.set(k, []); bySubject.get(k)!.push(a.context.sharedTasks || 0); }
     for (const p of result.people || []) {
         const list = bySubject.get(String(p.subjectId)) || [];
         p.avgSharedTasks = list.length >= LOW_SAMPLE ? Math.round((list.reduce((x, y) => x + y, 0) / list.length) * 10) / 10 : null;
     }
-    return { survey: { _id: s._id, title: s.title, status: s.status, endAt: s.endAt, resultsReleased: s.resultsReleased, ratingPeriod: periodOut(s) }, template: s.templateSnapshot, counts: c, ...result };
+    return { survey: { _id: s._id, title: s.title, status: s.status, endAt: s.endAt, resultsReleased: s.resultsReleased, ratingPeriod: periodOut(s), formMode: s.formMode || "single" }, forms, formId, template: tplSel, counts: c, ...result };
 }
 
 /** A person's own results — released surveys only, never who answered. */
@@ -642,17 +759,24 @@ export async function myResults(userId: string) {
     const surveys: any[] = await Survey.find({ _id: { $in: surveyIds }, resultsReleased: true }).sort({ releasedAt: -1 }).lean();
     const out = [];
     for (const s of surveys) {
-        const [mine, all] = await Promise.all([loadResponses(s._id, userId), loadResponses(s._id)]);
-        const me = computeInsights(s.templateSnapshot, mine).people[0];
-        const company = computeInsights(s.templateSnapshot, all);
+        const [mineAll, everyone] = await Promise.all([loadResponses(s._id, userId), loadResponses(s._id)]);
+        // One result per form this person was rated on (auto surveys can mix forms).
+        const formIds = [...new Set(mineAll.map((r) => r.templateId || String(s.templateId)))];
+        for (const fid of formIds) {
+        const tpl = formOf(s, fid) || s.templateSnapshot;
+        const mine = mineAll.filter((r) => (r.templateId || String(s.templateId)) === fid);
+        const all = everyone.filter((r) => (r.templateId || String(s.templateId)) === fid);
+        const me = computeInsights(tpl, mine).people[0];
+        const company = computeInsights(tpl, all);
         if (!me) continue;
         out.push({
-            survey: { _id: s._id, title: s.title, releasedAt: s.releasedAt, endAt: s.endAt, formName: s.templateSnapshot?.name, ratingPeriod: periodOut(s) },
-            scale: s.templateSnapshot?.ratingScale || [],
+            survey: { _id: s._id, title: s.title, releasedAt: s.releasedAt, endAt: s.endAt, formName: tpl?.name, formId: fid, ratingPeriod: periodOut(s) },
+            scale: tpl?.ratingScale || [],
             responses: me.responses, overall: me.overall, overallLabel: me.overallLabel, companyAvg: company.companyAvg,
             sections: me.sections, top: me.top, bottom: me.bottom, distribution: me.distribution, choices: me.choices, comments: me.comments,
             lowSample: me.lowSample,
         });
+        }
     }
     return out;
 }

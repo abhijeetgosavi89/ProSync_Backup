@@ -45,6 +45,11 @@ export interface SurveyExportInput {
     counts: { total: number; submitted: number; pending: number; in_progress: number; excused: number; completion: number };
     generatedBy?: string;
     includeLowSample?: boolean;
+    /** Multi-form surveys: add this form's sheets to an existing workbook, names prefixed (e.g. "F1 "). */
+    workbook?: ExcelJS.Workbook;
+    prefix?: string;
+    /** Include the survey-wide sheets (Participation, Shared Work). Default true. */
+    surveyWide?: boolean;
 }
 
 export function buildSurveyWorkbook(input: SurveyExportInput) {
@@ -54,12 +59,12 @@ export function buildSurveyWorkbook(input: SurveyExportInput) {
     const ratingQs = questionsOf(tpl).filter((q) => q.type === "rating" && q.key !== "overall");
     const people = ins.people.filter((p) => input.includeLowSample !== false || !p.lowSample);
 
-    const wb = new ExcelJS.Workbook();
-    wb.creator = "ProSync";
-    wb.created = new Date();
+    const wb = input.workbook || new ExcelJS.Workbook();
+    if (!input.workbook) { wb.creator = "ProSync"; wb.created = new Date(); }
+    const pfx = input.prefix || "";
 
     // ── 1. Summary ──
-    const sum = wb.addWorksheet("Summary");
+    const sum = wb.addWorksheet(`${pfx}Summary`);
     sum.columns = [{ width: 46 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }];
     const t = sum.addRow([`${survey.title} — 360° Survey report`]);
     t.font = { bold: true, size: 15, color: { argb: "FF1E3A8A" } };
@@ -126,7 +131,7 @@ export function buildSurveyWorkbook(input: SurveyExportInput) {
     bullets.forEach((b) => sum.addRow([`• ${b}`]).getCell(1).alignment = { wrapText: true });
 
     // ── 2. Per Person ──
-    const pp = wb.addWorksheet("Per Person", { views: [{ state: "frozen", xSplit: 2, ySplit: 1 }] });
+    const pp = wb.addWorksheet(`${pfx}Per Person`, { views: [{ state: "frozen", xSplit: 2, ySplit: 1 }] });
     const ppCols = [
         { header: "Person", key: "name", width: 24 },
         { header: "Designation", key: "designation", width: 18 },
@@ -161,7 +166,7 @@ export function buildSurveyWorkbook(input: SurveyExportInput) {
     if (people.length) pp.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: ppCols.length } };
 
     // ── 3. Question Analysis ──
-    const qa = wb.addWorksheet("Question Analysis", { views: [{ state: "frozen", ySplit: 1 }] });
+    const qa = wb.addWorksheet(`${pfx}Question Analysis`, { views: [{ state: "frozen", ySplit: 1 }] });
     qa.columns = [
         { header: "#", key: "i", width: 5 }, { header: "Section", key: "section", width: 22 }, { header: "Question", key: "title", width: 34 },
         { header: "Full question", key: "prompt", width: 60 }, { header: "Answers", key: "n", width: 9 }, { header: "Average", key: "avg", width: 10 },
@@ -186,7 +191,7 @@ export function buildSurveyWorkbook(input: SurveyExportInput) {
     }
 
     // ── 4. Responses (anonymous, shuffled) ──
-    const rs = wb.addWorksheet("Responses", { views: [{ state: "frozen", xSplit: 2, ySplit: 1 }] });
+    const rs = wb.addWorksheet(`${pfx}Responses`, { views: [{ state: "frozen", xSplit: 2, ySplit: 1 }] });
     const allQs = questionsOf(tpl);
     const rsCols: any[] = [
         { header: "Person rated", key: "person", width: 24 }, { header: "Designation", key: "designation", width: 18 },
@@ -222,7 +227,7 @@ export function buildSurveyWorkbook(input: SurveyExportInput) {
     if (rs.rowCount > 1) rs.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: rsCols.length } };
 
     // ── 5. Comments (grouped by person, shuffled) ──
-    const cm = wb.addWorksheet("Comments", { views: [{ state: "frozen", ySplit: 1 }] });
+    const cm = wb.addWorksheet(`${pfx}Comments`, { views: [{ state: "frozen", ySplit: 1 }] });
     cm.columns = [{ header: "Person", key: "p", width: 24 }, { header: "Designation", key: "d", width: 18 }, { header: "Question", key: "q", width: 30 }, { header: "Comment", key: "c", width: 80 }];
     header(cm, cm.getRow(1));
     for (const p of people) {
@@ -234,6 +239,7 @@ export function buildSurveyWorkbook(input: SurveyExportInput) {
     }
     if (cm.rowCount === 1) cm.addRow({ p: "No written comments." });
 
+    if (input.surveyWide !== false) {
     // ── 6. Participation (status only) ──
     const pt = wb.addWorksheet("Participation", { views: [{ state: "frozen", ySplit: 1 }] });
     pt.columns = [
@@ -271,6 +277,8 @@ export function buildSurveyWorkbook(input: SurveyExportInput) {
         }
         sw.addRow([]);
         sw.addRow([`Live tasks where both people are on the team and at least one logged hours during ${input.ratingPeriod?.label || "the rating period"}. Frozen at launch. Never shows answers.`]).font = { italic: true, color: { argb: "FF6B7280" } };
+    }
+
     }
 
     return { workbook: wb, insights: ins };

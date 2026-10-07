@@ -264,6 +264,7 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
       children: [
         { id: "survey-dashboard", name: "Surveys", href: "/survey" },
         { id: "survey-forms", name: "Forms", href: "/survey/templates" },
+        { id: "survey-routing", name: "Form routing", href: "/survey/routing" },
         { id: "survey-mine", name: `My Surveys${user?.surveyPending ? ` (${user.surveyPending})` : ""}`, href: "/survey/my" },
         ...(isSuperDev ? [{ id: "survey-access", name: "Access", href: "/survey/access" }] : []),
       ],

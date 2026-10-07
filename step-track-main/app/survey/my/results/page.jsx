@@ -52,7 +52,9 @@ export default function MyResultsPage() {
             {results.length > 1 && (
                 <div className="flex flex-wrap gap-1.5">
                     {results.map((x, i) => (
-                        <button key={x.survey._id} onClick={() => setIdx(i)} className={`rounded-full border px-3 py-1 text-xs font-medium ${i === idx ? "text-white border-transparent" : "text-muted-foreground"}`} style={i === idx ? { background: accent } : undefined}>{x.survey.title}</button>
+                        <button key={`${x.survey._id}:${x.survey.formId || ""}`} onClick={() => setIdx(i)} className={`rounded-full border px-3 py-1 text-xs font-medium ${i === idx ? "text-white border-transparent" : "text-muted-foreground"}`} style={i === idx ? { background: accent } : undefined}>
+                            {x.survey.title}{results.filter((y) => y.survey._id === x.survey._id).length > 1 ? ` · ${x.survey.formName}` : ""}
+                        </button>
                     ))}
                 </div>
             )}

@@ -1,10 +1,10 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSelector } from "react-redux";
-import { Check, ChevronLeft, ChevronRight, FileText, CalendarDays, Users, Rocket, AlertTriangle, Bell, Mail, Save, CalendarRange, Clock, Wand2, Route, ArrowRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FileText, CalendarDays, Users, Rocket, AlertTriangle, Bell, Mail, Save, CalendarRange, Clock, Wand2, Route, ArrowRight, CheckCircle2, XCircle, Loader2, PartyPopper } from "lucide-react";
 import { toast } from "sonner";
 import { GetCall, PostCall, PutCall, PatchCall } from "@/app/assets/apicall";
 import { useEmployees } from "@/app/hooks/useEmployees";
@@ -60,6 +60,11 @@ function NewSurveyPage() {
     const [loading, setLoading] = useState(!!draftId);
     const [busy, setBusy] = useState(false);
     const [confirm, setConfirm] = useState(false);
+    const [launching, setLaunching] = useState(false);
+    const [launched, setLaunched] = useState(null); // success summary
+    const [launchIssue, setLaunchIssue] = useState(null); // { message, rejected? }
+    const [stepError, setStepError] = useState(null); // { step, message } — shown on the step that fixes it
+    const ownSaved = useRef(null); // id we just created — don't "reload" our own draft and jump steps
 
     const empById = useMemo(() => new Map(employees.filter((e) => !e.isDeleted).map((e) => [String(e._id), e])), [employees]);
 
@@ -67,7 +72,7 @@ function NewSurveyPage() {
         if (!user?.token) return;
         GetCall("survey/templates", null, user.token, { suppressErrorToast: true }).then((r) => setTemplates(r?.data?.templates || [])).catch(() => setTemplates([]));
         GetCall("survey/routing", null, user.token, { suppressErrorToast: true, silent: true }).then((r) => setRouting(r?.data || null)).catch(() => setRouting(null));
-        if (!draftId) return;
+        if (!draftId || draftId === ownSaved.current) return;
         GetCall(`survey/surveys/${draftId}`, null, user.token, { suppressErrorToast: true })
             .then((r) => {
                 const s = r.data.survey;
@@ -109,41 +114,98 @@ function NewSurveyPage() {
         true,
     ][step];
 
-    /** Save the draft (create or update + pairs). Returns the id. */
+    /** Save the draft (create or update + pairs). Returns { id, rejected } — id null on failure. */
     const saveDraft = async (silent = false) => {
         setBusy(true);
         try {
             let id = surveyId;
+            let rejected = [];
             if (!id) {
                 const r = await PostCall("survey/surveys", { ...form, ratingPeriod, pairs }, user.token, { suppressErrorToast: true });
                 id = r.data.survey._id;
+                ownSaved.current = String(id);
                 setSurveyId(id);
                 router.replace(`/survey/new?id=${id}`, { scroll: false });
             } else {
                 await PatchCall(`survey/surveys/${id}`, { ...form, ratingPeriod }, user.token, { suppressErrorToast: true });
                 const r = await PutCall(`survey/surveys/${id}/pairs`, { pairs }, user.token, { suppressErrorToast: true });
-                const rej = (r.data.rejected || []).filter((x) => x.reason !== "missing");
-                if (rej.length) toast.warning(`${rej.length} pair(s) skipped`, { description: [...new Set(rej.map((x) => x.reason))].join(", ") });
+                rejected = (r.data.rejected || []).filter((x) => !["missing", "duplicate"].includes(x.reason));
+                if (rejected.length && !silent) toast.warning(`${rejected.length} pair(s) skipped`, { description: [...new Set(rejected.map((x) => x.reason))].join(", ") });
             }
             if (!silent) toast.success("Draft saved");
-            return id;
+            return { id, rejected };
         } catch (err) {
             toast.error(err?.response?.data?.message || "Couldn't save the draft");
-            return null;
+            focusFieldError(err);
+            return { id: null, rejected: [] };
         } finally { setBusy(false); }
     };
 
-    const launch = async () => {
-        const id = await saveDraft(true);
-        if (!id) return;
-        setBusy(true);
+    /** Server field errors open the step that fixes them. */
+    const FIELD_STEP = { templateId: 0, form: 0, title: 1, endAt: 1, startAt: 1, ratingPeriod: 1, pairs: 2 };
+    const focusFieldError = (err) => {
+        const fields = err?.response?.data?.fields || {};
+        const key = Object.keys(fields).find((k) => k in FIELD_STEP);
+        if (key === undefined) return false;
+        setConfirm(false);
+        setStep(FIELD_STEP[key]);
+        setStepError({ step: FIELD_STEP[key], message: err?.response?.data?.message || "Please fix this before launching." });
+        return true;
+    };
+
+    // ── Ready to launch? Blockers stop the launch; warnings don't. ──
+    const formsOf = pairs.map((p) => pairForm(p));
+    const noForm = auto ? formsOf.filter((f) => !f || f.source === "none").length : 0;
+    const guesses = auto ? formsOf.filter((f) => f?.source === "closest").length : 0;
+    const noShared = coWork.matrix ? pairs.filter((p) => !(coWork.matrix[p.raterId]?.[p.subjectId]?.t > 0)).length : 0;
+    const checklist = [
+        { key: "form", ok: auto || !!form.templateId, label: auto ? "Forms picked automatically by designation" : tpl ? `Form: ${tpl.name}` : "Choose a form", step: 0 },
+        { key: "title", ok: !!form.title.trim(), label: form.title.trim() ? "Title set" : "Give the survey a title", step: 1 },
+        { key: "period", ok: !periodError(period), label: periodError(period) || `Feedback period: ${label}`, step: 1 },
+        { key: "end", ok: form.endAt >= todayKey() && form.endAt >= form.startAt, label: form.endAt < todayKey() ? "The end date is in the past" : `Open until ${fmtDate(form.endAt)}`, step: 1 },
+        { key: "pairs", ok: pairs.length > 0, label: pairs.length ? `${pairs.length} pair(s) · ${raters.length} rater(s)` : "Add at least one rater → person pair", step: 2 },
+        ...(auto ? [{ key: "forms", ok: noForm === 0, label: noForm ? `${noForm} pair(s) have no form — pick one` : "Every pair has a form", step: 2, pending: formsOf.some((f) => !f) }] : []),
+    ];
+    const warnings = [
+        guesses ? { key: "guess", label: `${guesses} pair(s) use the closest form (no exact rule)`, step: 2 } : null,
+        noShared ? { key: "shared", label: `${noShared} pair(s) didn't work together in ${label}`, step: 2 } : null,
+    ].filter(Boolean);
+    const ready = checklist.every((c) => c.ok);
+
+    const launch = async (opts = {}) => {
+        if (launching) return; // no double launches
+        setLaunching(true);
+        setLaunchIssue(null);
+        setStepError(null);
+        let id = surveyId;
         try {
+            const saved = await saveDraft(true);
+            id = saved.id;
+            if (!id) return;
+            // Some pairs couldn't be saved (self-pairs, inactive people) — say so before launching.
+            if (saved.rejected.length && !opts.ignoreRejected) {
+                setLaunchIssue({ message: `${saved.rejected.length} pair(s) couldn't be added`, rejected: saved.rejected });
+                return;
+            }
             const r = await PostCall(`survey/surveys/${id}/launch`, {}, user.token, { suppressErrorToast: true });
-            const none = r?.data?.noSharedWork || 0;
-            toast.success(r?.data?.message || "Survey launched", { description: `Raters have been notified in-app and by email.${none ? ` ${none} pair(s) had no shared tasks in ${label}.` : ""}` });
-            router.push(`/survey/${id}`);
-        } catch (err) { toast.error(err?.response?.data?.message || "Couldn't launch"); }
-        finally { setBusy(false); setConfirm(false); }
+            done(id, r?.data);
+        } catch (err) {
+            if (focusFieldError(err)) return;
+            // Timed out or the connection dropped? The launch may still have gone through — check before saying it failed.
+            if (id && (!err?.response || err.response.status >= 500)) {
+                try {
+                    const g = await GetCall(`survey/surveys/${id}`, null, user.token, { suppressErrorToast: true, silent: true });
+                    if (g?.data?.survey?.status === "live") { done(id, { raters: raters.length, pairs: pairs.length, alreadyLive: true }); return; }
+                } catch { /* fall through */ }
+            }
+            setLaunchIssue({ message: err?.response?.data?.message || "Couldn't launch — please try again." });
+        } finally { setLaunching(false); }
+    };
+    /** Launch succeeded: show a summary, then open the survey (replace, so Back doesn't return to the old draft). */
+    const done = (id, d = {}) => {
+        setLaunched({ id, raters: d.raters ?? raters.length, pairs: d.pairs ?? pairs.length, forms: d.forms, noSharedWork: d.noSharedWork || 0, alreadyLive: !!d.alreadyLive });
+        try { window.dispatchEvent(new Event("survey:changed")); } catch { /* ignore */ }
+        setTimeout(() => router.replace(`/survey/${id}`), 2200);
     };
 
     if (loading || templates === null) return <SurveyShell title="New survey"><Skeleton className="h-[60vh] rounded-2xl" /></SurveyShell>;
@@ -152,7 +214,7 @@ function NewSurveyPage() {
         <SurveyShell
             title={draftId ? "Continue survey setup" : "New survey"}
             subtitle={<Link href="/survey" className="inline-flex items-center gap-1 hover:text-foreground"><ChevronLeft className="h-4 w-4" /> All surveys</Link>}
-            actions={<Button variant="outline" onClick={() => saveDraft()} disabled={busy || !form.templateId || !form.title.trim()}><Save className="h-4 w-4 mr-1.5" /> Save draft</Button>}
+            actions={<Button variant="outline" onClick={() => saveDraft()} disabled={busy || (!auto && !form.templateId) || !form.title.trim()}><Save className="h-4 w-4 mr-1.5" /> Save draft</Button>}
         >
             {/* Stepper */}
             <ol className="flex flex-wrap items-center gap-2">
@@ -171,6 +233,14 @@ function NewSurveyPage() {
                     );
                 })}
             </ol>
+
+            {stepError && stepError.step === step && (
+                <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                    <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                    <span className="flex-1">{stepError.message}</span>
+                    <button type="button" onClick={() => setStepError(null)} className="text-xs underline">Dismiss</button>
+                </div>
+            )}
 
             {step === 0 && (
                 <div className="space-y-4">
@@ -291,6 +361,31 @@ function NewSurveyPage() {
                             </div>
                         </div>
                     </section>
+                    <div className="space-y-4">
+                    <section className="rounded-2xl border bg-card p-5 space-y-2" aria-label="Ready to launch">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ready to launch</p>
+                        <ul className="space-y-1.5">
+                            {checklist.map((c) => (
+                                <li key={c.key}>
+                                    <button type="button" onClick={() => !c.ok && setStep(c.step)} disabled={c.ok}
+                                        className={`w-full flex items-start gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${c.ok ? "" : "hover:bg-red-50 dark:hover:bg-red-500/10"}`}>
+                                        {c.pending ? <Loader2 className="h-4 w-4 mt-0.5 shrink-0 animate-spin text-muted-foreground" />
+                                            : c.ok ? <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-emerald-500" />
+                                                : <XCircle className="h-4 w-4 mt-0.5 shrink-0 text-red-500" />}
+                                        <span className={c.ok ? "text-foreground" : "text-red-700 dark:text-red-300 font-medium"}>{c.label}{!c.ok && <span className="ml-1 text-xs underline">Fix</span>}</span>
+                                    </button>
+                                </li>
+                            ))}
+                            {warnings.map((w) => (
+                                <li key={w.key}>
+                                    <button type="button" onClick={() => setStep(w.step)} className="w-full flex items-start gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-amber-50 dark:hover:bg-amber-500/10">
+                                        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-amber-500" />
+                                        <span className="text-amber-800 dark:text-amber-300">{w.label} <span className="text-xs underline">Review</span></span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
                     <section className="rounded-2xl border bg-card p-5 space-y-2">
                         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" /> What raters receive</p>
                         <div className="rounded-xl border bg-background p-3 text-sm space-y-1.5">
@@ -300,6 +395,7 @@ function NewSurveyPage() {
                         </div>
                         <p className="text-[11px] text-muted-foreground">Also shown as a highlighted card on their dashboard and a daily reminder popup until done.</p>
                     </section>
+                    </div>
                 </div>
             )}
 
@@ -308,20 +404,54 @@ function NewSurveyPage() {
                 <Button variant="ghost" disabled={step === 0} onClick={() => setStep((s) => s - 1)}><ChevronLeft className="h-4 w-4 mr-1" /> Back</Button>
                 <span className="text-xs text-muted-foreground hidden sm:inline">{pairs.length} pair(s) · {raters.length} rater(s) · {subjects.length} person(s) rated</span>
                 {step < 3
-                    ? <Button disabled={!canNext || busy} onClick={async () => { if (step === 2) await saveDraft(true); setStep((s) => s + 1); }} className="text-white" style={{ background: accent }}>Next <ChevronRight className="h-4 w-4 ml-1" /></Button>
-                    : <Button disabled={busy || !pairs.length} onClick={() => setConfirm(true)} className="text-white" style={{ background: accent }}><Rocket className="h-4 w-4 mr-1.5" /> Launch survey</Button>}
+                    ? <Button disabled={!canNext || busy} onClick={async () => { if (step === 2) { const r = await saveDraft(true); if (!r.id) return; } setStepError(null); setStep((s) => s + 1); }} className="text-white" style={{ background: accent }}>Next <ChevronRight className="h-4 w-4 ml-1" /></Button>
+                    : <Button disabled={busy || launching || !ready} title={ready ? undefined : "Fix the items in “Ready to launch” first"} onClick={() => { setLaunchIssue(null); setConfirm(true); }} className="text-white" style={{ background: accent }}><Rocket className="h-4 w-4 mr-1.5" /> Launch survey</Button>}
             </div>
 
-            <Dialog open={confirm} onOpenChange={(o) => !busy && setConfirm(o)}>
+            <Dialog open={confirm || !!launched} onOpenChange={(o) => { if (!o && !launching && !launched) setConfirm(false); }}>
                 <DialogContent className="max-w-md">
+                    {launched ? (
+                        <div className="py-2 text-center space-y-3">
+                            <PartyPopper className="h-10 w-10 mx-auto" style={{ color: accent }} />
+                            <DialogTitle>{launched.alreadyLive ? "Already live" : "Survey launched"}</DialogTitle>
+                            <DialogDescription>
+                                {launched.raters} rater(s) · {launched.pairs} pair(s){launched.forms ? ` · ${launched.forms} form(s)` : ""}. Raters are being notified in-app and by email.
+                                {launched.noSharedWork ? ` ${launched.noSharedWork} pair(s) had no shared tasks in ${label}.` : ""}
+                            </DialogDescription>
+                            <Button onClick={() => router.replace(`/survey/${launched.id}`)} className="text-white" style={{ background: accent }}>Open survey <ArrowRight className="h-4 w-4 ml-1" /></Button>
+                            <p className="text-[11px] text-muted-foreground">Opening automatically…</p>
+                        </div>
+                    ) : (
+                    <>
                     <DialogHeader>
                         <DialogTitle>Launch “{form.title}”?</DialogTitle>
                         <DialogDescription>{raters.length} rater(s) will be notified in-app and by email. {auto ? "Each pair gets its form from the rater's and person's designations; the forms' questions are frozen for this survey." : "The form's questions are frozen for this survey."}</DialogDescription>
                     </DialogHeader>
+                    {launchIssue && (
+                        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm dark:border-red-500/30 dark:bg-red-500/10">
+                            <p className="font-medium text-red-800 dark:text-red-300 flex items-center gap-1.5"><AlertTriangle className="h-4 w-4" /> {launchIssue.message}</p>
+                            {launchIssue.rejected?.length > 0 && (
+                                <ul className="mt-1.5 max-h-32 overflow-y-auto text-xs text-red-800/90 dark:text-red-300/90 list-disc pl-5">
+                                    {launchIssue.rejected.slice(0, 20).map((x, i) => {
+                                        const n = (pid) => { const e = empById.get(pid); return e ? `${e.firstName || ""} ${e.lastName || ""}`.trim() : "Unknown"; };
+                                        return <li key={i}>{x.raterId ? `${n(x.raterId)} → ${n(x.subjectId)}: ` : ""}{x.reason === "self" ? "can't rate themselves" : x.reason}</li>;
+                                    })}
+                                </ul>
+                            )}
+                        </div>
+                    )}
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setConfirm(false)} disabled={busy}>Not yet</Button>
-                        <Button onClick={launch} disabled={busy} className="text-white" style={{ background: accent }}>{busy ? "Launching…" : "Launch"}</Button>
+                        <Button variant="outline" onClick={() => setConfirm(false)} disabled={launching}>Not yet</Button>
+                        {launchIssue?.rejected?.length > 0 ? (
+                            <Button onClick={() => launch({ ignoreRejected: true })} disabled={launching} className="text-white" style={{ background: accent }}>{launching ? "Launching…" : "Launch without them"}</Button>
+                        ) : (
+                            <Button onClick={() => launch()} disabled={launching} className="text-white" style={{ background: accent }}>
+                                {launching ? <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> Launching…</> : launchIssue ? "Try again" : "Launch"}
+                            </Button>
+                        )}
                     </DialogFooter>
+                    </>
+                    )}
                 </DialogContent>
             </Dialog>
         </SurveyShell>

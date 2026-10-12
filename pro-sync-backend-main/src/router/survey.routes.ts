@@ -134,7 +134,7 @@ router.put("/survey/surveys/:id/pairs", auth, manager, h(async (req, res) => {
 }));
 router.post("/survey/surveys/:id/launch", auth, manager, h(async (req, res) => {
     const r = await svc.launch(req.params.id, me(req));
-    res.json({ success: true, message: `Launched to ${r.raters} rater(s)`, raters: r.raters, pairs: r.pairs, noSharedWork: r.noSharedWork, survey: r.survey });
+    res.json({ success: true, message: r.alreadyLive ? "This survey is already live" : `Launched to ${r.raters} rater(s)`, raters: r.raters, pairs: r.pairs, noSharedWork: r.noSharedWork, forms: (r as any).forms, alreadyLive: r.alreadyLive, survey: r.survey });
 }));
 router.post("/survey/surveys/:id/remind", auth, manager, h(async (req, res) => {
     const r: any = await svc.remind(req.params.id, me(req), req.body?.assignmentIds);

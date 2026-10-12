@@ -600,8 +600,8 @@ export default function MiddleWare({ children }) {
     return <main className="min-h-screen bg-background text-foreground">{children}</main>;
   }
 
+  // Signed-in user on "/" for a moment while the redirect to their dashboard runs — normal, not an error.
   if (isRootPath) {
-    console.warn('⚠️ Unexpected state: root path without proper routing');
     return <LoadingScreen message="Redirecting..." submessage="Taking you to your dashboard" />;
   }
 

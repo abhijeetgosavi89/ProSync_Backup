@@ -475,11 +475,21 @@ async function notifyRaters(s: any, who: "all" | "pendingOnly" | string[], title
 export async function launch(id: string, actor: any) {
     const s: any = await Survey.findById(oid(id));
     if (!s) throw new SurveyError("Survey not found.", 404);
-    if (s.status !== "draft") throw new SurveyError("Only a draft can be launched.", 409);
+    // Safe to call twice (double-click, retry after a timeout): an already-launched survey is a success, not an error.
+    if (s.status === "live") {
+        const pairs = await SurveyAssignment.countDocuments({ surveyId: s._id });
+        const raters = (await SurveyAssignment.distinct("raterId", { surveyId: s._id })).length;
+        return { survey: s, raters, pairs, noSharedWork: 0, alreadyLive: true };
+    }
+    if (s.status !== "draft") throw new SurveyError(`This survey is ${s.status} — only a draft can be launched.`, 409);
     const n = await SurveyAssignment.countDocuments({ surveyId: s._id });
-    if (!n) throw new SurveyError("Add at least one rater → person pair before launching.", 400);
-    if (s.endAt < new Date()) throw new SurveyError("The end date has passed — choose a later date.", 400);
+    if (!n) throw new SurveyError("Add at least one rater → person pair before launching.", 400, { pairs: "Required" });
+    if (s.endAt < new Date()) throw new SurveyError("The end date has passed — choose a later date.", 400, { endAt: "Past" });
     if (!periodOut(s)) throw new SurveyError("Choose the rating period (which month or dates this feedback is about) before launching.", 400, { ratingPeriod: "Required" });
+    const log = (step: string) => console.log(`[Survey] launch ${s._id} · ${step}`);
+
+    // 1. Forms — prepared on the draft; nothing is visible to raters yet.
+    const set: any = {};
     if (s.formMode === "auto") {
         // Re-pick forms (latest versions, current designations) for everyone not manually set, then freeze each form.
         await applyForms(s);
@@ -488,23 +498,40 @@ export async function launch(id: string, actor: any) {
         const used = (await SurveyAssignment.distinct("templateId", { surveyId: s._id })).filter(Boolean).map(String);
         s.formSnapshots = {};
         await ensureSnapshots(s, used);
+        if (!Object.keys(s.formSnapshots).length) throw new SurveyError("None of the forms for these pairs could be loaded — check Form routing.", 400, { pairs: "Missing form" });
+        set.formSnapshots = s.formSnapshots;
+        set.formTemplateIds = s.formTemplateIds;
     } else {
         // Freeze the latest copy of the form at launch.
         const { snap } = await loadTemplateSnapshot(s.templateId);
         s.templateSnapshot = snap;
-        s.formTemplateIds = [s.templateId];
+        set.templateSnapshot = snap;
+        set.formTemplateIds = [s.templateId];
         await applyForms(s);
     }
-    s.status = "live";
-    s.launchedAt = new Date();
-    s.launchedBy = actor?._id;
-    await s.save();
-    // Freeze who-worked-with-whom for the rating period, so the numbers don't drift while the survey runs.
+    log("forms ready");
+
+    // 2. Shared work for the rating period — frozen BEFORE going live, so a failure leaves a clean draft.
     const ctx = await freezeContext(s);
+    log(`shared work frozen (${ctx.computed} pairs)`);
+
+    // 3. Go live atomically — if two launch requests race, only one wins (and only one notifies).
+    const won = await Survey.updateOne({ _id: s._id, status: "draft" }, { $set: { ...set, status: "live", launchedAt: new Date(), launchedBy: actor?._id } });
+    const raterIds = (await SurveyAssignment.distinct("raterId", { surveyId: s._id })).map(String);
+    const fresh: any = await Survey.findById(s._id).select("-formSnapshots -templateSnapshot");
+    if (!won.modifiedCount) return { survey: fresh, raters: raterIds.length, pairs: n, noSharedWork: ctx.noSharedWork, alreadyLive: true };
+    log("live");
+
+    // 4. Notify raters after responding — launch time doesn't grow with the number of raters, and slow email can't time it out.
     const period = periodOut(s);
-    const raters = await notifyRaters(s, "all", `📝 360° feedback: ${s.title}`, `Your feedback on work during ${period?.label} has been requested. Please complete it by ${moment.tz(s.endAt, IST).format("D MMM")}.`);
-    audit(actor, "SURVEY_LAUNCHED", s._id, `Launched “${s.title}” to ${raters} rater(s), ${n} pair(s) · period ${period?.label}`, s.title);
-    return { survey: s, raters, pairs: n, noSharedWork: ctx.noSharedWork };
+    const live: any = await Survey.findById(s._id);
+    setImmediate(() => {
+        notifyRaters(live, "all", `📝 360° feedback: ${s.title}`, `Your feedback on work during ${period?.label} has been requested. Please complete it by ${moment.tz(s.endAt, IST).format("D MMM")}.`)
+            .then((count) => console.log(`[Survey] launch ${s._id} · notified ${count} rater(s)`))
+            .catch((e) => console.error(`[Survey] launch ${s._id} · notify failed`, e));
+    });
+    audit(actor, "SURVEY_LAUNCHED", s._id, `Launched “${s.title}” to ${raterIds.length} rater(s), ${n} pair(s) · period ${period?.label}`, s.title);
+    return { survey: fresh, raters: raterIds.length, pairs: n, noSharedWork: ctx.noSharedWork, forms: s.formMode === "auto" ? Object.keys(s.formSnapshots || {}).length : 1, alreadyLive: false };
 }
 
 export async function remind(id: string, actor: any, assignmentIds?: string[]) {

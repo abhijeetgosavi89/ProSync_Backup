@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import SurveyShell from "@/app/components/survey/SurveyShell";
 import { Avatar, Ring, useAccent, fmtDate, daysLeftLabel, scoreColor } from "@/app/components/survey/surveyUi";
 import { AssignmentTasksDrawer } from "@/app/components/survey/coWorkUi";
+import SectionBoundary from "@/app/components/SectionBoundary";
 
 const TABS = [
     { key: "progress", label: "Progress", icon: Users },
@@ -59,7 +60,7 @@ export default function SurveyDetailPage() {
     const exportExcel = () => report.download({ endpoint: `survey/surveys/${id}/export`, filename: `360_${(data?.survey?.title || "Survey").replace(/[^\w\- ]+/g, "").replace(/\s+/g, "_")}.xlsx`, label: "360° Survey" });
 
     if (!data) return <SurveyShell title="Survey"><Skeleton className="h-[60vh] rounded-2xl" /></SurveyShell>;
-    const s = data.survey, c = data.counts;
+    const s = data.survey, c = { total: 0, pending: 0, in_progress: 0, submitted: 0, excused: 0, completion: 0, ...(data.counts || {}) };
     const live = s.status === "live";
 
     return (
@@ -102,9 +103,11 @@ export default function SurveyDetailPage() {
                 ))}
             </div>
 
-            {tab === "progress" && <ProgressTab data={data} post={post} accent={accent} />}
-            {tab === "insights" && <InsightsTab id={id} accent={accent} />}
-            {tab === "settings" && <SettingsTab data={data} post={post} reload={load} accent={accent} user={user} onExport={exportExcel} />}
+            <SectionBoundary name={TABS.find((t) => t.key === tab)?.label || "This tab"} resetKey={`${id}:${tab}`}>
+                {tab === "progress" && <ProgressTab data={data} post={post} accent={accent} />}
+                {tab === "insights" && <InsightsTab id={id} accent={accent} />}
+                {tab === "settings" && <SettingsTab data={data} post={post} reload={load} accent={accent} user={user} onExport={exportExcel} />}
+            </SectionBoundary>
         </SurveyShell>
     );
 }
@@ -146,7 +149,7 @@ function ProgressTab({ data, post, accent }) {
                     <thead><tr className="text-[11px] uppercase tracking-wide text-muted-foreground border-b"><th className="text-left font-medium px-4 py-2">Rater</th><th className="text-left font-medium px-4 py-2">Rating</th>{multiForm && <th className="text-left font-medium px-4 py-2">Form</th>}<th className="text-left font-medium px-4 py-2">Status</th>{hasContext && <th className="text-left font-medium px-4 py-2">Shared work</th>}<th className="text-left font-medium px-4 py-2">Progress</th><th className="text-left font-medium px-4 py-2">Last reminder</th><th /></tr></thead>
                     <tbody>
                         {rows.map((a) => {
-                            const st = STATUS[a.status];
+                            const st = STATUS[a.status] || STATUS.pending; // unknown status → never crash the table
                             return (
                                 <tr key={a._id} className="border-b last:border-0 hover:bg-muted/30">
                                     <td className="px-4 py-2"><span className="flex items-center gap-2"><Avatar person={a.rater} size={28} /><span><span className="block text-foreground">{a.rater?.name}</span><span className="block text-[11px] text-muted-foreground">{a.rater?.designation}</span></span></span></td>

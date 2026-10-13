@@ -8,6 +8,7 @@ import Employee from "../models/employeeModel/employee.model";
 import { createAuditLog } from "../services/auditLogService";
 import * as coWork from "../services/survey/coWork";
 import * as routing from "../services/survey/routing";
+import { ensureHealthy } from "../services/survey/repair";
 import ExcelJS from "exceljs";
 
 /**
@@ -24,6 +25,7 @@ const isSuperDev = (u: any) => String(u?.userRole || "").toLowerCase() === "supe
 
 const h = (fn: (req: Request, res: Response) => Promise<any>): RequestHandler => async (req, res) => {
     try {
+        await ensureHealthy(); // schema check + one-time repair (cheap after the first call)
         await fn(req, res);
     } catch (err: any) {
         if (err instanceof svc.SurveyError) { res.status(err.status).json({ success: false, message: err.message, fields: err.fields }); return; }
@@ -156,6 +158,11 @@ router.post("/survey/surveys/:id/status", auth, manager, h(async (req, res) => {
 router.post("/survey/surveys/:id/release", auth, manager, h(async (req, res) => {
     const s = await svc.releaseResults(req.params.id, req.body?.release !== false, me(req));
     res.json({ success: true, message: s.resultsReleased ? "Results released to the people rated" : "Results hidden again", survey: s });
+}));
+router.post("/survey/surveys/bulk", auth, superAdmin, h(async (req, res) => {
+    const action = req.body?.action === "delete" ? "delete" : "cancel";
+    const r = await svc.bulkSurveys(req.body?.ids || [], action, req.body?.confirm || "", me(req));
+    res.json({ success: true, message: `${action === "delete" ? "Deleted" : "Cancelled"} ${r.done} survey(s)${r.failed.length ? ` · ${r.failed.length} failed` : ""}`, ...r });
 }));
 router.post("/survey/surveys/restore-recent", auth, superAdmin, h(async (req, res) => {
     const r = await svc.restoreRecent(Number(req.body?.hours) || 3, me(req));

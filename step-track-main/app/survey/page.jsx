@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSelector } from "react-redux";
-import { Plus, Send, Bell, Download, Users, CheckCircle2, AlarmClock, Activity, ClipboardList, Copy, CalendarClock, MoreHorizontal, Lock, Ban, Undo2, Trash2, History } from "lucide-react";
+import { Plus, Send, Bell, Download, Users, CheckCircle2, AlarmClock, Activity, ClipboardList, Copy, CalendarClock, MoreHorizontal, Lock, Ban, Undo2, Trash2, History, CheckSquare, LayoutGrid, Table2, CopyX, X } from "lucide-react";
 import { toast } from "sonner";
 import { GetCall, PostCall, DeleteCall } from "@/app/assets/apicall";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -32,6 +32,13 @@ export default function SurveyDashboardPage() {
     const [confirm, setConfirm] = useState(null); // { kind: "close" | "cancel" | "delete", survey }
     const [typed, setTyped] = useState("");
     const [restoreHours, setRestoreHours] = useState(3);
+    // Super Admin tools: bulk select, duplicates, table ("data check") view.
+    const [selectMode, setSelectMode] = useState(false);
+    const [selected, setSelected] = useState(() => new Set());
+    const [view, setView] = useState("cards"); // cards | table
+    const [dupOnly, setDupOnly] = useState(false);
+    const [bulk, setBulk] = useState(null); // "cancel" | "delete"
+    const [bulkTyped, setBulkTyped] = useState("");
     // Super Admin (Super / Super Developer): the only roles that see, restore or delete cancelled surveys.
     const isSuperAdmin = ["super", "super developer"].includes(String(user?.userRole || "").toLowerCase());
     const report = useReportDownload();
@@ -44,7 +51,30 @@ export default function SurveyDashboardPage() {
     }, [user?.token]);
     useEffect(() => { load(); }, [load]);
 
-    const shown = useMemo(() => (surveys || []).filter((s) => filter === "all" ? true : filter === "active" ? ["draft", "live"].includes(s.status) : s.status === filter), [surveys, filter]);
+    // Same title + form mode + open dates = probably a repeated launch.
+    const dupKey = (s) => `${String(s.title || "").trim().toLowerCase()}|${s.formMode || "single"}|${String(s.startAt || "").slice(0, 10)}|${String(s.endAt || "").slice(0, 10)}`;
+    const dupCount = useMemo(() => {
+        const m = new Map();
+        for (const s of surveys || []) if (s.status !== "cancelled") m.set(dupKey(s), (m.get(dupKey(s)) || 0) + 1);
+        return m;
+    }, [surveys]);
+    const dupTotal = [...dupCount.values()].filter((n) => n > 1).reduce((a, b) => a + b, 0);
+    const shown = useMemo(() => (surveys || [])
+        .filter((s) => filter === "all" ? true : filter === "active" ? ["draft", "live"].includes(s.status) : s.status === filter)
+        .filter((s) => !dupOnly || (s.status !== "cancelled" && (dupCount.get(dupKey(s)) || 0) > 1))
+        .sort((a, b) => (dupOnly ? dupKey(a).localeCompare(dupKey(b)) || new Date(b.createdAt) - new Date(a.createdAt) : 0)),
+    [surveys, filter, dupOnly, dupCount]);
+    const toggleSel = (id) => setSelected((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    const runBulk = async () => {
+        setBusy("bulk");
+        try {
+            const r = await PostCall("survey/surveys/bulk", { ids: [...selected], action: bulk, confirm: bulkTyped }, user.token, { suppressErrorToast: true });
+            toast.success(r?.data?.message || "Done", r?.data?.failed?.length ? { description: r.data.failed.map((f) => f.message).join(" · ") } : undefined);
+            setBulk(null); setBulkTyped(""); setSelected(new Set()); setSelectMode(false);
+            load();
+        } catch (err) { toast.error(err?.response?.data?.message || "Something went wrong"); }
+        finally { setBusy(null); }
+    };
     const tabCount = useMemo(() => ({
         active: (surveys || []).filter((s) => ["draft", "live"].includes(s.status)).length,
         closed: (surveys || []).filter((s) => s.status === "closed").length,
@@ -113,6 +143,7 @@ export default function SurveyDashboardPage() {
                 <Kpi icon={AlarmClock} label="Overdue" value={kpi.overdue} accent={kpi.overdue ? "#ef4444" : accent} />
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
             <div className="flex gap-1 rounded-xl border bg-muted/40 p-1 w-fit">
                 {[["active", "Active"], ["closed", "Closed"], ...(isSuperAdmin ? [["cancelled", "Cancelled"]] : []), ["all", "All"]].map(([k, l]) => (
                     <button key={k} onClick={() => setFilter(k)} className={`rounded-lg px-3 py-1.5 text-sm font-medium ${filter === k ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`} style={filter === k ? { color: accent } : undefined}>
@@ -120,6 +151,35 @@ export default function SurveyDashboardPage() {
                     </button>
                 ))}
             </div>
+            {isSuperAdmin && (
+                <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                    {dupTotal > 0 && (
+                        <Button size="sm" variant={dupOnly ? "default" : "outline"} onClick={() => { setDupOnly((v) => !v); setFilter("all"); }} className={dupOnly ? "text-white" : ""} style={dupOnly ? { background: "#d97706" } : undefined} title="Surveys with the same title, form and dates — usually repeated launches">
+                            <CopyX className="h-4 w-4 mr-1.5" /> Possible duplicates ({dupTotal})
+                        </Button>
+                    )}
+                    <Button size="sm" variant={selectMode ? "default" : "outline"} onClick={() => { setSelectMode((v) => !v); setSelected(new Set()); }} className={selectMode ? "text-white" : ""} style={selectMode ? { background: accent } : undefined}>
+                        <CheckSquare className="h-4 w-4 mr-1.5" /> {selectMode ? "Done selecting" : "Select"}
+                    </Button>
+                    <div className="flex rounded-lg border p-0.5">
+                        <button type="button" onClick={() => setView("cards")} className={`rounded-md p-1.5 ${view === "cards" ? "bg-muted" : "text-muted-foreground"}`} aria-label="Card view" title="Cards"><LayoutGrid className="h-4 w-4" /></button>
+                        <button type="button" onClick={() => setView("table")} className={`rounded-md p-1.5 ${view === "table" ? "bg-muted" : "text-muted-foreground"}`} aria-label="Table view" title="Data check — every survey with pairs and responses"><Table2 className="h-4 w-4" /></button>
+                    </div>
+                </div>
+            )}
+            </div>
+
+            {isSuperAdmin && selectMode && (
+                <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-card/95 backdrop-blur px-4 py-2 shadow-sm">
+                    <span className="text-sm font-medium text-foreground">{selected.size} selected</span>
+                    <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(shown.map((x) => String(x._id))))}>Select all shown ({shown.length})</Button>
+                    {selected.size > 0 && <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}><X className="h-3.5 w-3.5 mr-1" /> Clear</Button>}
+                    <div className="ml-auto flex gap-2">
+                        <Button size="sm" variant="outline" disabled={!selected.size} onClick={() => { setBulkTyped(""); setBulk("cancel"); }}><Ban className="h-4 w-4 mr-1.5" /> Cancel selected</Button>
+                        <Button size="sm" variant="destructive" disabled={!selected.size} onClick={() => { setBulkTyped(""); setBulk("delete"); }}><Trash2 className="h-4 w-4 mr-1.5" /> Delete permanently</Button>
+                    </div>
+                </div>
+            )}
 
             {/* Bring back recently cancelled surveys in one click */}
             {isSuperAdmin && tabCount.cancelled > 0 && (filter === "cancelled" || filter === "all") && (
@@ -149,14 +209,21 @@ export default function SurveyDashboardPage() {
                     <p className="text-sm text-muted-foreground mt-1">Pick a form, choose who rates whom, and launch.</p>
                     <Button asChild className="mt-4 text-white" style={{ background: accent }}><Link href="/survey/new"><Plus className="h-4 w-4 mr-1.5" /> Launch your first survey</Link></Button>
                 </div>
+            ) : isSuperAdmin && view === "table" ? (
+                <SurveyTable surveys={shown} selectMode={selectMode} selected={selected} toggleSel={toggleSel} dupCount={dupCount} dupKey={dupKey} accent={accent} />
             ) : (
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {shown.map((s) => {
                         const st = STATUS[s.status] || STATUS.draft;
                         const href = s.status === "draft" ? `/survey/new?id=${s._id}` : `/survey/${s._id}`;
                         return (
-                            <div key={s._id} className={`rounded-2xl border bg-card flex flex-col hover:shadow-md transition-shadow ${s.status === "cancelled" ? "opacity-80 border-dashed" : ""}`}>
-                                <Link href={href} className="p-4 flex gap-3 flex-1">
+                            <div key={s._id} className={`relative rounded-2xl border bg-card flex flex-col hover:shadow-md transition-shadow ${s.status === "cancelled" ? "opacity-80 border-dashed" : ""}`}
+                                style={selectMode && selected.has(String(s._id)) ? { boxShadow: `0 0 0 2px ${accent}` } : undefined}>
+                                {selectMode && (
+                                    <input type="checkbox" checked={selected.has(String(s._id))} onChange={() => toggleSel(String(s._id))} aria-label={`Select ${s.title}`}
+                                        className="absolute left-2 top-2 z-10 h-4 w-4 cursor-pointer" />
+                                )}
+                                <Link href={href} className="p-4 flex gap-3 flex-1" onClick={(e) => { if (selectMode) { e.preventDefault(); toggleSel(String(s._id)); } }}>
                                     <Ring percent={s.counts.completion} size={56} stroke={6} color={s.counts.completion === 100 ? "#10b981" : accent} />
                                     <div className="min-w-0 flex-1">
                                         <div className="flex items-start justify-between gap-2">
@@ -170,6 +237,8 @@ export default function SurveyDashboardPage() {
                                             <span><b className="text-foreground">{s.counts.pending + s.counts.in_progress}</b> pending</span>
                                             {s.overdue > 0 && <span className="text-red-600 dark:text-red-400 font-medium">{s.overdue} overdue</span>}
                                             {s.resultsReleased && <span className="text-emerald-600 dark:text-emerald-400 font-medium">results released</span>}
+                                            {s.status !== "cancelled" && (dupCount.get(dupKey(s)) || 0) > 1 && <span className="font-medium text-amber-700 dark:text-amber-300">duplicate ×{dupCount.get(dupKey(s))}</span>}
+                                            {typeof s.responses === "number" && s.responses > 0 && <span><b className="text-foreground">{s.responses}</b> responses</span>}
                                             {s.status === "cancelled" && <span className="text-muted-foreground">cancelled {fmtDate(s.cancelledAt || s.updatedAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>}
                                         </div>
                                     </div>
@@ -203,6 +272,37 @@ export default function SurveyDashboardPage() {
                     })}
                 </div>
             )}
+            <Dialog open={!!bulk} onOpenChange={(o) => { if (!o && !busy) { setBulk(null); setBulkTyped(""); } }}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className={bulk === "delete" ? "text-red-600" : ""}>{bulk === "delete" ? `Delete ${selected.size} survey(s) permanently?` : `Cancel ${selected.size} survey(s)?`}</DialogTitle>
+                        <DialogDescription>
+                            {bulk === "delete"
+                                ? <>Removes the selected surveys with all their pairs (including drafts) and responses. Other surveys aren&apos;t affected. <b>This can&apos;t be undone.</b></>
+                                : "Raters stop seeing them and no reminders are sent. Nothing is deleted — you can restore them from the Cancelled tab."}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <ul className="max-h-40 overflow-y-auto rounded-lg border divide-y text-xs">
+                        {(surveys || []).filter((x) => selected.has(String(x._id))).map((x) => (
+                            <li key={x._id} className="flex justify-between gap-2 px-3 py-1.5"><span className="truncate text-foreground">{x.title}</span><span className="shrink-0 text-muted-foreground">{x.status} · {x.counts?.total || 0} pairs · {x.responses || 0} resp.</span></li>
+                        ))}
+                    </ul>
+                    {bulk === "delete" && (
+                        <label className="block space-y-1.5">
+                            <span className="text-xs text-muted-foreground">Type <b className="font-mono text-foreground">DELETE {selected.size}</b> to confirm:</span>
+                            <Input value={bulkTyped} onChange={(e) => setBulkTyped(e.target.value)} autoFocus placeholder={`DELETE ${selected.size}`} />
+                        </label>
+                    )}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => { setBulk(null); setBulkTyped(""); }} disabled={!!busy}>Keep them</Button>
+                        <Button onClick={runBulk} variant={bulk === "delete" ? "destructive" : "default"} className={bulk === "delete" ? "" : "text-white"} style={bulk === "delete" ? undefined : { background: accent }}
+                            disabled={!!busy || (bulk === "delete" && bulkTyped.trim().toUpperCase() !== `DELETE ${selected.size}`)}>
+                            {busy === "bulk" ? "Working…" : bulk === "delete" ? "Delete permanently" : "Cancel surveys"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
             <Dialog open={!!confirm} onOpenChange={(o) => { if (!o && !busy) { setConfirm(null); setTyped(""); } }}>
                 <DialogContent className="max-w-md">
                     {confirm && (
@@ -251,6 +351,56 @@ function Kpi({ icon: Icon, label, value, accent }) {
                 <span className="h-8 w-8 rounded-lg flex items-center justify-center" style={{ background: `color-mix(in srgb, ${accent} 14%, transparent)`, color: accent }}><Icon className="h-4 w-4" /></span>
             </div>
             <p className="mt-2 text-2xl font-bold text-foreground tabular-nums">{value}</p>
+        </div>
+    );
+}
+
+/** Super Admin "data check": every survey with its real numbers, sortable. */
+function SurveyTable({ surveys, selectMode, selected, toggleSel, dupCount, dupKey, accent }) {
+    const [sort, setSort] = useState({ k: "createdAt", dir: -1 });
+    const val = (s, k) => k === "pairs" ? s.counts?.total || 0 : k === "submitted" ? s.counts?.submitted || 0 : k === "pending" ? (s.counts?.pending || 0) + (s.counts?.in_progress || 0) : k === "responses" ? s.responses || 0 : k === "title" ? String(s.title || "").toLowerCase() : k === "status" ? s.status : new Date(s[k] || 0).getTime();
+    const rows = [...surveys].sort((a, b) => { const x = val(a, sort.k), y = val(b, sort.k); return (x > y ? 1 : x < y ? -1 : 0) * sort.dir; });
+    const H = ({ k, children, right }) => (
+        <th className={`px-3 py-2 font-medium cursor-pointer select-none whitespace-nowrap ${right ? "text-right" : "text-left"}`} onClick={() => setSort((x) => ({ k, dir: x.k === k ? -x.dir : -1 }))}>
+            {children}{sort.k === k ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
+        </th>
+    );
+    const d = (v) => (v ? fmtDate(v, { day: "numeric", month: "short", year: "2-digit" }) : "—");
+    return (
+        <div className="rounded-2xl border bg-card overflow-x-auto">
+            <table className="w-full text-sm">
+                <thead className="bg-muted/50 text-[11px] uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                        {selectMode && <th className="w-8 px-3" />}
+                        <H k="title">Survey</H><H k="status">Status</H><H k="createdAt">Created</H><H k="launchedAt">Launched</H><H k="endAt">Closes</H>
+                        <H k="pairs" right>Pairs</H><H k="submitted" right>Submitted</H><H k="pending" right>Pending</H><H k="responses" right>Responses</H>
+                    </tr>
+                </thead>
+                <tbody className="divide-y">
+                    {rows.map((s) => {
+                        const href = s.status === "draft" ? `/survey/new?id=${s._id}` : `/survey/${s._id}`;
+                        const dup = s.status !== "cancelled" && (dupCount.get(dupKey(s)) || 0) > 1;
+                        return (
+                            <tr key={s._id} className="hover:bg-muted/30">
+                                {selectMode && <td className="px-3"><input type="checkbox" checked={selected.has(String(s._id))} onChange={() => toggleSel(String(s._id))} aria-label={`Select ${s.title}`} /></td>}
+                                <td className="px-3 py-2 min-w-[240px]">
+                                    <Link href={href} className="font-medium text-foreground hover:underline">{s.title}</Link>
+                                    <span className="block text-[11px] text-muted-foreground">{s.formName}{s.ratingPeriod?.label ? ` · ${s.ratingPeriod.label}` : ""}{dup ? <b className="ml-1 text-amber-700 dark:text-amber-300">· duplicate</b> : null}</span>
+                                </td>
+                                <td className="px-3 py-2 capitalize text-foreground">{s.status}</td>
+                                <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{d(s.createdAt)}</td>
+                                <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{d(s.launchedAt)}</td>
+                                <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{d(s.endAt)}</td>
+                                <td className="px-3 py-2 text-right tabular-nums">{s.counts?.total || 0}</td>
+                                <td className="px-3 py-2 text-right tabular-nums" style={{ color: s.counts?.submitted ? accent : undefined }}>{s.counts?.submitted || 0}</td>
+                                <td className="px-3 py-2 text-right tabular-nums">{(s.counts?.pending || 0) + (s.counts?.in_progress || 0)}</td>
+                                <td className="px-3 py-2 text-right tabular-nums font-semibold">{s.responses || 0}</td>
+                            </tr>
+                        );
+                    })}
+                    {!rows.length && <tr><td colSpan={selectMode ? 10 : 9} className="py-10 text-center text-muted-foreground">No surveys.</td></tr>}
+                </tbody>
+            </table>
         </div>
     );
 }

@@ -10,6 +10,7 @@ import { SYSTEM_TEMPLATES } from "./seed";
 import { cleanAnswers, progressOf, validateSubmission, sanitizeTemplate, checkPairs, computeInsights, questionsOf, Answers, LOW_SAMPLE } from "./logic";
 import { parsePeriod, periodLabel, summariesFor, toContext, CoWorkError } from "./coWork";
 import { resolvePairs } from "./routing";
+import { ensureHealthy } from "./repair";
 
 /**
  * 360° Survey service. Anonymity rules:
@@ -295,12 +296,14 @@ export async function listSurveys(status?: string, user?: any) {
     if (!isSuperAdmin(user)) q.status = status && status !== "all" && status !== "cancelled" ? status : status === "cancelled" ? "__none__" : { $ne: "cancelled" };
     const surveys: any[] = await Survey.find(q).select("-templateSnapshot -formSnapshots").populate("createdBy", "firstName lastName").sort({ status: 1, endAt: 1, createdAt: -1 }).limit(300).lean();
     const c = await counts(surveys.map((s) => s._id));
+    const resp = new Map(((await SurveyResponse.aggregate([{ $match: { surveyId: { $in: surveys.map((x) => x._id) } } }, { $group: { _id: "$surveyId", n: { $sum: 1 } } }])) as any[]).map((r) => [String(r._id), r.n]));
     const tplNames = new Map(((await SurveyTemplate.find({ _id: { $in: surveys.map((s) => s.templateId) } }).select("name").lean()) as any[]).map((t) => [String(t._id), t.name]));
     const now = Date.now();
     return surveys.map((s) => {
         const cc = c.get(String(s._id)) || { total: 0, pending: 0, in_progress: 0, submitted: 0, excused: 0, completion: 0 };
         return {
             ...s,
+            responses: resp.get(String(s._id)) || 0,
             formName: s.formMode === "auto" ? `Automatic by designation${s.formTemplateIds?.length ? ` · ${s.formTemplateIds.length} form${s.formTemplateIds.length === 1 ? "" : "s"}` : ""}` : tplNames.get(String(s.templateId)) || "",
             counts: cc,
             overdue: s.status === "live" && new Date(s.endAt).getTime() < now ? cc.pending + cc.in_progress : 0,
@@ -412,8 +415,10 @@ export async function setPairs(id: string, pairs: any[], actor: any) {
     const have = new Map(existing.map((a) => [`${a.raterId}|${a.subjectId}`, a]));
 
     // Remove pairs no longer wanted — never a submitted one (its response is already anonymous).
-    const toRemove = existing.filter((a) => !want.has(`${a.raterId}|${a.subjectId}`) && a.status !== "submitted");
-    const keptSubmitted = existing.filter((a) => !want.has(`${a.raterId}|${a.subjectId}`) && a.status === "submitted").length;
+    // Never drop a submitted pair (its response is already anonymous), and on a live survey never drop one a rater has started.
+    const keep = (a: any) => a.status === "submitted" || (s.status === "live" && a.status === "in_progress");
+    const toRemove = existing.filter((a) => !want.has(`${a.raterId}|${a.subjectId}`) && !keep(a));
+    const keptSubmitted = existing.filter((a) => !want.has(`${a.raterId}|${a.subjectId}`) && keep(a)).length;
     if (toRemove.length) await SurveyAssignment.deleteMany({ _id: { $in: toRemove.map((a) => a._id) } });
 
     const toAdd = valid.filter((p) => !have.has(`${p.raterId}|${p.subjectId}`));
@@ -421,7 +426,7 @@ export async function setPairs(id: string, pairs: any[], actor: any) {
         await SurveyAssignment.insertMany(toAdd.map((p) => ({
             surveyId: s._id, raterId: p.raterId, subjectId: p.subjectId,
             rater: snapPerson(byId.get(p.raterId)), subject: snapPerson(byId.get(p.subjectId)),
-        })), { ordered: false }).catch((e) => { if (e?.code !== 11000 && !e?.writeErrors) throw e; });
+        })), { ordered: false, throwOnValidationError: true } as any).catch((e) => { if (e?.code !== 11000 && !e?.writeErrors) throw e; });
     }
     await applyForms(s, manual);
     if (s.status === "live" && s.formMode === "auto") {
@@ -624,11 +629,11 @@ export async function restoreRecent(hours: number, actor: any) {
  * Super Admin only: remove a survey and EVERYTHING belonging to it —
  * its pairs (incl. drafts) and its anonymous responses. Other surveys are untouched.
  */
-export async function deleteSurveyPermanently(id: string, confirmTitle: string, actor: any) {
+export async function deleteSurveyPermanently(id: string, confirmTitle: string, actor: any, opts: { confirmed?: boolean } = {}) {
     if (!isSuperAdmin(actor)) throw new SurveyError("Only a Super Admin can delete a survey permanently.", 403);
     const s: any = await Survey.findById(oid(id)).select("title status").lean();
     if (!s) throw new SurveyError("Survey not found.", 404);
-    if (String(confirmTitle || "").trim() !== String(s.title).trim()) throw new SurveyError("Type the survey title exactly to confirm.", 400, { confirm: "Mismatch" });
+    if (!opts.confirmed && String(confirmTitle || "").trim() !== String(s.title).trim()) throw new SurveyError("Type the survey title exactly to confirm.", 400, { confirm: "Mismatch" });
     const [responses, assignments] = await Promise.all([
         SurveyResponse.deleteMany({ surveyId: s._id }),
         SurveyAssignment.deleteMany({ surveyId: s._id }),
@@ -877,6 +882,7 @@ export async function myResults(userId: string) {
 // Cron: reminders + auto-close
 // ═══════════════════════════════════════════════════════════════════════
 export async function runSurveyCron(): Promise<{ reminded: number; closed: number }> {
+    await ensureHealthy();
     const now = moment.tz(IST);
     let reminded = 0, closed = 0;
     const live: any[] = await Survey.find({ status: "live" }).lean();
@@ -907,4 +913,26 @@ export async function runSurveyCron(): Promise<{ reminded: number; closed: numbe
         reminded += raters.length;
     }
     return { reminded, closed };
+}
+
+/**
+ * Super Admin bulk actions (e.g. clearing duplicate launches).
+ * delete needs the typed confirmation "DELETE <count>".
+ */
+export async function bulkSurveys(ids: string[], action: "cancel" | "delete", confirm: string, actor: any) {
+    if (!isSuperAdmin(actor)) throw new SurveyError("Only a Super Admin can do this.", 403);
+    const list = [...new Set((ids || []).map(String))].filter((x) => mongoose.isValidObjectId(x)).slice(0, 200);
+    if (!list.length) throw new SurveyError("Select at least one survey.", 400);
+    if (action === "delete" && String(confirm || "").trim().toUpperCase() !== `DELETE ${list.length}`) {
+        throw new SurveyError(`Type DELETE ${list.length} to confirm.`, 400, { confirm: "Mismatch" });
+    }
+    const done: string[] = [], failed: { id: string; message: string }[] = [];
+    for (const id of list) {
+        try {
+            if (action === "delete") await deleteSurveyPermanently(id, "", actor, { confirmed: true });
+            else await setStatus(id, "cancelled", actor);
+            done.push(id);
+        } catch (e: any) { failed.push({ id, message: e?.message || "Failed" }); }
+    }
+    return { action, done: done.length, failed };
 }

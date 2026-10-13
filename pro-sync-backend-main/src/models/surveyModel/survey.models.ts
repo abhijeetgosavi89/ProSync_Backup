@@ -134,6 +134,8 @@ const surveyAssignmentSchema = new Schema(
         subjectId: { ...ref(EMP), required: true },
         rater: personSnap,
         subject: personSnap,
+        // ⚠️ Required by submit/claim, reminders, counts and the UI. Never remove — see assertSurveySchema().
+        status: { type: String, enum: ["pending", "in_progress", "submitted", "excused"], default: "pending" },
         /** The form this rater fills about this subject. */
         templateId: ref("SurveyTemplate"),
         formName: { type: String, trim: true },

@@ -82,6 +82,29 @@ export default function SurveyFormPage() {
     const firstMissing = required.find((q) => !isAnswered(q, answers[q.key]));
     const editable = !!data?.open;
 
+    /**
+     * The server says this pair is no longer open (submitted elsewhere, excused or closed):
+     * reload it and show the right screen instead of an error.
+     */
+    const recheck = useCallback(async (fallbackMessage) => {
+        clearTimeout(saveTimer.current);
+        dirty.current = false;
+        try {
+            const r = await GetCall(`survey/my/${assignmentId}`, null, user.token, { suppressErrorToast: true, silent: true });
+            const d = r?.data;
+            if (d) setData(d);
+            if (d?.assignment?.status === "submitted") {
+                try { localStorage.removeItem(localKey(assignmentId)); } catch { /* ignore */ }
+                setConfirmOpen(false);
+                setStep("submitted");
+                toast.info("This feedback was already submitted", { description: "Your answers are saved anonymously — nothing more to do here." });
+                return true;
+            }
+        } catch { /* fall through */ }
+        toast.error(fallbackMessage || "This survey is closed for answers.");
+        return false;
+    }, [assignmentId, user?.token]);
+
     // ── Autosave (debounced) with local backup ──
     const save = useCallback(async (payload) => {
         if (!editable) return false;
@@ -96,11 +119,11 @@ export default function SurveyFormPage() {
             surveyChanged();
             return true;
         } catch (err) {
-            if (err?.response?.status === 409) { setSaveState("idle"); toast.error(err.response.data?.message || "This survey is closed."); return false; }
+            if (err?.response?.status === 409) { setSaveState("idle"); await recheck(err.response.data?.message); return false; }
             setSaveState("offline");
             return false;
         }
-    }, [assignmentId, editable, user?.token]);
+    }, [assignmentId, editable, user?.token, recheck]);
 
     const change = (key, patch) => {
         if (!editable) return;
@@ -144,7 +167,10 @@ export default function SurveyFormPage() {
         router.push("/survey/my");
     };
 
+    const submitting_ = useRef(false);
     const submit = async () => {
+        if (submitting_.current) return; // ignore double clicks
+        submitting_.current = true;
         setSubmitting(true);
         clearTimeout(saveTimer.current);
         try {
@@ -158,9 +184,10 @@ export default function SurveyFormPage() {
         } catch (err) {
             const d = err?.response?.data;
             setConfirmOpen(false);
+            if (err?.response?.status === 409) { await recheck(d?.message); return; }
             if (d?.fields) { setFieldErrors(d.fields); setStep("review"); }
             toast.error(d?.message || "Couldn't submit — please try again.");
-        } finally { setSubmitting(false); }
+        } finally { setSubmitting(false); submitting_.current = false; }
     };
 
     // ── Render ──

@@ -92,9 +92,16 @@ function NewSurveyPage() {
     const tpl = auto ? null : templates?.find((t) => String(t._id) === String(form.templateId));
     const label = periodLabel(period.from, period.to);
     // Suggested title follows the form + period until the manager types their own.
+    // …and when the survey has a single rater, their name is added so you can tell whose survey it is.
+    const soloRater = useMemo(() => {
+        const ids = [...new Set(pairs.map((p) => p.raterId))];
+        if (ids.length !== 1) return "";
+        const e = empById.get(ids[0]);
+        return e ? `${e.firstName || ""} ${e.lastName || ""}`.trim() : "";
+    }, [pairs, empById]);
     useEffect(() => {
-        if ((auto || tpl) && (titleAuto || !form.title) && !periodError(period)) setForm((f) => ({ ...f, title: `${auto ? "360° Feedback" : tpl.name} — ${label}` }));
-    }, [tpl, label, auto]); // eslint-disable-line react-hooks/exhaustive-deps
+        if ((auto || tpl) && (titleAuto || !form.title) && !periodError(period)) setForm((f) => ({ ...f, title: `${auto ? "360° Feedback" : tpl.name} — ${label}${soloRater ? ` · ${soloRater}` : ""}` }));
+    }, [tpl, label, auto, soloRater]); // eslint-disable-line react-hooks/exhaustive-deps
     // Which form each pair gets (auto mode) — resolved by the server from designations.
     const resolver = useFormResolver(user?.token, auto);
     useEffect(() => { if (auto) resolver.request(pairs); }, [auto, pairs]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -130,7 +137,20 @@ function NewSurveyPage() {
                 await PatchCall(`survey/surveys/${id}`, { ...form, ratingPeriod }, user.token, { suppressErrorToast: true });
                 const r = await PutCall(`survey/surveys/${id}/pairs`, { pairs }, user.token, { suppressErrorToast: true });
                 rejected = (r.data.rejected || []).filter((x) => !["missing", "duplicate"].includes(x.reason));
-                if (rejected.length && !silent) toast.warning(`${rejected.length} pair(s) skipped`, { description: [...new Set(rejected.map((x) => x.reason))].join(", ") });
+                // Pairs already rated for an overlapping period elsewhere: drop them here too so the screen matches the server.
+                const periodDup = rejected.filter((x) => String(x.reason).startsWith("already rates"));
+                if (periodDup.length) {
+                    const drop = new Set(periodDup.map((x) => `${x.raterId}|${x.subjectId}`));
+                    setPairs((ps) => ps.filter((p) => !drop.has(`${p.raterId}|${p.subjectId}`)));
+                    const nm = (id) => { const e = empById.get(String(id)); return e ? `${e.firstName || ""} ${e.lastName || ""}`.trim() : "Someone"; };
+                    toast.warning(`${periodDup.length} pair(s) removed — one rating per person per period`, {
+                        description: periodDup.slice(0, 4).map((x) => `${nm(x.raterId)} → ${nm(x.subjectId)}: ${x.reason}`).join(" · ") + (periodDup.length > 4 ? ` · +${periodDup.length - 4} more` : ""),
+                        duration: 9000,
+                    });
+                }
+                const other = rejected.filter((x) => !String(x.reason).startsWith("already rates"));
+                if (other.length && !silent) toast.warning(`${other.length} pair(s) skipped`, { description: [...new Set(other.map((x) => x.reason))].join(", ") });
+                rejected = other;
             }
             if (!silent) toast.success("Draft saved");
             return { id, rejected };

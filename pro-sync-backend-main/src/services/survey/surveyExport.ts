@@ -50,6 +50,8 @@ export interface SurveyExportInput {
     prefix?: string;
     /** Include the survey-wide sheets (Participation, Shared Work). Default true. */
     surveyWide?: boolean;
+    /** Export with names: raterId → name, adds a "Rater" column to Responses. */
+    raterNames?: Map<string, string>;
 }
 
 export function buildSurveyWorkbook(input: SurveyExportInput) {
@@ -194,6 +196,7 @@ export function buildSurveyWorkbook(input: SurveyExportInput) {
     const rs = wb.addWorksheet(`${pfx}Responses`, { views: [{ state: "frozen", xSplit: 2, ySplit: 1 }] });
     const allQs = questionsOf(tpl);
     const rsCols: any[] = [
+        ...(input.raterNames ? [{ header: "Rater", key: "rater", width: 24 }] : []),
         { header: "Person rated", key: "person", width: 24 }, { header: "Designation", key: "designation", width: 18 },
         { header: "Submitted (day)", key: "day", width: 14 }, { header: "Score", key: "score", width: 9 },
     ];
@@ -209,6 +212,7 @@ export function buildSurveyWorkbook(input: SurveyExportInput) {
     for (const resp of shuffle(input.responses.filter((r) => peopleIds.has(String(r.subjectId))))) {
         const subj = subjects.get(String(resp.subjectId));
         const row: any = { person: subj?.name || "—", designation: subj?.designation || "", day: fmtDate(resp.submittedOn), score: responseScore(tpl, resp.answers) };
+        if (input.raterNames) row.rater = input.raterNames.get(String((resp as any).raterId || "")) || "(not linked)";
         for (const q of allQs) {
             const a = resp.answers[q.key];
             if (!a) continue;

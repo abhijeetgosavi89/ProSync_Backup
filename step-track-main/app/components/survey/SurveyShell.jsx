@@ -3,14 +3,16 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, FileText, ShieldCheck, Lock, ClipboardList, Route } from "lucide-react";
+import { LayoutDashboard, FileText, ShieldCheck, Lock, ClipboardList, Route, Inbox, BarChart3 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccent, useSurveyMe } from "./surveyUi";
 
 const TABS = [
     { href: "/survey", label: "Surveys", icon: LayoutDashboard, match: (p) => p === "/survey" || /^\/survey\/(new|[0-9a-f]{24})/.test(p) },
+    { href: "/survey/results", label: "Results", icon: BarChart3, match: (p) => p.startsWith("/survey/results") },
     { href: "/survey/templates", label: "Forms", icon: FileText, match: (p) => p.startsWith("/survey/templates") },
     { href: "/survey/routing", label: "Form routing", icon: Route, match: (p) => p.startsWith("/survey/routing") },
+    { href: "/survey/admin", label: "Submissions", icon: Inbox, superDev: true, match: (p) => p.startsWith("/survey/admin") },
     { href: "/survey/access", label: "Access", icon: ShieldCheck, superDev: true, match: (p) => p.startsWith("/survey/access") },
 ];
 
@@ -29,7 +31,7 @@ export default function SurveyShell({ title, subtitle, actions, children, superD
                     <Lock className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
                     <h2 className="text-lg font-semibold text-foreground">{superDevOnly ? "Super Developer only" : "360° Survey management"}</h2>
                     <p className="text-sm text-muted-foreground mt-2">
-                        {superDevOnly ? "Only the Super Developer can decide who manages surveys." : "Ask the Super Developer for access to create and launch surveys."}
+                        {superDevOnly ? "Only the Super Developer can open this page." : "Ask the Super Developer for access to create and launch surveys."}
                     </p>
                     <Link href="/survey/my" className="inline-flex items-center gap-1.5 mt-4 text-sm font-medium hover:underline" style={{ color: accent }}><ClipboardList className="h-4 w-4" /> Go to my surveys</Link>
                 </div>

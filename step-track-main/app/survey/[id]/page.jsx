@@ -19,6 +19,7 @@ import SurveyShell from "@/app/components/survey/SurveyShell";
 import { Avatar, Ring, useAccent, fmtDate, daysLeftLabel, scoreColor } from "@/app/components/survey/surveyUi";
 import { AssignmentTasksDrawer } from "@/app/components/survey/coWorkUi";
 import SectionBoundary from "@/app/components/SectionBoundary";
+import AnswersSheet from "@/app/components/survey/AnswersSheet";
 
 const TABS = [
     { key: "progress", label: "Progress", icon: Users },
@@ -58,6 +59,8 @@ export default function SurveyDetailPage() {
         } catch (err) { toast.error(err?.response?.data?.message || "Something went wrong"); return null; }
     };
     const exportExcel = () => report.download({ endpoint: `survey/surveys/${id}/export`, filename: `360_${(data?.survey?.title || "Survey").replace(/[^\w\- ]+/g, "").replace(/\s+/g, "_")}.xlsx`, label: "360° Survey" });
+    // Survey managers: same workbook with a "Rater" column on Responses.
+    const exportWithNames = () => report.download({ endpoint: `survey/surveys/${id}/export?withNames=1`, filename: `360_${(data?.survey?.title || "Survey").replace(/[^\w\- ]+/g, "").replace(/\s+/g, "_")}_with_names.xlsx`, label: "360° Survey (with names)" });
 
     if (!data) return <SurveyShell title="Survey"><Skeleton className="h-[60vh] rounded-2xl" /></SurveyShell>;
     const s = data.survey, c = { total: 0, pending: 0, in_progress: 0, submitted: 0, excused: 0, completion: 0, ...(data.counts || {}) };
@@ -71,6 +74,7 @@ export default function SurveyDetailPage() {
                 <>
                     {live && <Button variant="outline" onClick={() => post(`surveys/${id}/remind`, {}, "Reminders sent")}><Bell className="h-4 w-4 mr-1.5" /> Remind pending</Button>}
                     <Button onClick={exportExcel} disabled={report.isRunning} className="text-white" style={{ background: accent }}><Download className="h-4 w-4 mr-1.5" /> {report.isRunning ? "Preparing…" : "Export Excel"}</Button>
+                    {<Button variant="outline" onClick={exportWithNames} disabled={report.isRunning} title="Includes who wrote each response"><Download className="h-4 w-4 mr-1.5" /> Excel with names</Button>}
                 </>
             }
         >
@@ -119,6 +123,7 @@ function ProgressTab({ data, post, accent }) {
     const [filter, setFilter] = useState("all");
     const [q, setQ] = useState("");
     const [tasksFor, setTasksFor] = useState(null);
+    const [viewForm, setViewForm] = useState(null);
     const live = data.survey.status === "live";
     const hasContext = data.assignments.some((a) => a.context?.computedAt);
     const multiForm = data.survey.formMode === "auto";
@@ -174,6 +179,7 @@ function ProgressTab({ data, post, accent }) {
                                     <td className="px-4 py-2 w-40">{a.status === "submitted" ? <span className="text-[11px] text-muted-foreground">{fmtDate(a.submittedAt)}</span> : <span className="flex items-center gap-2"><span className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${a.progress}%`, background: accent }} /></span><span className="text-[11px] tabular-nums text-muted-foreground">{a.progress}%</span></span>}</td>
                                     <td className="px-4 py-2 text-[11px] text-muted-foreground">{a.lastRemindedAt ? new Date(a.lastRemindedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"}</td>
                                     <td className="px-4 py-2 text-right whitespace-nowrap">
+                                        {a.status === "submitted" && <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setViewForm(String(a._id))}><Eye className="h-3.5 w-3.5 mr-1" /> View form</Button>}
                                         {live && ["pending", "in_progress"].includes(a.status) && <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => post(`surveys/${data.survey._id}/remind`, { assignmentIds: [a._id] }, "Reminder sent")}><Bell className="h-3.5 w-3.5 mr-1" /> Remind</Button>}
                                         {a.status !== "submitted" && <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => post(`assignments/${a._id}/excuse`, { excused: a.status !== "excused" }, "Updated")}>{a.status === "excused" ? "Include" : "Excuse"}</Button>}
                                     </td>
@@ -184,6 +190,7 @@ function ProgressTab({ data, post, accent }) {
                     </tbody>
                 </table>
             </div>
+            <AnswersSheet id={viewForm} onClose={() => setViewForm(null)} />
             <AssignmentTasksDrawer assignmentId={tasksFor} onClose={() => setTasksFor(null)} accent={accent} />
         </section>
     );

@@ -111,9 +111,7 @@ const AddLeaveModel = ({ isOpen, onClose, employee, reLoad }) => {
     { label: "Maternity", key: "Maternity" },
     { label: "Emergency", key: "Emergency" },
     { label: "Casual", key: "Casual" },
-    { label: "Short Leave (1h)", key: "Short Leave (1h)" },
-    { label: "Short Leave (2h)", key: "Short Leave (2h)" },
-    { label: "Half Day", key: "Half Day" },
+    // Half day / short leave are chosen under "Duration", not as a reason.
   ];
 
   function capitalizeFirstLetter(val) {

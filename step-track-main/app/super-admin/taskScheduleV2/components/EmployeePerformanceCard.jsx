@@ -34,12 +34,17 @@ import { isAfter, isWithinInterval, startOfWeek, endOfWeek, subWeeks, format, pa
  * 👤 EmployeePerformanceCard - Individual employee performance metrics
  * Migrated to shadcn/ui and date-fns
  */
-export default function EmployeePerformanceCard({ employee, tasks = [], showDetailedView = false }) {
+/**
+ * `stats` (optional): precomputed numbers from GET /quality/employees — when given, the card shows
+ * exactly the server's numbers (same as the Quality exports) instead of computing from `tasks`.
+ */
+export default function EmployeePerformanceCard({ employee, tasks = [], showDetailedView = false, stats = null }) {
     // const darkMode = useSelector((state) => state.user.darkMode);
     const [isModalOpen, setIsModalOpen] = useState(false);
 
     // Calculate performance metrics
     const performance = useMemo(() => {
+        if (stats) return fromServerStats(stats);
         const flatTasks = Array.isArray(tasks) ? tasks.flatMap((t) => t.tasks || [t]) : [];
         const empId = employee?._id || employee?.id;
 
@@ -57,7 +62,8 @@ export default function EmployeePerformanceCard({ employee, tasks = [], showDeta
 
         flatTasks.forEach((task) => {
             if (task.employee && Array.isArray(task.employee)) {
-                const empMatch = task.employee.find((e) => e._id === empId || e.initial === employee?.initial);
+                // Match by id only — two people can share initials. Initials only when there is no id at all.
+                const empMatch = task.employee.find((e) => (empId ? String(e._id) === String(empId) : e.initial === employee?.initial));
 
                 if (empMatch) {
                     // Check if total logged hours on this task is > 0
@@ -72,11 +78,14 @@ export default function EmployeePerformanceCard({ employee, tasks = [], showDeta
                     if (taskHours > 0) {
                         tasksAssigned++;
 
-                        if (task.draftingStatus === "Completed") {
+                        if (task.draftingStatus === "Completed" || task.draftingStatus === "Delivered" || task.isTaskDelivered) {
                             tasksCompleted++;
-                            if (task.dueDate && task.deliveryDate) {
-                                const due = new Date(task.dueDate);
-                                const delivered = new Date(task.deliveryDate);
+                            // Field names on tasks: dueDateByClient + taskDeliveryDate (completedAt as fallback).
+                            const dueRaw = task.dueDateByClient || task.dueDate;
+                            const deliveredRaw = task.taskDeliveryDate || task.completedAt || task.deliveryDate;
+                            if (dueRaw && deliveredRaw) {
+                                const due = new Date(dueRaw);
+                                const delivered = new Date(deliveredRaw);
                                 // delivered <= due means not after
                                 if (!isAfter(delivered, due)) {
                                     onTimeDeliveries++;
@@ -196,7 +205,7 @@ export default function EmployeePerformanceCard({ employee, tasks = [], showDeta
             difficultyCounts,
             roleCounts,
         };
-    }, [employee, tasks]);
+    }, [employee, tasks, stats]);
 
     const getScoreColor = (score) => {
         if (score >= 80) return "text-emerald-600";
@@ -471,4 +480,35 @@ export default function EmployeePerformanceCard({ employee, tasks = [], showDeta
             </DialogContent>
         </Dialog>
     );
+}
+
+/** Server stats → the shape this card renders (badges use the same rules as the local calculation). */
+function fromServerStats(s) {
+    const tasksAssigned = s.tasksWorked || 0;
+    const totalHours = s.totalHours || 0;
+    const completionRate = s.completionRate ?? 0;
+    const onTimeRate = s.onTimeRate ?? 0;
+    const badges = [];
+    if ((s.errors || 0) === 0 && tasksAssigned > 3) badges.push({ icon: Star, label: "Zero Errors", color: "text-yellow-500" });
+    if ((s.onTimeRate ?? 0) >= 90 && (s.tasksCompleted || 0) > 2) badges.push({ icon: Clock, label: "On Time", color: "text-green-500" });
+    if (completionRate >= 90) badges.push({ icon: Target, label: "High Completion", color: "text-blue-500" });
+    if (totalHours > 50) badges.push({ icon: Zap, label: "High Output", color: "text-purple-500" });
+    return {
+        tasksAssigned,
+        tasksCompleted: s.tasksCompleted || 0,
+        totalHours,
+        totalQCHours: s.qcHours || 0,
+        totalErrors: s.errors || 0,
+        completionRate,
+        errorRate: tasksAssigned ? ((s.errors || 0) / tasksAssigned) * 100 : 0,
+        qcRatio: totalHours ? ((s.qcHours || 0) / totalHours) * 100 : 0,
+        avgHoursPerTask: s.avgHoursPerTask || 0,
+        onTimeRate,
+        score: s.score || 0,
+        badges,
+        taskTypes: (s.orderTypes || []).map((o) => ({ type: o.name, count: o.count })),
+        weeklyData: (s.weekly || []).slice(-6).map((w) => ({ week: format(new Date(w.week), "MMM d"), hours: w.hours, qcHours: 0 })),
+        difficultyCounts: s.difficulty || { Easy: 0, Moderate: 0, Complex: 0 },
+        roleCounts: s.roles || [],
+    };
 }

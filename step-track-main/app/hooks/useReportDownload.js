@@ -119,7 +119,7 @@ export function useReportDownload() {
    * @param {string} [args.label]    Human name used in toasts.
    */
   const download = useCallback(
-    async ({ endpoint, params = {}, filename, period = "month", label = "Report" }) => {
+    async ({ endpoint, params = {}, filename, period = "month", label = "Report", method = "get", data }) => {
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -140,8 +140,12 @@ export function useReportDownload() {
         const base = process.env.NEXT_PUBLIC_API_BASE_URL;
         const normalisedBase = base?.endsWith("/") ? base.slice(0, -1) : base;
 
-        const response = await axios.get(`${normalisedBase}/${endpoint.replace(/^\//, "")}`, {
+        // GET by default; POST when the report needs a body (e.g. a list of employees).
+        const response = await axios.request({
+          method,
+          url: `${normalisedBase}/${endpoint.replace(/^\//, "")}`,
           params,
+          ...(data !== undefined ? { data } : {}),
           headers: { Authorization: `Bearer ${user?.token}` },
           responseType: "blob",
           timeout: REPORT_TIMEOUT_MS,

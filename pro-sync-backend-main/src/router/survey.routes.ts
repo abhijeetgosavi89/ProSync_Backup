@@ -9,6 +9,8 @@ import { createAuditLog } from "../services/auditLogService";
 import * as coWork from "../services/survey/coWork";
 import * as routing from "../services/survey/routing";
 import { ensureHealthy } from "../services/survey/repair";
+import * as admin from "../services/survey/admin";
+import * as results from "../services/survey/results";
 import ExcelJS from "exceljs";
 
 /**
@@ -29,7 +31,7 @@ const h = (fn: (req: Request, res: Response) => Promise<any>): RequestHandler =>
         await fn(req, res);
     } catch (err: any) {
         if (err instanceof svc.SurveyError) { res.status(err.status).json({ success: false, message: err.message, fields: err.fields }); return; }
-        if (err instanceof coWork.CoWorkError || err instanceof routing.RoutingError) { res.status(err.status).json({ success: false, message: err.message }); return; }
+        if (err instanceof coWork.CoWorkError || err instanceof routing.RoutingError || err instanceof admin.AdminError) { res.status(err.status).json({ success: false, message: err.message }); return; }
         if (err?.name === "ValidationError") { res.status(400).json({ success: false, message: Object.values(err.errors || {}).map((e: any) => e.message).join(" • ") }); return; }
         console.error("[Survey]", err);
         res.status(500).json({ success: false, message: "Something went wrong with the survey." });
@@ -48,7 +50,7 @@ const superAdmin: RequestHandler = (req, res, next) => {
 };
 const superDev: RequestHandler = (req, res, next) => {
     if (isSuperDev(me(req))) return next();
-    res.status(403).json({ success: false, message: "Only the Super Developer can manage survey access." });
+    res.status(403).json({ success: false, message: "Only the Super Developer can do this." });
 };
 
 // ── Everyone ──
@@ -159,6 +161,46 @@ router.post("/survey/surveys/:id/release", auth, manager, h(async (req, res) => 
     const s = await svc.releaseResults(req.params.id, req.body?.release !== false, me(req));
     res.json({ success: true, message: s.resultsReleased ? "Results released to the people rated" : "Results hidden again", survey: s });
 }));
+// ── Results (survey managers — with rater names) ──
+router.get("/survey/results", auth, manager, h(async (req, res) => {
+    res.json({ success: true, ...(await results.resultsOverview({ month: String(req.query.month || ""), formName: req.query.form ? String(req.query.form) : undefined })) });
+}));
+router.get("/survey/results/person/:id", auth, manager, h(async (req, res) => {
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || "")) ? String(req.query.month) : "";
+    if (!month) throw new svc.SurveyError("Choose a month.", 400);
+    res.json({ success: true, ...(await results.subjectResults(req.params.id, month)) });
+}));
+router.get("/survey/results/pairs/:id/answers", auth, manager, h(async (req, res) => { res.json({ success: true, ...(await admin.pairAnswers(req.params.id)) }); }));
+router.get("/survey/results/excel", auth, manager, h(async (req, res) => {
+    const { wb, month } = await results.resultsWorkbook(String(req.query.month || ""), req.query.form ? String(req.query.form) : undefined);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="360_Results_${month}.xlsx"`);
+    res.setHeader("Cache-Control", "no-store");
+    await wb.xlsx.write(res);
+    res.end();
+}));
+
+// ── Survey admin (Super Developer only): every submission with names, reset / remove, start fresh ──
+router.get("/survey/admin/submissions", auth, superDev, h(async (req, res) => {
+    res.json({ success: true, ...(await admin.listSubmissions(req.query as any)) });
+}));
+router.get("/survey/admin/people", auth, superDev, h(async (_req, res) => { res.json({ success: true, people: await admin.adminPeople() }); }));
+router.get("/survey/admin/pairs/:id/answers", auth, superDev, h(async (req, res) => { res.json({ success: true, ...(await admin.pairAnswers(req.params.id)) }); }));
+router.post("/survey/admin/pairs", auth, superDev, h(async (req, res) => {
+    const mode = req.body?.mode === "remove" ? "remove" : "reset";
+    const r = await admin.changePairs(req.body?.ids || [], mode, me(req));
+    res.json({ success: true, message: `${mode === "reset" ? "Reset" : "Removed"} ${r.pairs} pair(s) · ${r.responsesDeleted} response(s) deleted${r.oldKept ? ` · ${r.oldKept} older response(s) couldn't be singled out` : ""}`, ...r });
+}));
+router.post("/survey/admin/clear", auth, superDev, h(async (req, res) => {
+    const b = req.body || {};
+    const r: any = await admin.clearPeriod({ from: b.from, to: b.to, userId: b.userId, role: b.role, mode: ["reset", "remove", "delete-surveys"].includes(b.mode) ? b.mode : "reset", apply: !!b.apply, confirm: b.confirm }, me(req));
+    res.json({ success: true, message: r.done ? "Done — the period has been cleared" : "Preview", ...r });
+}));
+router.post("/survey/admin/link-older", auth, superDev, h(async (req, res) => {
+    const r = await admin.linkOlderSubmissions(me(req));
+    res.json({ success: true, message: `Linked ${r.linked} older response(s)${r.ambiguous ? ` · ${r.ambiguous} couldn't be matched exactly` : ""}`, ...r });
+}));
+
 router.post("/survey/surveys/bulk", auth, superAdmin, h(async (req, res) => {
     const action = req.body?.action === "delete" ? "delete" : "cancel";
     const r = await svc.bulkSurveys(req.body?.ids || [], action, req.body?.confirm || "", me(req));
@@ -184,7 +226,8 @@ router.get("/survey/surveys/:id/export", auth, manager, h(async (req, res) => {
     const s: any = await Survey.findById(req.params.id).lean();
     if (!s) throw new svc.SurveyError("Survey not found.", 404);
     const [responses, assignments] = await Promise.all([
-        svc.loadResponses(s._id),
+        // Survey managers may export with rater names (?withNames=1).
+        svc.loadResponses(s._id, undefined, { withRater: req.query.withNames === "1" }),
         SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId rater subject status lastRemindedAt templateId formName formSource context.sharedTasks context.hours context.raterHours context.subjectHours context.raterRoles context.subjectRoles context.lastWorked context.computedAt").lean(),
     ]);
     const subjectIds = [...new Set([...responses.map((r) => r.subjectId), ...(assignments as any[]).map((a) => String(a.subjectId))])];
@@ -204,6 +247,12 @@ router.get("/survey/surveys/:id/export", auth, manager, h(async (req, res) => {
     const c = { total: assignments.length, submitted: 0, pending: 0, in_progress: 0, excused: 0, completion: 0 } as any;
     for (const a of assignments as any[]) c[a.status] = (c[a.status] || 0) + 1;
     const u = me(req);
+    let raterNames: Map<string, string> | undefined;
+    if (req.query.withNames === "1") {
+        const rids = [...new Set(responses.map((r: any) => r.raterId).filter(Boolean))];
+        const rs: any[] = await Employee.find({ _id: { $in: rids } }).select("firstName lastName").lean();
+        raterNames = new Map(rs.map((e) => [String(e._id), `${e.firstName || ""} ${e.lastName || ""}`.trim()]));
+    }
     const common = {
         survey: s, template: s.templateSnapshot, responses, subjects,
         participation: [...byRater.values()], counts: c,
@@ -215,6 +264,7 @@ router.get("/survey/surveys/:id/export", auth, manager, h(async (req, res) => {
         })),
         generatedBy: `${u?.firstName || ""} ${u?.lastName || ""}`.trim() || u?.email,
         includeLowSample: req.query.includeLowSample !== "0",
+        raterNames,
     };
     const forms = svc.surveyForms(s, responses);
     let workbook: ExcelJS.Workbook;

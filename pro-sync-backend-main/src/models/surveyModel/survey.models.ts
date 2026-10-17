@@ -8,11 +8,13 @@ import crypto from "crypto";
  *  SurveyTemplate    a form: rating scale + sections of questions (versioned)
  *  Survey            one launch of a form, with a frozen copy of the questions
  *  SurveyAssignment  one rater → person-being-rated pair (status, draft, reminders)
- *  SurveyResponse    a submitted answer set — deliberately NOT linked to the rater
+ *  SurveyResponse    a submitted answer set
  *
- * Anonymity: on submit the answers are copied into SurveyResponse (without any
- * rater or assignment reference, time rounded to the day) and the assignment's
- * draft is erased, so nothing links a response back to who wrote it.
+ * Confidentiality: managers, insights, Excel and the person rated never see who
+ * wrote which answer. Since Oct 2026 a response also records its pair (assignmentId)
+ * and rater (raterId) — visible ONLY to the Super Developer (survey admin), so
+ * submissions can be reviewed and cleared. Older responses have no link (see admin
+ * "Link older submissions").
  */
 
 const EMP = "employees";
@@ -187,6 +189,9 @@ const surveyResponseSchema = new Schema(
         subjectId: { ...ref(EMP), required: true },
         /** Which form these answers belong to (auto surveys mix forms). */
         templateId: ref("SurveyTemplate"),
+        /** Super Developer only — never returned by manager/rater/subject APIs. */
+        assignmentId: ref("SurveyAssignment"),
+        raterId: ref(EMP),
         /** Answers JSON, AES-256-GCM encrypted when PII_ENCRYPTION_KEY is set. */
         payload: { type: String, required: true },
         encrypted: { type: Boolean, default: false },
@@ -197,6 +202,8 @@ const surveyResponseSchema = new Schema(
     { timestamps: false }
 );
 surveyResponseSchema.index({ surveyId: 1, subjectId: 1 });
+surveyResponseSchema.index({ assignmentId: 1 });
+surveyResponseSchema.index({ raterId: 1 });
 export const SurveyResponse = mongoose.model("SurveyResponse", surveyResponseSchema);
 
 // ── Form routing (singleton) ───────────────────────────────────────────

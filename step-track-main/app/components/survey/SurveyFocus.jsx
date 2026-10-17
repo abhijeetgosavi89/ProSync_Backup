@@ -40,7 +40,7 @@ export function SurveyFocusCard() {
                         {data.pending} feedback survey{data.pending === 1 ? "" : "s"} waiting
                         <span className="font-normal !text-white/85"> · due {fmtDate(data.soonestDue, { day: "numeric", month: "short" })} ({daysLeftLabel(data.soonestDue)})</span>
                     </p>
-                    <p className="!text-white/85 text-xs flex items-center gap-1 mt-1"><Lock className="h-3 w-3" /> Anonymous · about 5 minutes each · save and finish later</p>
+                    <p className="!text-white/85 text-xs flex items-center gap-1 mt-1"><Lock className="h-3 w-3" /> Confidential · about 5 minutes each · save and finish later</p>
                 </div>
                 <div className="flex -space-x-2">
                     {people.slice(0, 5).map((p, i) => <Avatar key={i} person={p} size={34} ring />)}
@@ -88,7 +88,7 @@ export function SurveyFocusDialog() {
                     <DialogHeader className="mt-3 text-center sm:text-center">
                         <DialogTitle className="text-xl">Your feedback is needed</DialogTitle>
                         <DialogDescription>
-                            {data.pending} anonymous 360° survey{data.pending === 1 ? "" : "s"} {u === "overdue" ? "are overdue" : `due ${fmtDate(data.soonestDue, { day: "numeric", month: "short" })}`}. It takes about 5 minutes each, and you can save and finish later.
+                            {data.pending} confidential 360° survey{data.pending === 1 ? "" : "s"} {u === "overdue" ? "are overdue" : `due ${fmtDate(data.soonestDue, { day: "numeric", month: "short" })}`}. It takes about 5 minutes each, and you can save and finish later.
                         </DialogDescription>
                     </DialogHeader>
                 </div>

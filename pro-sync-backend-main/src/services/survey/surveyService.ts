@@ -11,6 +11,7 @@ import { cleanAnswers, progressOf, validateSubmission, sanitizeTemplate, checkPa
 import { parsePeriod, periodLabel, summariesFor, toContext, CoWorkError } from "./coWork";
 import { resolvePairs } from "./routing";
 import { ensureHealthy } from "./repair";
+import { findPeriodConflicts } from "./admin";
 
 /**
  * 360° Survey service. Anonymity rules:
@@ -296,6 +297,21 @@ export async function listSurveys(status?: string, user?: any) {
     if (!isSuperAdmin(user)) q.status = status && status !== "all" && status !== "cancelled" ? status : status === "cancelled" ? "__none__" : { $ne: "cancelled" };
     const surveys: any[] = await Survey.find(q).select("-templateSnapshot -formSnapshots").populate("createdBy", "firstName lastName").sort({ status: 1, endAt: 1, createdAt: -1 }).limit(300).lean();
     const c = await counts(surveys.map((s) => s._id));
+    // Who rates in each survey, and which forms — shown on the list so identical titles are easy to tell apart.
+    const raterAgg: any[] = await SurveyAssignment.aggregate([
+        { $match: { surveyId: { $in: surveys.map((x) => x._id) } } },
+        { $group: { _id: { s: "$surveyId", r: "$raterId" }, name: { $first: "$rater.name" }, n: { $sum: 1 }, forms: { $addToSet: "$formName" } } },
+        { $sort: { n: -1 } },
+    ]);
+    const ratersBy = new Map<string, { names: string[]; count: number; forms: Set<string> }>();
+    for (const x of raterAgg) {
+        const k = String(x._id.s);
+        const cur = ratersBy.get(k) || { names: [], count: 0, forms: new Set<string>() };
+        cur.count++;
+        if (cur.names.length < 6) cur.names.push(x.name || "—");
+        for (const f of x.forms || []) if (f) cur.forms.add(f);
+        ratersBy.set(k, cur);
+    }
     const resp = new Map(((await SurveyResponse.aggregate([{ $match: { surveyId: { $in: surveys.map((x) => x._id) } } }, { $group: { _id: "$surveyId", n: { $sum: 1 } } }])) as any[]).map((r) => [String(r._id), r.n]));
     const tplNames = new Map(((await SurveyTemplate.find({ _id: { $in: surveys.map((s) => s.templateId) } }).select("name").lean()) as any[]).map((t) => [String(t._id), t.name]));
     const now = Date.now();
@@ -304,6 +320,8 @@ export async function listSurveys(status?: string, user?: any) {
         return {
             ...s,
             responses: resp.get(String(s._id)) || 0,
+            raters: { count: ratersBy.get(String(s._id))?.count || 0, names: ratersBy.get(String(s._id))?.names || [] },
+            forms: [...(ratersBy.get(String(s._id))?.forms || [])],
             formName: s.formMode === "auto" ? `Automatic by designation${s.formTemplateIds?.length ? ` · ${s.formTemplateIds.length} form${s.formTemplateIds.length === 1 ? "" : "s"}` : ""}` : tplNames.get(String(s.templateId)) || "",
             counts: cc,
             overdue: s.status === "live" && new Date(s.endAt).getTime() < now ? cc.pending + cc.in_progress : 0,
@@ -407,10 +425,18 @@ export async function setPairs(id: string, pairs: any[], actor: any) {
     const ids = [...new Set(clean.flatMap((p) => [p.raterId, p.subjectId]))].filter((x) => mongoose.isValidObjectId(x));
     const emps: any[] = await Employee.find({ _id: { $in: ids }, isDeleted: { $ne: true } }).select("firstName lastName email designation department color initials").lean();
     const byId = new Map(emps.map((e) => [String(e._id), e]));
-    const valid = clean.filter((p) => byId.has(p.raterId) && byId.has(p.subjectId));
-    const inactive = clean.length - valid.length;
+    const activeOnly = clean.filter((p) => byId.has(p.raterId) && byId.has(p.subjectId));
+    const inactive = clean.length - activeOnly.length;
 
     const existing: any[] = await SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId status").lean();
+    // One rating per rater → person per (overlapping) rating period, across all active surveys.
+    // Drafts re-check every pair; live surveys only check pairs being added.
+    const existingKeys = new Set(existing.map((a) => `${a.raterId}|${a.subjectId}`));
+    const toCheck = s.status === "draft" ? activeOnly : activeOnly.filter((p) => !existingKeys.has(`${p.raterId}|${p.subjectId}`));
+    const conflicts = await findPeriodConflicts(s, toCheck);
+    const periodRejected = toCheck.filter((p) => conflicts.has(`${p.raterId}|${p.subjectId}`))
+        .map((p) => ({ raterId: p.raterId, subjectId: p.subjectId, reason: `already rates this person for an overlapping period in “${conflicts.get(`${p.raterId}|${p.subjectId}`)!.title}”` }));
+    const valid = activeOnly.filter((p) => !(toCheck.includes(p) && conflicts.has(`${p.raterId}|${p.subjectId}`)));
     const want = new Set(valid.map((p) => `${p.raterId}|${p.subjectId}`));
     const have = new Map(existing.map((a) => [`${a.raterId}|${a.subjectId}`, a]));
 
@@ -442,7 +468,7 @@ export async function setPairs(id: string, pairs: any[], actor: any) {
         await notifyRaters(s, raters, `📝 New feedback to give: ${s.title}`, `Please complete it by ${moment.tz(s.endAt, IST).format("D MMM")}.`);
     }
     if (toAdd.length || toRemove.length) audit(actor, "SURVEY_PAIRS_CHANGED", s._id, `Pairs for “${s.title}”: +${toAdd.length} / −${toRemove.length}`, s.title);
-    return { added: toAdd.length, removed: toRemove.length, keptSubmitted, rejected: [...rejected, ...(inactive ? [{ raterId: "", subjectId: "", reason: `${inactive} inactive/unknown employee(s)` }] : [])] };
+    return { added: toAdd.length, removed: toRemove.length, keptSubmitted, rejected: [...rejected, ...periodRejected, ...(inactive ? [{ raterId: "", subjectId: "", reason: `${inactive} inactive/unknown employee(s)` }] : [])] };
 }
 
 /** Notify raters (in-app + one email each), grouped so each person gets one message. */
@@ -469,7 +495,7 @@ async function notifyRaters(s: any, who: "all" | "pendingOnly" | string[], title
                 subject: title.replace(/^\S+\s/, ""),
                 html: renderEmailShell({
                     title: s.title,
-                    bodyHtml: `<p>Hi ${e.firstName || ""},</p><p>${message}</p><p>You are giving feedback on: <b>${subjects.join(", ")}</b>.</p><p>Due: <b>${due}</b>. Your answers are <b>anonymous</b>. You can save and finish later.</p>${APP_URL ? `<p><a href="${APP_URL}/survey/my">Open my surveys →</a></p>` : "<p>Open ProSync → My Surveys.</p>"}`,
+                    bodyHtml: `<p>Hi ${e.firstName || ""},</p><p>${message}</p><p>You are giving feedback on: <b>${subjects.join(", ")}</b>.</p><p>Due: <b>${due}</b>. Your answers are <b>confidential</b> — the person you rate and survey managers never see your name. You can save and finish later.</p>${APP_URL ? `<p><a href="${APP_URL}/survey/my">Open my surveys →</a></p>` : "<p>Open ProSync → My Surveys.</p>"}`,
                 }),
             }).catch(() => undefined);
         }
@@ -491,6 +517,13 @@ export async function launch(id: string, actor: any) {
     if (!n) throw new SurveyError("Add at least one rater → person pair before launching.", 400, { pairs: "Required" });
     if (s.endAt < new Date()) throw new SurveyError("The end date has passed — choose a later date.", 400, { endAt: "Past" });
     if (!periodOut(s)) throw new SurveyError("Choose the rating period (which month or dates this feedback is about) before launching.", 400, { ratingPeriod: "Required" });
+    // Another survey may have launched the same rater → person pairs for this period since the draft was saved.
+    const mine: any[] = await SurveyAssignment.find({ surveyId: s._id }).select("raterId subjectId rater subject").lean();
+    const clash = await findPeriodConflicts(s, mine.map((a) => ({ raterId: String(a.raterId), subjectId: String(a.subjectId) })));
+    if (clash.size) {
+        const eg = mine.filter((a) => clash.has(`${a.raterId}|${a.subjectId}`)).slice(0, 3).map((a) => `${a.rater?.name} → ${a.subject?.name}`).join(", ");
+        throw new SurveyError(`${clash.size} pair(s) already rate the same person for an overlapping period in another survey (e.g. ${eg}). Remove them on “Who rates whom”.`, 409, { pairs: "Duplicate for period" });
+    }
     const log = (step: string) => console.log(`[Survey] launch ${s._id} · ${step}`);
 
     // 1. Forms — prepared on the draft; nothing is visible to raters yet.
@@ -789,6 +822,7 @@ export async function submit(id: string, user: any, input: any) {
     const encrypted = isPiiKeyConfigured();
     const response: any = await SurveyResponse.create({
         surveyId: s._id, subjectId: a.subjectId, templateId: s.formMode === "auto" ? a.templateId : s.templateId,
+        assignmentId: a._id, raterId: a.raterId, // Super Developer only (survey admin)
         payload: encrypted ? encrypt(json) : json, encrypted,
         submittedOn: dayIST(),
     });
@@ -808,14 +842,14 @@ export async function submit(id: string, user: any, input: any) {
 // ═══════════════════════════════════════════════════════════════════════
 // Insights
 // ═══════════════════════════════════════════════════════════════════════
-export async function loadResponses(surveyId: any, subjectId?: string) {
+export async function loadResponses(surveyId: any, subjectId?: string, opts: { withRater?: boolean } = {}) {
     const q: any = { surveyId };
     if (subjectId) q.subjectId = subjectId;
     const rows: any[] = await SurveyResponse.find(q).lean();
     return rows.map((r) => {
         let answers: Answers = {};
         try { answers = JSON.parse(r.encrypted ? decrypt(r.payload) : r.payload); } catch { /* unreadable → skip */ }
-        return { subjectId: String(r.subjectId), templateId: r.templateId ? String(r.templateId) : "", submittedOn: r.submittedOn, answers };
+        return { subjectId: String(r.subjectId), templateId: r.templateId ? String(r.templateId) : "", submittedOn: r.submittedOn, answers, ...(opts.withRater ? { raterId: r.raterId ? String(r.raterId) : "" } : {}) };
     });
 }
 

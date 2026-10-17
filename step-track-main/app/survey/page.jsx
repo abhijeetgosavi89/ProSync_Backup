@@ -3,9 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSelector } from "react-redux";
-import { Plus, Send, Bell, Download, Users, CheckCircle2, AlarmClock, Activity, ClipboardList, Copy, CalendarClock, MoreHorizontal, Lock, Ban, Undo2, Trash2, History, CheckSquare, LayoutGrid, Table2, CopyX, X } from "lucide-react";
+import { Plus, Send, Bell, Download, Users, CheckCircle2, AlarmClock, Activity, ClipboardList, Copy, CalendarClock, MoreHorizontal, Lock, Ban, Undo2, Trash2, History, CheckSquare, LayoutGrid, Table2, CopyX, X, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { GetCall, PostCall, DeleteCall } from "@/app/assets/apicall";
+import AnswersSheet from "@/app/components/survey/AnswersSheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -35,7 +36,7 @@ export default function SurveyDashboardPage() {
     // Super Admin tools: bulk select, duplicates, table ("data check") view.
     const [selectMode, setSelectMode] = useState(false);
     const [selected, setSelected] = useState(() => new Set());
-    const [view, setView] = useState("cards"); // cards | table
+    const [view, setView] = useState("table"); // table (default) | cards
     const [dupOnly, setDupOnly] = useState(false);
     const [bulk, setBulk] = useState(null); // "cancel" | "delete"
     const [bulkTyped, setBulkTyped] = useState("");
@@ -134,7 +135,7 @@ export default function SurveyDashboardPage() {
         <SurveyShell
             title="Surveys"
             subtitle="Launch 360° feedback, track who has responded, and read the insights."
-            actions={<Button asChild className="text-white" style={{ background: accent }}><Link href="/survey/new"><Plus className="h-4 w-4 mr-1.5" /> New survey</Link></Button>}
+            actions={<Button asChild className="text-white" style={{ background: accent }}><Link href="/survey/new"><Plus className="h-4 w-4 mr-1.5" /> Launch survey</Link></Button>}
         >
             <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
                 <Kpi icon={Activity} label="Live surveys" value={kpi.live} accent={accent} />
@@ -151,22 +152,22 @@ export default function SurveyDashboardPage() {
                     </button>
                 ))}
             </div>
-            {isSuperAdmin && (
-                <div className="ml-auto flex flex-wrap items-center gap-1.5">
-                    {dupTotal > 0 && (
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                    {isSuperAdmin && dupTotal > 0 && (
                         <Button size="sm" variant={dupOnly ? "default" : "outline"} onClick={() => { setDupOnly((v) => !v); setFilter("all"); }} className={dupOnly ? "text-white" : ""} style={dupOnly ? { background: "#d97706" } : undefined} title="Surveys with the same title, form and dates — usually repeated launches">
                             <CopyX className="h-4 w-4 mr-1.5" /> Possible duplicates ({dupTotal})
                         </Button>
                     )}
-                    <Button size="sm" variant={selectMode ? "default" : "outline"} onClick={() => { setSelectMode((v) => !v); setSelected(new Set()); }} className={selectMode ? "text-white" : ""} style={selectMode ? { background: accent } : undefined}>
-                        <CheckSquare className="h-4 w-4 mr-1.5" /> {selectMode ? "Done selecting" : "Select"}
-                    </Button>
+                    {isSuperAdmin && (
+                        <Button size="sm" variant={selectMode ? "default" : "outline"} onClick={() => { setSelectMode((v) => !v); setSelected(new Set()); }} className={selectMode ? "text-white" : ""} style={selectMode ? { background: accent } : undefined}>
+                            <CheckSquare className="h-4 w-4 mr-1.5" /> {selectMode ? "Done selecting" : "Select"}
+                        </Button>
+                    )}
                     <div className="flex rounded-lg border p-0.5">
+                        <button type="button" onClick={() => setView("table")} className={`rounded-md p-1.5 ${view === "table" ? "bg-muted" : "text-muted-foreground"}`} aria-label="List view" title="List"><Table2 className="h-4 w-4" /></button>
                         <button type="button" onClick={() => setView("cards")} className={`rounded-md p-1.5 ${view === "cards" ? "bg-muted" : "text-muted-foreground"}`} aria-label="Card view" title="Cards"><LayoutGrid className="h-4 w-4" /></button>
-                        <button type="button" onClick={() => setView("table")} className={`rounded-md p-1.5 ${view === "table" ? "bg-muted" : "text-muted-foreground"}`} aria-label="Table view" title="Data check — every survey with pairs and responses"><Table2 className="h-4 w-4" /></button>
                     </div>
-                </div>
-            )}
+            </div>
             </div>
 
             {isSuperAdmin && selectMode && (
@@ -209,8 +210,8 @@ export default function SurveyDashboardPage() {
                     <p className="text-sm text-muted-foreground mt-1">Pick a form, choose who rates whom, and launch.</p>
                     <Button asChild className="mt-4 text-white" style={{ background: accent }}><Link href="/survey/new"><Plus className="h-4 w-4 mr-1.5" /> Launch your first survey</Link></Button>
                 </div>
-            ) : isSuperAdmin && view === "table" ? (
-                <SurveyTable surveys={shown} selectMode={selectMode} selected={selected} toggleSel={toggleSel} dupCount={dupCount} dupKey={dupKey} accent={accent} />
+            ) : view === "table" ? (
+                <SurveyTable surveys={shown} selectMode={isSuperAdmin && selectMode} selected={selected} toggleSel={toggleSel} dupCount={dupCount} dupKey={dupKey} accent={accent} />
             ) : (
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {shown.map((s) => {
@@ -239,6 +240,7 @@ export default function SurveyDashboardPage() {
                                             {s.resultsReleased && <span className="text-emerald-600 dark:text-emerald-400 font-medium">results released</span>}
                                             {s.status !== "cancelled" && (dupCount.get(dupKey(s)) || 0) > 1 && <span className="font-medium text-amber-700 dark:text-amber-300">duplicate ×{dupCount.get(dupKey(s))}</span>}
                                             {typeof s.responses === "number" && s.responses > 0 && <span><b className="text-foreground">{s.responses}</b> responses</span>}
+                                            {s.raters?.count > 0 && <span className="w-full truncate">Raters: <b className="text-foreground">{s.raters.names.slice(0, 3).join(", ")}</b>{s.raters.count > 3 ? ` +${s.raters.count - 3}` : ""}</span>}
                                             {s.status === "cancelled" && <span className="text-muted-foreground">cancelled {fmtDate(s.cancelledAt || s.updatedAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>}
                                         </div>
                                     </div>
@@ -358,6 +360,8 @@ function Kpi({ icon: Icon, label, value, accent }) {
 /** Super Admin "data check": every survey with its real numbers, sortable. */
 function SurveyTable({ surveys, selectMode, selected, toggleSel, dupCount, dupKey, accent }) {
     const [sort, setSort] = useState({ k: "createdAt", dir: -1 });
+    const [open, setOpen] = useState(() => new Set());
+    const toggleOpen = (id) => setOpen((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
     const val = (s, k) => k === "pairs" ? s.counts?.total || 0 : k === "submitted" ? s.counts?.submitted || 0 : k === "pending" ? (s.counts?.pending || 0) + (s.counts?.in_progress || 0) : k === "responses" ? s.responses || 0 : k === "title" ? String(s.title || "").toLowerCase() : k === "status" ? s.status : new Date(s[k] || 0).getTime();
     const rows = [...surveys].sort((a, b) => { const x = val(a, sort.k), y = val(b, sort.k); return (x > y ? 1 : x < y ? -1 : 0) * sort.dir; });
     const H = ({ k, children, right }) => (
@@ -372,7 +376,8 @@ function SurveyTable({ surveys, selectMode, selected, toggleSel, dupCount, dupKe
                 <thead className="bg-muted/50 text-[11px] uppercase tracking-wide text-muted-foreground">
                     <tr>
                         {selectMode && <th className="w-8 px-3" />}
-                        <H k="title">Survey</H><H k="status">Status</H><H k="createdAt">Created</H><H k="launchedAt">Launched</H><H k="endAt">Closes</H>
+                        <th className="w-8" />
+                        <H k="title">Survey</H><th className="px-3 py-2 text-left font-medium">Raters</th><H k="status">Status</H><H k="launchedAt">Launched</H><H k="endAt">Closes</H>
                         <H k="pairs" right>Pairs</H><H k="submitted" right>Submitted</H><H k="pending" right>Pending</H><H k="responses" right>Responses</H>
                     </tr>
                 </thead>
@@ -381,14 +386,28 @@ function SurveyTable({ surveys, selectMode, selected, toggleSel, dupCount, dupKe
                         const href = s.status === "draft" ? `/survey/new?id=${s._id}` : `/survey/${s._id}`;
                         const dup = s.status !== "cancelled" && (dupCount.get(dupKey(s)) || 0) > 1;
                         return (
-                            <tr key={s._id} className="hover:bg-muted/30">
+                            <React.Fragment key={s._id}>
+                            <tr className="hover:bg-muted/30">
                                 {selectMode && <td className="px-3"><input type="checkbox" checked={selected.has(String(s._id))} onChange={() => toggleSel(String(s._id))} aria-label={`Select ${s.title}`} /></td>}
+                                <td className="pl-2">
+                                    <button type="button" onClick={() => toggleOpen(String(s._id))} disabled={!s.counts?.total} aria-expanded={open.has(String(s._id))} aria-label="Show rater → person pairs"
+                                        className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-30">
+                                        <ChevronRight className={`h-4 w-4 transition-transform ${open.has(String(s._id)) ? "rotate-90" : ""}`} />
+                                    </button>
+                                </td>
                                 <td className="px-3 py-2 min-w-[240px]">
                                     <Link href={href} className="font-medium text-foreground hover:underline">{s.title}</Link>
                                     <span className="block text-[11px] text-muted-foreground">{s.formName}{s.ratingPeriod?.label ? ` · ${s.ratingPeriod.label}` : ""}{dup ? <b className="ml-1 text-amber-700 dark:text-amber-300">· duplicate</b> : null}</span>
                                 </td>
+                                <td className="px-3 py-2 min-w-[180px] max-w-[260px]">
+                                    {s.raters?.count ? (
+                                        <button type="button" onClick={() => toggleOpen(String(s._id))} className="text-left">
+                                            <span className="block text-foreground truncate">{s.raters.names.slice(0, 2).join(", ")}{s.raters.count > 2 ? ` +${s.raters.count - 2}` : ""}</span>
+                                            <span className="block text-[11px] text-muted-foreground">{s.raters.count} rater(s) · {s.counts?.total || 0} pair(s)</span>
+                                        </button>
+                                    ) : <span className="text-xs text-muted-foreground">No pairs yet</span>}
+                                </td>
                                 <td className="px-3 py-2 capitalize text-foreground">{s.status}</td>
-                                <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{d(s.createdAt)}</td>
                                 <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{d(s.launchedAt)}</td>
                                 <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{d(s.endAt)}</td>
                                 <td className="px-3 py-2 text-right tabular-nums">{s.counts?.total || 0}</td>
@@ -396,11 +415,66 @@ function SurveyTable({ surveys, selectMode, selected, toggleSel, dupCount, dupKe
                                 <td className="px-3 py-2 text-right tabular-nums">{(s.counts?.pending || 0) + (s.counts?.in_progress || 0)}</td>
                                 <td className="px-3 py-2 text-right tabular-nums font-semibold">{s.responses || 0}</td>
                             </tr>
+                            {open.has(String(s._id)) && (
+                                <tr><td colSpan={selectMode ? 11 : 10} className="bg-muted/20 px-4 py-3"><PairsRows surveyId={String(s._id)} accent={accent} /></td></tr>
+                            )}
+                            </React.Fragment>
                         );
                     })}
-                    {!rows.length && <tr><td colSpan={selectMode ? 10 : 9} className="py-10 text-center text-muted-foreground">No surveys.</td></tr>}
+                    {!rows.length && <tr><td colSpan={selectMode ? 11 : 10} className="py-10 text-center text-muted-foreground">No surveys.</td></tr>}
                 </tbody>
             </table>
+        </div>
+    );
+}
+
+const PAIR_STATUS = {
+    submitted: ["Submitted", "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"],
+    in_progress: ["In progress", "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"],
+    pending: ["Not started", "bg-muted text-muted-foreground"],
+    excused: ["Excused", "bg-muted text-muted-foreground line-through"],
+};
+/** Expanded row: every rater → person pair with the form they were sent; open filled forms. */
+function PairsRows({ surveyId, accent }) {
+    const user = useSelector((s) => s.user?.user);
+    const [pairs, setPairs] = useState(null);
+    const [openForm, setOpenForm] = useState(null);
+    useEffect(() => {
+        if (!user?.token) return;
+        GetCall(`survey/surveys/${surveyId}`, null, user.token, { suppressErrorToast: true, silent: true })
+            .then((r) => setPairs(r?.data?.assignments || []))
+            .catch(() => setPairs([]));
+    }, [surveyId, user?.token]);
+    if (!pairs) return <Skeleton className="h-16 rounded-lg" />;
+    // Group by rater so it reads as "whose list is this".
+    const byRater = new Map();
+    for (const a of pairs) { const k = String(a.raterId); if (!byRater.has(k)) byRater.set(k, { rater: a.rater, list: [] }); byRater.get(k).list.push(a); }
+    return (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {[...byRater.values()].map(({ rater, list }) => (
+                <div key={rater?.name} className="rounded-xl border bg-card">
+                    <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
+                        <span className="min-w-0"><span className="block text-sm font-semibold text-foreground truncate">{rater?.name || "Rater"}</span><span className="block text-[11px] text-muted-foreground">{rater?.designation}</span></span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">{list.filter((a) => a.status === "submitted").length}/{list.length} done</span>
+                    </div>
+                    <ul className="divide-y">
+                        {list.map((a) => {
+                            const [l, cls] = PAIR_STATUS[a.status] || PAIR_STATUS.pending;
+                            return (
+                                <li key={a._id} className="flex items-center gap-2 px-3 py-1.5 text-xs">
+                                    <span className="flex-1 min-w-0">
+                                        <span className="block text-foreground truncate">→ {a.subject?.name}</span>
+                                        <span className="block text-[10px] text-muted-foreground truncate" title={a.formName}>{a.formName || "Form"}{a.formSource === "closest" ? " · closest form" : a.formSource === "manual" ? " · picked" : ""}</span>
+                                    </span>
+                                    <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${cls}`}>{l}</span>
+                                    {a.status === "submitted" && <button type="button" onClick={() => setOpenForm(String(a._id))} className="shrink-0 font-medium hover:underline" style={{ color: accent }}>View</button>}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            ))}
+            <AnswersSheet id={openForm} onClose={() => setOpenForm(null)} />
         </div>
     );
 }

@@ -50,6 +50,7 @@ import HrRouter from "./hr.routes";
 import CoreHrRouter from "./coreHr.routes";
 import TaskReviewRouter from "./taskReview.routes";
 import SurveyRouter from "./survey.routes";
+import QualityRouter from "./quality.routes";
 import CelebrationRouter from "./celebration.routes";
 
 /**
@@ -132,6 +133,8 @@ export function registerRoutes(app: express.Application) {
   app.use(TaskReviewRouter);
   app.use(SurveyRouter);
   app.use("/api", SurveyRouter);
+  app.use(QualityRouter);
+  app.use("/api", QualityRouter);
   app.use("/api", TaskReviewRouter);
   app.use(TaskRouter);
   app.use(DevelopmentTaskRouter);

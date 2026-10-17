@@ -28,6 +28,7 @@ import {
 } from "@heroui/react";
 import moment from "moment";
 import { formatDate, formatDateFull, formatDateForCSV, getIstDayDiff } from "@/app/utilities/dateUtils";
+import { durationKindOf, durationOf, leaveReason, LEAVE_REASONS, REASON_COLOR, DURATION_STYLE } from "./leaveDisplay";
 import React, { useEffect, useState, useMemo } from "react";
 import { useSelector } from "react-redux";
 import {
@@ -74,7 +75,8 @@ export default function HistoryPage() {
   };
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [typeFilter, setTypeFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all"); // leave reason
+  const [durationFilter, setDurationFilter] = useState("all"); // Full Day | Half Day | Short Leave
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [selectedLeave, setSelectedLeave] = useState(null);
@@ -102,9 +104,9 @@ export default function HistoryPage() {
       approved: leaveHistory.filter(item => item.status === "Approved").length,
       rejected: leaveHistory.filter(item => item.status === "Rejected").length,
       pending: leaveHistory.filter(item => item.status === "Pending").length,
-      halfDay: leaveHistory.filter(item => item.type === "Half Day").length,
-      shortLeave: leaveHistory.filter(item => item.type === "Short Leave").length,
-      fullDay: leaveHistory.filter(item => !["Half Day", "Short Leave"].includes(item.type)).length
+      halfDay: leaveHistory.filter(item => durationKindOf(item) === "Half Day").length,
+      shortLeave: leaveHistory.filter(item => durationKindOf(item) === "Short Leave").length,
+      fullDay: leaveHistory.filter(item => durationKindOf(item) === "Full Day").length
     };
     setStats(statistics);
   }, [leaveHistory]);
@@ -131,19 +133,17 @@ export default function HistoryPage() {
       const matchesSearch =
         searchTerm === "" ||
         item.employeeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.type.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.description.toLowerCase().includes(searchTerm.toLowerCase());
+        String(item.type || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+        leaveReason(item).label.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        String(item.description || "").toLowerCase().includes(searchTerm.toLowerCase());
 
       const matchesStatus =
         statusFilter === "all" || item.status === statusFilter;
 
-      const matchesType =
-        typeFilter === "all" ||
-        (typeFilter === "timeBased" && ["Half Day", "Short Leave"].includes(item.type)) ||
-        (typeFilter === "fullDay" && !["Half Day", "Short Leave"].includes(item.type)) ||
-        item.type === typeFilter;
+      const matchesType = typeFilter === "all" || leaveReason(item).label === typeFilter;
+      const matchesDuration = durationFilter === "all" || durationKindOf(item) === durationFilter;
 
-      return matchesSearch && matchesStatus && matchesType;
+      return matchesSearch && matchesStatus && matchesType && matchesDuration;
     });
 
     // Sort by applied date (descending), recent leaves at the top
@@ -152,7 +152,7 @@ export default function HistoryPage() {
       const dateB = new Date(b.createdAt || b.from).getTime();
       return dateB - dateA;
     });
-  }, [leaveHistory, searchTerm, statusFilter, typeFilter]);
+  }, [leaveHistory, searchTerm, statusFilter, typeFilter, durationFilter]);
 
   // ✅ Pagination logic
   const paginatedData = useMemo(() => {
@@ -172,26 +172,10 @@ export default function HistoryPage() {
     }
   };
 
-  // ✅ Leave type color mapping
-  const getTypeColor = (type) => {
-    switch (type) {
-      case "Half Day": return "warning";
-      case "Short Leave": return "primary";
-      case "Sick leave": return "danger";
-      case "Personal": return "secondary";
-      case "Emergency": return "danger";
-      default: return "default";
-    }
-  };
 
   // ✅ Get leave duration display
-  const getDurationDisplay = (leave) => {
-    if (leave.type === "Half Day") return "4h 30m";
-    if (leave.type === "Short Leave") return "1-2h";
-
-    const days = getIstDayDiff(leave.from, leave.to) + 1;
-    return days === 1 ? "1 day" : `${days} days`;
-  };
+  const getDuration = (leave) => durationOf(leave, getIstDayDiff(leave.from, leave.to) + 1);
+  const getDurationDisplay = (leave) => { const d = getDuration(leave); return d.kind === "Full Day" ? d.text : `${d.text} (${d.label})`; };
 
   // ✅ Handle row click for details
   const handleRowClick = (leave) => {
@@ -204,7 +188,7 @@ export default function HistoryPage() {
     const csvContent = "data:text/csv;charset=utf-8,"
       + "Employee Name,From,To,Type,Duration,Description,Status\n"
       + filteredData.map(row =>
-        `${row.employeeName},${formatDateForCSV(row.from)},${formatDateForCSV(row.to)},${row.type},${getDurationDisplay(row)},${row.description},${row.status}`
+        `${row.employeeName},${formatDateForCSV(row.from)},${formatDateForCSV(row.to)},${leaveReason(row).label},${getDurationDisplay(row)},"${String(row.description || "").replace(/"/g, "'")}",${row.status}`
       ).join("\n");
 
     const encodedUri = encodeURI(csvContent);
@@ -338,19 +322,29 @@ export default function HistoryPage() {
               </Select>
 
               <Select
-                placeholder="Type"
-                className="w-32"
-                selectedKeys={[typeFilter]}
-                onSelectionChange={(keys) => setTypeFilter(Array.from(keys)[0])}
+                placeholder="Duration"
+                aria-label="Duration"
+                className="w-36"
+                selectedKeys={[durationFilter]}
+                onSelectionChange={(keys) => setDurationFilter(Array.from(keys)[0] || "all")}
                 size="sm"
               >
-                <SelectItem key="all">All Types</SelectItem>
-                <SelectItem key="timeBased">Time-based</SelectItem>
-                <SelectItem key="fullDay">Full Day</SelectItem>
+                <SelectItem key="all">All Durations</SelectItem>
+                <SelectItem key="Full Day">Full Day</SelectItem>
                 <SelectItem key="Half Day">Half Day</SelectItem>
                 <SelectItem key="Short Leave">Short Leave</SelectItem>
-                <SelectItem key="Sick leave">Sick Leave</SelectItem>
-                <SelectItem key="Personal">Personal</SelectItem>
+              </Select>
+
+              <Select
+                placeholder="Type"
+                aria-label="Leave type"
+                className="w-36"
+                selectedKeys={[typeFilter]}
+                onSelectionChange={(keys) => setTypeFilter(Array.from(keys)[0] || "all")}
+                size="sm"
+                items={[{ key: "all", label: "All Types" }, ...[...LEAVE_REASONS, "Not specified"].map((r) => ({ key: r, label: r }))]}
+              >
+                {(it) => <SelectItem key={it.key}>{it.label}</SelectItem>}
               </Select>
 
               <Button
@@ -410,25 +404,35 @@ export default function HistoryPage() {
                       </TableCell>
 
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          {["Half Day", "Short Leave"].includes(item.type) && (
-                            <FiClock className="w-4 h-4 text-primary" />
-                          )}
-                          <span className="text-sm font-medium">
-                            {getDurationDisplay(item)}
-                          </span>
-                        </div>
+                        {(() => {
+                          const d = getDuration(item);
+                          return (
+                            <div className="flex items-center gap-2">
+                              {d.kind === "Full Day" ? <FiCalendar className="w-4 h-4 text-default-400" /> : <FiClock className={`w-4 h-4 ${DURATION_STYLE[d.kind].cls}`} />}
+                              <div className="leading-tight">
+                                <p className="text-sm font-semibold">{d.text}</p>
+                                <p className={`text-[11px] font-medium ${DURATION_STYLE[d.kind].cls}`}>{d.label}</p>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </TableCell>
 
                       <TableCell>
-                        <Chip
-                          size="sm"
-                          color={getTypeColor(item.type)}
-                          variant="flat"
-                          className="font-medium"
-                        >
-                          {item.type}
-                        </Chip>
+                        {(() => {
+                          const r = leaveReason(item);
+                          return (
+                            <Chip
+                              size="sm"
+                              color={REASON_COLOR[r.label] || "default"}
+                              variant="flat"
+                              className={`font-medium ${r.label === "Not specified" ? "italic" : ""}`}
+                              title={r.inferred ? (r.label === "Not specified" ? `Older record — saved as “${item.type}” without a reason` : `Older record — reason taken from the description`) : undefined}
+                            >
+                              {r.label}
+                            </Chip>
+                          );
+                        })()}
                       </TableCell>
 
                       <TableCell>
@@ -560,10 +564,13 @@ export default function HistoryPage() {
                     <div className="flex items-center gap-2 mt-1">
                       <Chip
                         size="sm"
-                        color={getTypeColor(selectedLeave.type)}
+                        color={REASON_COLOR[leaveReason(selectedLeave).label] || "default"}
                         variant="flat"
                       >
-                        {selectedLeave.type}
+                        {leaveReason(selectedLeave).label}
+                      </Chip>
+                      <Chip size="sm" color={DURATION_STYLE[durationKindOf(selectedLeave)].color} variant="flat">
+                        {getDuration(selectedLeave).label}
                       </Chip>
                       <Chip
                         size="sm"
@@ -621,7 +628,7 @@ export default function HistoryPage() {
                 </div>
 
                 {/* Time-based Leave Info */}
-                {["Half Day", "Short Leave"].includes(selectedLeave.type) && (
+                {durationKindOf(selectedLeave) !== "Full Day" && (
                   <div className="p-4 bg-warning-50 border border-warning-200 rounded-lg">
                     <div className="flex items-center gap-2">
                       <FiClock className="text-warning-600" />

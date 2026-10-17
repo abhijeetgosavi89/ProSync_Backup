@@ -67,7 +67,7 @@ export default function SurveyAccessPage() {
                     <p className="text-sm font-semibold text-foreground flex items-center gap-2"><UserPlus className="h-4 w-4 text-muted-foreground" /> Add managers</p>
                     <EmployeeCombobox multiple value={adding} onChange={setAdding} exclude={(members || []).map((m) => m.employeeId._id)} placeholder="Choose people…" />
                     <Button className="w-full text-white" style={{ background: accent }} disabled={!adding.length || busy} onClick={add}>Give access{adding.length ? ` (${adding.length})` : ""}</Button>
-                    <p className="text-[11px] text-muted-foreground">Managers see results and exports, but never who wrote which answer — responses are anonymous for everyone.</p>
+                    <p className="text-[11px] text-muted-foreground">Managers see results, exports and who submitted each form (Results). The people being rated never see rater names.</p>
                 </section>
             </div>
         </SurveyShell>

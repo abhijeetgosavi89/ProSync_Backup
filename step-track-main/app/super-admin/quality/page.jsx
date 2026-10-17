@@ -52,7 +52,7 @@ import {
 
 // Existing Analytics Components
 import QualityDashboard from "../taskScheduleV2/components/QualityDashboard";
-import EmployeePerformanceCard from "../taskScheduleV2/components/EmployeePerformanceCard";
+import EmployeeQualityTab from "./components/EmployeeQualityTab";
 import ProjectInsightsDashboard from "../taskScheduleV2/components/ProjectInsightsDashboard";
 import ErrorTrendAnalysis from "../taskScheduleV2/components/ErrorTrendAnalysis";
 
@@ -1317,28 +1317,9 @@ function QualityPage() {
                         </TabsContent>
 
 
-                        {/* Employees Tab */}
+                        {/* Employees Tab — server stats (work logged in the range); select + export / compare */}
                         <TabsContent value="employees" className="mt-6">
-                            <Card>
-                                <CardHeader className="pb-3">
-                                    <CardTitle className="text-lg flex items-center gap-2">
-                                        <Users className="w-5 h-5 text-blue-500" />
-                                        Employee Performance
-                                    </CardTitle>
-                                    <CardDescription>Team performance metrics and QC contributions</CardDescription>
-                                </CardHeader>
-                                <CardContent>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {Array.from(new Map([...allTasks, ...completedTasks].flatMap(t => t.employee || []).map(e => [e._id || e.initial, e])).values()).map((employee) => (
-                                            <EmployeePerformanceCard
-                                                key={employee._id || employee.initial}
-                                                employee={employee}
-                                                tasks={[...allTasks, ...completedTasks]}
-                                            />
-                                        ))}
-                                    </div>
-                                </CardContent>
-                            </Card>
+                            <EmployeeQualityTab from={format(filterDateInfo.start, "yyyy-MM-dd")} to={format(filterDateInfo.end, "yyyy-MM-dd")} />
                         </TabsContent>
 
                         {/* Projects Tab */}

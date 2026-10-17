@@ -43,7 +43,7 @@ export default function MySurveysPage() {
                 <div>
                     <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: accent }}>360° Feedback</p>
                     <h1 className="text-2xl font-bold text-foreground">My surveys</h1>
-                    <p className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1"><Lock className="h-3.5 w-3.5" /> Your answers are anonymous — your name is never shown with them.</p>
+                    <p className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1"><Lock className="h-3.5 w-3.5" /> Confidential — the person you rate never sees your name. Survey managers can see who submitted each form.</p>
                 </div>
                 <Button asChild variant="outline"><Link href="/survey/my/results"><BarChart3 className="h-4 w-4 mr-1.5" /> My results</Link></Button>
             </div>

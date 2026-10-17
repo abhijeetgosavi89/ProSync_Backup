@@ -263,10 +263,11 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
       icon: MenuIcons.Survey,
       children: [
         { id: "survey-dashboard", name: "Surveys", href: "/survey" },
+        { id: "survey-results", name: "Results", href: "/survey/results" },
         { id: "survey-forms", name: "Forms", href: "/survey/templates" },
         { id: "survey-routing", name: "Form routing", href: "/survey/routing" },
         { id: "survey-mine", name: `My Surveys${user?.surveyPending ? ` (${user.surveyPending})` : ""}`, href: "/survey/my" },
-        ...(isSuperDev ? [{ id: "survey-access", name: "Access", href: "/survey/access" }] : []),
+        ...(isSuperDev ? [{ id: "survey-admin", name: "Submissions", href: "/survey/admin" }, { id: "survey-access", name: "Access", href: "/survey/access" }] : []),
       ],
     }] : [{
       id: "survey-mine",
@@ -274,8 +275,9 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
       icon: MenuIcons.Survey,
       href: "/survey/my",
     }]),
-    // Company - everyone: org chart and policies to read/acknowledge
-    {
+    // Company (Org Chart, Policies) — Super Admin & Super Developer only.
+    // Employees still reach /policies from the "policies to acknowledge" banner when one is due.
+    ...(isSuper ? [{
       id: "company-section",
       name: "Company",
       icon: MenuIcons.Company,
@@ -283,7 +285,7 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
         { id: "company-org-chart", name: "Org Chart", href: isHrViewer ? "/hr/org-chart" : "/org-chart" },
         { id: "company-policies", name: "Policies", href: "/policies" },
       ],
-    },
+    }] : []),
     // My Assets - everyone: equipment & licenses issued to me
     {
       id: "my-assets",

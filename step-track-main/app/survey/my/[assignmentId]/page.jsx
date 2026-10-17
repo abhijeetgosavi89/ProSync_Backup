@@ -24,7 +24,7 @@ const isAnswered = (q, a) => {
     return String(a.text || "").trim().length > 0;
 };
 
-/** The 360° feedback form a rater fills in (anonymous, autosaved, resumable). */
+/** The 360° feedback form a rater fills in (confidential, autosaved, resumable). */
 export default function SurveyFormPage() {
     const { assignmentId } = useParams();
     const router = useRouter();
@@ -97,7 +97,7 @@ export default function SurveyFormPage() {
                 try { localStorage.removeItem(localKey(assignmentId)); } catch { /* ignore */ }
                 setConfirmOpen(false);
                 setStep("submitted");
-                toast.info("This feedback was already submitted", { description: "Your answers are saved anonymously — nothing more to do here." });
+                toast.info("This feedback was already submitted", { description: "Your answers are saved — nothing more to do here." });
                 return true;
             }
         } catch { /* fall through */ }
@@ -214,7 +214,7 @@ export default function SurveyFormPage() {
                         <CheckCircle2 className="h-11 w-11" />
                     </motion.div>
                     <h1 className="text-2xl font-bold text-foreground">Thank you!</h1>
-                    <p className="text-muted-foreground">Your feedback for <b className="text-foreground">{subject.name}</b> was submitted anonymously.</p>
+                    <p className="text-muted-foreground">Your feedback for <b className="text-foreground">{subject.name}</b> was submitted. The person you rated never sees your name; survey managers can see who submitted it.</p>
                     {next ? (
                         <div className="rounded-2xl border p-4 flex items-center gap-3 text-left" style={{ background: soft, borderColor: accent }}>
                             <Avatar person={next.subject} size={40} />
@@ -252,7 +252,7 @@ export default function SurveyFormPage() {
                         <div className="grid gap-3 sm:grid-cols-3 text-sm">
                             <Fact icon={ListChecks} label={`${allQs.length} questions`} sub={`${sections.length} short sections`} />
                             <Fact icon={Clock} label={`About ${minutes} minutes`} sub="Save and finish later any time" />
-                            <Fact icon={Lock} label="Anonymous" sub="Your name is never shown with your answers" />
+                            <Fact icon={Lock} label="Confidential" sub="The person you rate never sees your name; survey managers can" />
                         </div>
                         {data.survey.instructions && <p className="rounded-xl bg-muted/50 p-4 text-sm text-foreground whitespace-pre-wrap">{data.survey.instructions}</p>}
                         <div className="rounded-xl border p-4">
@@ -307,7 +307,7 @@ export default function SurveyFormPage() {
                         <Briefcase className="h-3.5 w-3.5" /> {period.label} · {ctx?.sharedTasks || 0} shared task{ctx?.sharedTasks === 1 ? "" : "s"}
                     </button>
                 )}
-                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3.5 w-3.5" /> Anonymous</span>
+                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3.5 w-3.5" /> Confidential</span>
                 {SaveIndicator}
                 {editable && <Button size="sm" variant="outline" onClick={finishLater}><Save className="h-4 w-4 mr-1" /> <span className="hidden sm:inline">Save &amp; finish later</span><span className="sm:hidden">Later</span></Button>}
             </div>
@@ -361,8 +361,8 @@ export default function SurveyFormPage() {
                 <Dialog open={confirmOpen} onOpenChange={(o) => !submitting && setConfirmOpen(o)}>
                     <DialogContent className="max-w-md">
                         <DialogHeader>
-                            <DialogTitle className="flex items-center gap-2"><Lock className="h-5 w-5" style={{ color: accent }} /> Submit anonymously?</DialogTitle>
-                            <DialogDescription>Your answers go into the results without your name. You won't be able to change them after submitting.</DialogDescription>
+                            <DialogTitle className="flex items-center gap-2"><Lock className="h-5 w-5" style={{ color: accent }} /> Submit your feedback?</DialogTitle>
+                            <DialogDescription>The person you rate sees your answers without your name; survey managers can see who submitted it. You won't be able to change them after submitting.</DialogDescription>
                         </DialogHeader>
                         <DialogFooter>
                             <Button variant="outline" onClick={() => setConfirmOpen(false)} disabled={submitting}>Keep editing</Button>

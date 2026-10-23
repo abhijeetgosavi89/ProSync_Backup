@@ -153,6 +153,9 @@ const TaskDataTable = ({
 
     // Consolidated / Compact Density Mode
     compactMode = false,
+    // Fill the parent's height (Task Schedule): the rows scroll inside and the pager stays visible.
+    // Off = the older fixed 70vh cap, for screens whose parent sizes to its content.
+    fillHeight = false,
 }) => {
     const { teams: ALL_TEAMS } = useTeams();
     const { getLinkedProjectNumbers } = useLinkedProjects();
@@ -1382,9 +1385,9 @@ const TaskDataTable = ({
     });
 
     return (
-        <div className="w-full">
+        <div className={cn("w-full", fillHeight && "flex h-full min-h-0 flex-col")}>
             {/* Enhanced Toolbar */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-t-xl border-b border-gray-200 dark:border-gray-700">
+            <div className={cn("flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-gray-50 dark:bg-gray-800/50 rounded-t-xl border-b border-gray-200 dark:border-gray-700", fillHeight ? "shrink-0 px-4 py-2.5" : "p-4")}>
                 {/* Search and Filters */}
                 <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                     <div className="relative flex-1 min-w-[200px] max-w-sm">
@@ -1565,7 +1568,10 @@ const TaskDataTable = ({
             {/* Enhanced Table */}
             <div
                 ref={parentRef}
-                className="rounded-b-xl border border-t-0 border-gray-200 dark:border-gray-700 overflow-auto shadow-sm max-h-[70vh] relative"
+                className={cn(
+                    "rounded-b-xl border border-t-0 border-gray-200 dark:border-gray-700 overflow-auto shadow-sm relative",
+                    fillHeight ? "flex-1 min-h-[220px] overscroll-contain" : "max-h-[70vh]"
+                )}
             >
                 <table className="w-full caption-bottom text-sm relative border-collapse">
                     <thead className="sticky top-0 z-20 bg-gray-50 dark:bg-gray-800 shadow-sm shadow-gray-200 dark:shadow-gray-900">
@@ -1702,7 +1708,7 @@ const TaskDataTable = ({
             </div>
 
             {/* Enhanced Pagination */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-4 px-2">
+            <div className={cn("flex flex-col sm:flex-row items-center justify-between gap-4 px-2", fillHeight ? "shrink-0 py-2 border-t border-gray-200/70 dark:border-gray-700/70" : "py-4")}>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <span>Show</span>
                     <Select

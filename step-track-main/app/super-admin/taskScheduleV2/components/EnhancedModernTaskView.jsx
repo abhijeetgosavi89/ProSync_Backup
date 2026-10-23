@@ -1152,7 +1152,7 @@ export default function EnhancedModernTaskView({
     // Minimized stats & client pills element (mounted into top navbar when collapsed)
     const renderMinimizedStatsStrip = (inNavbar = false) => (
         <div className={cn(
-            "w-full flex flex-col gap-1 overflow-hidden transition-all duration-300 animate-in fade-in",
+            "w-full shrink-0 flex flex-col gap-1 overflow-hidden transition-all duration-300 animate-in fade-in",
             inNavbar ? "py-0 px-1" : "px-3 py-2 rounded-xl bg-white/50 dark:bg-gray-900/40 backdrop-blur-2xl border border-white/20 dark:border-gray-800/50"
         )}>
             {/* Row 1: Toggle + Mini Stats */}
@@ -1273,7 +1273,7 @@ export default function EnhancedModernTaskView({
         : null;
 
     return (
-        <div className="flex flex-col gap-1 animate-in fade-in duration-300 h-full flex-1 min-h-0 overflow-hidden">
+        <div className="flex flex-col gap-1 animate-in fade-in duration-300 h-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
             {/* === STATS PANEL: PORTALED TO NAVBAR WHEN COLLAPSED, EXPANDED IN PAGE WHEN OPEN === */}
             {!statsPanelOpen ? (
                 navbarCenterSlot ? (
@@ -1282,7 +1282,7 @@ export default function EnhancedModernTaskView({
                     renderMinimizedStatsStrip(false)
                 )
             ) : (
-                <div className="w-full flex flex-col gap-3 p-3 rounded-2xl bg-white/50 dark:bg-gray-900/40 backdrop-blur-2xl border border-white/20 dark:border-gray-800/50 shadow-[0_8px_32px_rgba(0,0,0,0.08)] overflow-hidden transition-all duration-500">
+                <div className="w-full shrink-0 flex flex-col gap-3 p-3 rounded-2xl bg-white/50 dark:bg-gray-900/40 backdrop-blur-2xl border border-white/20 dark:border-gray-800/50 shadow-[0_8px_32px_rgba(0,0,0,0.08)] overflow-hidden transition-all duration-500">
 
                     {/* Collapse control */}
                     <div className="flex items-center justify-end -mb-1">
@@ -1949,7 +1949,7 @@ export default function EnhancedModernTaskView({
 
             {/* === TASK LIST / TIMELINE === */}
             <div
-                className="rounded-xl overflow-hidden flex-1 min-h-0 flex flex-col"
+                className="rounded-xl overflow-hidden flex-1 min-h-[420px] flex flex-col"
                 style={Object.keys(glassStyle).length > 0 ? glassStyle : {
                     background: isDark ? "rgba(30, 30, 40, 0.6)" : "rgba(255, 255, 255, 0.7)",
                     backdropFilter: "blur(20px)",
@@ -1990,6 +1990,7 @@ export default function EnhancedModernTaskView({
                         onLimitChange={isCompletedView ? onCompletedLimitChange : onActiveLimitChange}
                         totalCount={isCompletedView ? completedTotalCount : activeTotalCount}
                         apiPagination={true}
+                        fillHeight
                     />
                 ) : viewMode === "consolidated" ? (
                     <TaskDataTable
@@ -2021,6 +2022,7 @@ export default function EnhancedModernTaskView({
                         onLimitChange={isCompletedView ? onCompletedLimitChange : onActiveLimitChange}
                         totalCount={isCompletedView ? completedTotalCount : activeTotalCount}
                         apiPagination={true}
+                        fillHeight
                         compactMode={true}
                     />
                 ) : viewMode === "employee" ? (

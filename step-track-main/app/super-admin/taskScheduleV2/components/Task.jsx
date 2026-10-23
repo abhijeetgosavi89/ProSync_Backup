@@ -43,6 +43,11 @@ function Task() {
   const [searchTerm, setSearchTerm] = useState("");
   const [inputSearch, setInputSearch] = useState(""); // raw, instant UI value
   const debounceRef = useRef(null);
+  // Deep link: /taskScheduleV2?search=@material AP300 (e.g. from the Material Library) opens pre-searched.
+  useEffect(() => {
+    const s = new URLSearchParams(window.location.search).get("search");
+    if (s) { setInputSearch(s); setSearchTerm(s); }
+  }, []);
 
   const [quickFilter, setQuickFilter] = useState("all");
   /** ISO yyyy-MM-dd range for completed-task API (null = all time). Set by Task Schedule date picker. */

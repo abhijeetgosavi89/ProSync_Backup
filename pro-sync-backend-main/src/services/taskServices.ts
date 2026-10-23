@@ -9,6 +9,7 @@ import { prepareCompletion, saveCompletionForm, discardForm, supersedeForTask, R
 import { updateEmployeeWorkLogs } from "./developmentTaskServices";
 import { getOrSetCache, delCache, delCachePattern } from "../models/cacheModel/cache.model";
 import { isTaskOverdue, daysUntilDue, getTaskDueState, isTerminalStatus } from "../utils/taskStatus";
+import { materialSpellings } from "./material/library";
 // Removed Firebase-related imports - using WebSocket notifications now
 
 /**
@@ -674,6 +675,11 @@ export const getAllTasks = async (page: number = 1, limit: number = 100, search:
         orConditions.push({ "materials": matRegex });
         orConditions.push({ "comments.materials": matRegex });
         orConditions.push({ "comments.text": matRegex });
+        // Library aliases: an old/alternate tag also finds tasks tagged with the item's code (and vice versa).
+        for (const rx of await materialSpellings(cleanMatSearch)) {
+          orConditions.push({ "materials": rx });
+          orConditions.push({ "comments.materials": rx });
+        }
       }
 
       // Expand search for linked projects
@@ -1225,6 +1231,11 @@ export const getCompletedTask = async (
         searchOrArray.push({ "materials": matRegex });
         searchOrArray.push({ "comments.materials": matRegex });
         searchOrArray.push({ "comments.text": matRegex });
+        // Library aliases: an old/alternate tag also finds tasks tagged with the item's code (and vice versa).
+        for (const rx of await materialSpellings(cleanMatSearch)) {
+          searchOrArray.push({ "materials": rx });
+          searchOrArray.push({ "comments.materials": rx });
+        }
       }
 
       // Expand search for linked projects

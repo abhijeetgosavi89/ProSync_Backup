@@ -10,14 +10,17 @@ import { ScrollShadow } from "@heroui/scroll-shadow";
 import { toast } from "sonner";
 import { MessageCircle, Send, Clock, AtSign, ChevronDown, ChevronUp, Tag, Trash2, Check, X, Sparkles } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { GetCall, DeleteCall } from "@/app/assets/apicall";
+import { GetCall, PostCall, DeleteCall } from "@/app/assets/apicall";
+import { fileSrc } from "@/app/components/materials/materialUtils";
+import MaterialQuickView from "@/app/components/materials/MaterialQuickView";
 
 /**
  * TaskComments - Enhanced comment section for tasks
  * Features:
  * - Add comments (all authenticated users)
  * - @mention any employee with autocomplete
- * - @material autocomplete showing dynamic existing materials to prevent naming duplicates
+ * - @material autocomplete from the Material Library (thumbnail, name, category); free tags still allowed but flagged
+ * - @material chips: library items open a quick view, free tags show as "not in library"
  * - View last 5 comments with scrollbar for more
  * - Comment Deletion: Super Developer and Nitin Chalke (nitin.chalke@stepron.com) only
  * - Shows user avatar, name, role badge, timestamp
@@ -41,6 +44,11 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
     const [matchStartPos, setMatchStartPos] = useState(null);
     const [matchEndPos, setMatchEndPos] = useState(null);
     const [selectedIndex, setSelectedIndex] = useState(0);
+
+    // Material Library: autocomplete rows ({code,name,category,thumb,inLibrary}), which posted tags are library items, quick view
+    const [libSuggest, setLibSuggest] = useState(null);
+    const [libResolved, setLibResolved] = useState({});
+    const [quickCode, setQuickCode] = useState(null);
 
     const [employees, setEmployees] = useState([]);
     const [selectedMentions, setSelectedMentions] = useState([]); // [{_id, name}]
@@ -92,6 +100,17 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
         fetchMaterials();
     }, [fetchMaterials]);
 
+    useEffect(() => {
+        if (popupMode !== "material" || !user?.token) return;
+        let live = true;
+        const t = setTimeout(() => {
+            GetCall("materials/suggest", { q: filterQuery }, user.token, { silent: true, suppressErrorToast: true })
+                .then((res) => { if (live && Array.isArray(res?.data?.items)) setLibSuggest(res.data.items); })
+                .catch(() => { if (live) setLibSuggest(null); });
+        }, 120);
+        return () => { live = false; clearTimeout(t); };
+    }, [popupMode, filterQuery, user?.token]);
+
     // Filter employees based on query
     const filteredEmployees = filterQuery
         ? employees.filter(emp =>
@@ -101,12 +120,15 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
         ).slice(0, 8)
         : employees.slice(0, 8);
 
-    // Filter materials based on query
-    const filteredMaterials = filterQuery
-        ? materialsList.filter(m => m.toLowerCase().includes(filterQuery.toLowerCase()))
-        : materialsList;
+    // Filter materials based on query (library suggestions first; the old distinct-tags list if the library isn't reachable)
+    const filteredMaterials = libSuggest
+        ? libSuggest.map(m => m.code)
+        : filterQuery
+            ? materialsList.filter(m => m.toLowerCase().includes(filterQuery.toLowerCase()))
+            : materialsList;
+    const matMeta = new Map((libSuggest || []).map(m => [m.code.toLowerCase(), m]));
 
-    const isCustomMaterial = filterQuery && filterQuery.trim() && !materialsList.some(
+    const isCustomMaterial = filterQuery && filterQuery.trim() && /^[A-Za-z0-9_\-.]+$/.test(filterQuery.trim()) && !filteredMaterials.some(
         m => m.toLowerCase() === filterQuery.trim().toLowerCase()
     );
 
@@ -301,6 +323,18 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
         fetchComments();
     }, [fetchComments]);
 
+    useEffect(() => {
+        if (!user?.token || !comments.length) return;
+        const tags = [...new Set(comments.flatMap(c => [
+            ...(c.materials || []),
+            ...[...String(c.text || "").matchAll(/@material\s+([A-Za-z0-9_\-.]+)/gi)].map(m => m[1]),
+        ]).map(t => String(t).toLowerCase()))];
+        if (!tags.length) return;
+        PostCall("materials/resolve", { tags }, user.token, { silent: true, suppressErrorToast: true })
+            .then((res) => setLibResolved(res?.data?.items || {}))
+            .catch(() => undefined);
+    }, [comments, user?.token]);
+
     // Submit new comment
     const handleSubmit = async () => {
         if (!newComment.trim() || !taskId || !user?.token) return;
@@ -409,13 +443,28 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
                     const materialMatch = part.match(/^@material\s+([A-Za-z0-9_\-\.]+)$/i);
                     if (materialMatch) {
                         const matName = materialMatch[1];
+                        const lib = libResolved[matName.toLowerCase()];
+                        if (lib) {
+                            return (
+                                <button
+                                    key={i}
+                                    type="button"
+                                    onClick={() => setQuickCode(lib.code)}
+                                    className="inline-flex items-center gap-1.5 font-bold text-xs px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/80 shadow-xs mx-0.5 align-middle hover:bg-emerald-100 dark:hover:bg-emerald-900/60 hover:shadow-sm transition cursor-pointer"
+                                    title={`${lib.code} · ${lib.name} — open in the Material Library`}
+                                >
+                                    <Tag className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                    <span className="uppercase tracking-wide font-black">{matName}</span>
+                                </button>
+                            );
+                        }
                         return (
                             <span
                                 key={i}
-                                className="inline-flex items-center gap-1.5 font-bold text-xs px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/80 shadow-xs mx-0.5 align-middle select-all"
-                                title={`Material: ${matName}`}
+                                className="inline-flex items-center gap-1.5 font-bold text-xs px-2.5 py-0.5 rounded-md bg-default-100 text-default-600 border border-dashed border-default-300 mx-0.5 align-middle select-all"
+                                title={`${matName} — not in the Material Library`}
                             >
-                                <Tag className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                <Tag className="w-3 h-3 shrink-0 opacity-70" />
                                 <span className="uppercase tracking-wide font-black">{matName}</span>
                             </span>
                         );
@@ -490,7 +539,7 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
                             <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 border-b border-emerald-200/60 dark:border-emerald-900/50 flex items-center justify-between">
                                 <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                                     <Tag className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                    Select Existing Material
+                                    {libSuggest ? "Material Library" : "Select Existing Material"}
                                 </span>
                                 <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
                                     {filteredMaterials.length} available
@@ -498,24 +547,35 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
                             </div>
 
                             <div className="max-h-56 overflow-y-auto divide-y divide-default-100">
-                                {filteredMaterials.map((mat, idx) => (
-                                    <button
-                                        key={mat}
-                                        type="button"
-                                        onClick={() => handleSelectMaterial(mat)}
-                                        className={`w-full flex items-center justify-between p-2.5 transition-colors text-left text-xs ${
-                                            idx === selectedIndex
-                                                ? "bg-emerald-100/80 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-100 font-bold"
-                                                : "hover:bg-default-100 text-foreground font-medium"
-                                        }`}
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                                            <span className="uppercase tracking-wide">{mat}</span>
-                                        </div>
-                                        <span className="text-[10px] font-mono text-default-400">Select</span>
-                                    </button>
-                                ))}
+                                {filteredMaterials.map((mat, idx) => {
+                                    const meta = matMeta.get(mat.toLowerCase());
+                                    const inLib = !libSuggest || meta?.inLibrary;
+                                    return (
+                                        <button
+                                            key={mat}
+                                            type="button"
+                                            onClick={() => handleSelectMaterial(mat)}
+                                            className={`w-full flex items-center justify-between gap-2 p-2 transition-colors text-left text-xs ${
+                                                idx === selectedIndex
+                                                    ? "bg-emerald-100/80 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-100 font-bold"
+                                                    : "hover:bg-default-100 text-foreground font-medium"
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                {meta?.thumb
+                                                    ? <img src={fileSrc(meta.thumb)} alt="" className="w-8 h-8 rounded-md object-cover border border-default-200 shrink-0" loading="lazy" />
+                                                    : <span className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${inLib ? "bg-emerald-100 dark:bg-emerald-900/50" : "bg-default-100"}`}><Tag className={`w-3.5 h-3.5 ${inLib ? "text-emerald-600" : "text-default-400"}`} /></span>}
+                                                <div className="min-w-0">
+                                                    <div className="uppercase tracking-wide truncate">{mat}</div>
+                                                    {meta?.name && <div className="text-[10px] font-normal normal-case text-default-500 truncate">{meta.name}{meta.category ? ` · ${meta.category}` : ""}</div>}
+                                                </div>
+                                            </div>
+                                            {libSuggest && !inLib
+                                                ? <span className="text-[9px] font-semibold uppercase text-amber-600 shrink-0" title="Used in tasks but not in the Material Library">Not in library</span>
+                                                : <span className="text-[10px] font-mono text-default-400 shrink-0">{meta?.uses ? `${meta.uses} tasks` : "Select"}</span>}
+                                        </button>
+                                    );
+                                })}
 
                                 {/* Custom Material Option if typing a unique name */}
                                 {isCustomMaterial && (
@@ -528,7 +588,7 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
                                     >
                                         <div className="flex items-center gap-1.5">
                                             <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                                            <span>Use new material: <strong>"{filterQuery.trim()}"</strong></span>
+                                            <span>{libSuggest ? "Not in library — tag anyway" : "Use new material"}: <strong>"{filterQuery.trim()}"</strong></span>
                                         </div>
                                         <span className="text-[10px] uppercase font-bold text-amber-600">+ Add</span>
                                     </button>
@@ -785,6 +845,8 @@ const TaskComments = ({ taskId, onCommentAdded }) => {
                     )}
                 </div>
             )}
+
+            <MaterialQuickView code={quickCode} onClose={() => setQuickCode(null)} />
         </div>
     );
 };

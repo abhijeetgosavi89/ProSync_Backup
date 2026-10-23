@@ -102,6 +102,13 @@ const MenuIcons = {
       <path d="M12 3v2M12 19v2M3 12h2M19 12h2" />
     </svg>
   ),
+  Materials: () => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z" />
+      <path d="m3 12 9 4.5 9-4.5" />
+      <path d="m3 16.5 9 4.5 9-4.5" />
+    </svg>
+  ),
   Company: () => (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth="1.5">
       <rect x="9" y="2.5" width="6" height="5" rx="1" />
@@ -286,6 +293,13 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
         { id: "company-policies", name: "Policies", href: "/policies" },
       ],
     }] : []),
+    // Material Library - everyone: browse the catalog behind @material tags
+    {
+      id: "material-library",
+      name: "Material Library",
+      icon: MenuIcons.Materials,
+      href: "/materials",
+    },
     // My Assets - everyone: equipment & licenses issued to me
     {
       id: "my-assets",
@@ -348,6 +362,8 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
             { id: "contribution-points", name: "Points & Badges", href: "contribution-points", permissionKey: "contribution_points.view" },
             { id: "notifications-manager", name: "Notifications", href: "notifications-manager", permissionKey: "notifications.view" },
             { id: "celebrations", name: "Celebrations", href: "celebrations", permissionKey: "celebrations.view" },
+            // Material Library management (categories, fields, items, files, tags) — Super roles only.
+            ...(isSuper ? [{ id: "settings-materials", name: "Material Library", href: "/super-admin/settings/materials" }] : []),
             // Subscriptions expose company financials (vendor contracts, spend,
             // renewal terms), so this is Super Admin only. The backend enforces
             // the same restriction independently — this only hides the link.

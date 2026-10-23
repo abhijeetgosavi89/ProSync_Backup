@@ -13,7 +13,8 @@ import {
   BarChart3,
   Sparkles,
   FileSpreadsheet, // Import icon
-  ClipboardCheck
+  ClipboardCheck,
+  Boxes
 } from "lucide-react";
 
 // Import report components
@@ -23,6 +24,7 @@ import AdvancedReports from "./components/AdvancedReports";
 import TaskExtractionReport from "./components/TaskExtractionReport"; // Import new extraction component
 import DailySchedulingReport from "./components/DailySchedulingReport";
 import ReviewFormReport from "./components/ReviewFormReport";
+import MaterialUsageReport from "@/app/components/materials/MaterialUsageReport";
 
 
 
@@ -170,6 +172,14 @@ function Page() {
       icon: <ClipboardCheck className="w-4 h-4" />,
       component: <ReviewFormReport />,
       description: "Tasks and their 2nd QC – Rework Cause Verification forms, exported to Excel for a date range"
+    },
+    {
+      key: "material-usage",
+      title: "Material Usage",
+      shortTitle: "Materials",
+      icon: <Boxes className="w-4 h-4" />,
+      component: <MaterialUsageReport />,
+      description: "Which @material tags appear most in tasks, by client and month"
     },
     {
       key: "custom-reports",

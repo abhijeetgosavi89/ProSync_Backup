@@ -10,7 +10,8 @@
     "start:prod": "pm2 start ecosystem.config.js --env production",
     "lint": "next lint",
     "format": "prettier --write .",
-    "format-check": "prettier --check ."
+    "format-check": "prettier --check .",
+    "postinstall": "node scripts/copy-pdf-worker.js"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -87,6 +88,7 @@
     "react-hook-form": "^7.68.0",
     "react-hot-toast": "^2.6.0",
     "react-icons": "^5.4.0",
+    "react-pdf": "^10.5.0",
     "react-redux": "^9.2.0",
     "recharts": "^2.15.4",
     "redux": "^5.0.1",

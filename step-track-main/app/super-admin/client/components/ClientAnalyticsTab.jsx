@@ -35,6 +35,7 @@ import {
     Timer,
     Star,
 } from "lucide-react";
+import { errorInRange } from "@/app/utils/errorPeriod";
 
 /**
  * 📊 ClientAnalyticsTab - Comprehensive Client Performance Analytics
@@ -110,18 +111,20 @@ export default function ClientAnalyticsTab({ clientId, clientName }) {
         let tasksWithErrors = 0;
         const errorsByType = {};
 
-        filteredTasks.forEach((task) => {
-            const taskErrors = task.totalErrorCount || 0;
-            totalErrors += taskErrors;
-            if (taskErrors > 0) tasksWithErrors++;
-
-            // Count by employees
+        // Errors by the shared period rule (the period the task ended: delivery → completion → date marked),
+        // over every task of the client — not only tasks assigned in the range.
+        tasks.forEach((task) => {
+            let taskErrors = 0;
             (task.employee || []).forEach((emp) => {
                 (emp.employeeErrors || []).forEach((err) => {
+                    if (!errorInRange(task, err, rangeStart, now)) return;
+                    taskErrors++;
                     const type = err.errorTypeId || "Unknown";
                     errorsByType[type] = (errorsByType[type] || 0) + 1;
                 });
             });
+            totalErrors += taskErrors;
+            if (taskErrors > 0) tasksWithErrors++;
         });
 
         const errorRate = totalTasks > 0 ? (tasksWithErrors / totalTasks) * 100 : 0;

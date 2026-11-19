@@ -6,6 +6,7 @@ import ErrorModel from "../models/errorModel/errorModel";
 import Leave from "../models/leaveModel/leaveModel";
 import Client from "../models/clientModel/client.model";
 import Employee from "../models/employeeModel/employee.model";
+import { errorPeriodDate } from "./quality/errorPeriod";
 
 const IST = "Asia/Kolkata";
 const MAX_ADVANCED_EXPORT_CALENDAR_DAYS = 400;
@@ -300,8 +301,10 @@ export async function aggregateReportData(startDate: string, endDate: string, cl
 
         taskTargetEmps.forEach((emp: any) => {
             (emp.employeeErrors || []).forEach((er: any) => {
-                const ed = moment.tz(er.addedAt || er.date || t.taskDeliveryDate || new Date(), IST).format("YYYY-MM-DD");
-                if (dateArr.includes(ed)) {
+                // Included by the shared period rule (task delivery → completion → date marked); shown with the date flagged.
+                const pd = errorPeriodDate(t, er);
+                const ed = moment.tz(er.addedAt || er.date || pd || new Date(), IST).format("YYYY-MM-DD");
+                if (pd && dateArr.includes(moment.tz(pd, IST).format("YYYY-MM-DD"))) {
                     const qcName = er.addedByName || empNameMap[er.addedBy?.toString()] || "N/A";
                     errorLogs.push({ date: ed, project: t.project?.projectName, client: cn, emp: emp.name, qc: qcName, cat: errMap[er.errorTypeId]?.cat || "N/A", type: errMap[er.errorTypeId]?.desc || "N/A", note: er.rectificationNotes || "" });
                 }

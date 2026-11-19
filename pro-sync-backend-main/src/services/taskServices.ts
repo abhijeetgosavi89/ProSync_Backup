@@ -1,4 +1,5 @@
 import mongoose, { type PipelineStage } from "mongoose";
+import { errorPeriodDate, employeeErrorsInRange, errorPeriodTaskFilter } from "./quality/errorPeriod";
 import Employee from "../models/employeeModel/employee.model";
 import Task from "../models/taskModel/task.model";
 import ITTask from "../models/taskModel/it.task.model";
@@ -1982,26 +1983,21 @@ export const getUserTaskStats = async (
       }
     });
 
-    // Count only THIS USER's errors correctly using employeeErrors array
+    // THIS USER's errors, by the shared period rule (task delivery → completion → date marked).
+    // Read separately so a task that ended in the range is counted even if it was worked earlier.
     let userErrors = 0;
     let tasksWithErrors = 0;
-    userTasks.forEach((task) => {
-      const userEmployee: any = task.employee?.find(
-        (e: any) => e._id?.toString() === userId
-      );
-      if (userEmployee && userEmployee.employeeErrors) {
-        const filteredErrors = userEmployee.employeeErrors.filter((err: any) => {
-          const errDate = new Date(err.addedAt || task.assignedDate || task.createdAt);
-          if (startDate && errDate < new Date(startDate)) return false;
-          if (endDate && errDate > new Date(endDate)) return false;
-          return true;
-        });
-        const empErrorCount = filteredErrors.length;
-        userErrors += empErrorCount;
-        if (empErrorCount > 0) {
-          tasksWithErrors++;
-        }
-      }
+    const errorTasks: any[] = await Task.find({
+      isDeleted: { $ne: true },
+      "employee._id": userId,
+      ...(startDate || endDate
+        ? errorPeriodTaskFilter(startDate ? new Date(startDate) : new Date(0), endDate ? new Date(endDate) : new Date(8640000000000000))
+        : { "employee.employeeErrors.0": { $exists: true } }),
+    }).select("taskDeliveryDate completedAt assignedDate createdAt employee._id employee.employeeErrors").lean();
+    errorTasks.forEach((task) => {
+      const n = employeeErrorsInRange(task, userId, startDate || null, endDate || null).length;
+      userErrors += n;
+      if (n > 0) tasksWithErrors++;
     });
 
     const onHoldTasks = userTasks.filter(
@@ -2981,6 +2977,7 @@ export const getEmployeeErrorSynopsis = async (
 
     // Aggregation pipeline to get employee errors
     const pipeline = [
+      { $match: { isDeleted: { $ne: true }, "employee._id": empObjectId } },
       { $unwind: "$employee" },
       { $match: { "employee._id": empObjectId } },
       { $unwind: { path: "$employee.employeeErrors", preserveNullAndEmptyArrays: true } },
@@ -2990,12 +2987,10 @@ export const getEmployeeErrorSynopsis = async (
           projectName: "$project.projectName",
           projectNumber: "$project.projectNumber",
           clientName: "$project.clientName",
-          taskCompletedAt: {
-            $ifNull: [
-              "$completedAt",
-              { $ifNull: ["$taskDeliveryDate", "$employee.employeeErrors.addedAt"] }
-            ]
-          },
+          taskDeliveryDate: 1,
+          completedAt: 1,
+          assignedDate: 1,
+          createdAt: 1,
           error: "$employee.employeeErrors",
           addedAt: "$employee.employeeErrors.addedAt",
           errorName: "$employee.employeeErrors.errorName",
@@ -3009,15 +3004,8 @@ export const getEmployeeErrorSynopsis = async (
 
     const allErrors = await Task.aggregate(pipeline);
 
-    // Helper to get the date used for period mapping (maps by task completion date, falling back to error addedAt)
-    const getStatsDate = (e: any): Date => {
-      const taskDate = e.taskCompletedAt;
-      if (taskDate) {
-        const d = new Date(taskDate);
-        if (!isNaN(d.getTime())) return d;
-      }
-      return new Date(e.addedAt || e.error?.addedAt || 0);
-    };
+    // The period an error belongs to — shared rule (delivery date → completion date → date marked).
+    const getStatsDate = (e: any): Date => errorPeriodDate(e, e.error) || new Date(0);
 
     // Filter by period (mapped by task completion date)
     const currentPeriodErrors = allErrors.filter((e: any) => {
@@ -3178,15 +3166,14 @@ export const getEmployeeErrorSynopsis = async (
       for (let m = 0; m < months; m++) {
         const monthStart = new Date(startDate);
         monthStart.setMonth(startDate.getMonth() + m);
-        const monthEnd = new Date(monthStart);
-        monthEnd.setMonth(monthEnd.getMonth() + 1);
-        monthEnd.setDate(0);
+        const nextMonthStart = new Date(monthStart);
+        nextMonthStart.setMonth(nextMonthStart.getMonth() + 1);
 
         if (monthStart > now) break;
 
         const count = allErrors.filter((e: any) => {
           const errorDate = getStatsDate(e);
-          return errorDate >= monthStart && errorDate <= monthEnd;
+          return errorDate >= monthStart && errorDate < nextMonthStart;
         }).length;
 
         trendData.push({

@@ -4,6 +4,7 @@ import Task from "../../models/taskModel/task.model";
 import Employee from "../../models/employeeModel/employee.model";
 import ErrorType from "../../models/errorModel/errorModel";
 import ErrorCategory from "../../models/errorCategoryModel/errorCategory.model";
+import { errorInRange, errorPeriodTaskFilter } from "./errorPeriod";
 
 /**
  * Employee quality stats for a date range — the ONE source of truth for the Quality Hub
@@ -13,8 +14,8 @@ import ErrorCategory from "../../models/errorCategoryModel/errorCategory.model";
  *   tasks worked     task where the employee logged hours (drafting + QC) > 0 on a day in the range
  *   tasks completed  of those, the task is now Completed / Delivered
  *   hours            drafting / QC hours logged on days in the range
- *   errors           errors recorded against the employee in the range (addedAt; tasks without
- *                    an addedAt count when the employee worked the task in the range)
+ *   errors           errors against the employee on tasks that ENDED in the range — delivery date,
+ *                    else completion date, else the date marked (shared rule: ./errorPeriod.ts)
  *   on time          completed tasks delivered (taskDeliveryDate, else completedAt) on or before
  *                    the client due date (dueDateByClient), compared as IST days
  *   employees are matched by id only (never initials)
@@ -110,7 +111,7 @@ export function computeEmployeeQuality(tasks: any[], range: Range, errorInfo: Ma
                 if (a0.weekly.has(wk)) a0.weekly.set(wk, a0.weekly.get(wk) + h + q);
             }
             const worked = dh + qh > 0;
-            const errs = m.errors.filter((x: any) => (x?.addedAt ? inRange(x.addedAt, range) : worked));
+            const errs = m.errors.filter((x: any) => errorInRange(t, x, range.from, range.to));
             if (!worked && !errs.length) continue;
             const a = a0;
             const role = [...m.roles].join(" / ") || "—";
@@ -246,7 +247,7 @@ export function parseRange(from: any, to: any): Range {
 
 const TASK_FIELDS = [
     "project.projectName", "project.projectNumber", "project.clientName", "draftingStatus", "isTaskDelivered", "difficultyLevel", "orderType",
-    "dueDateByClient", "taskDeliveryDate", "completedAt", "scheduleType",
+    "dueDateByClient", "taskDeliveryDate", "completedAt", "assignedDate", "scheduleType",
     "employee._id", "employee.name", "employee.initial", "employee.color", "employee.workType",
     "employee.workLogs.date", "employee.workLogs.hours", "employee.workLogs.qcHours",
     "employee.employeeErrors.errorTypeId", "employee.employeeErrors.addedAt", "employee.employeeErrors.addedBy",
@@ -267,7 +268,7 @@ async function loadTasks(range: Range, user: any) {
             { $or: [{ scheduleType: "live" }, { scheduleType: { $exists: false } }, { scheduleType: null }] },
             { $or: [
                 { "employee.workLogs": { $elemMatch: { date: { $gte: range.from, $lte: range.to } } } },
-                { "employee.employeeErrors": { $elemMatch: { addedAt: { $gte: range.from, $lte: range.to } } } },
+                errorPeriodTaskFilter(range.from, range.to),
             ] },
         ],
     }).select(TASK_FIELDS).lean();

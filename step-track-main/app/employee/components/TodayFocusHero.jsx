@@ -57,31 +57,27 @@ export default function TodayFocusHero({
   const todaysTasks = useMemo(() => {
     if (!tasks || !user?._id) return [];
 
-    return tasks.filter((task) => {
-      // Exclude completed tasks
-      const isCompleted =
-        task.draftingStatus === "Completed" || task.draftingStatus === "Delivered" || (task.completionPercentage || 0) >= 100;
-      if (isCompleted) return false;
+    const me = user._id.toString();
+    const dueTime = (t) => {
+      const d = new Date(t.dueDateByClient || t.dueDate || 0).getTime();
+      return d > 0 ? d : Infinity;
+    };
 
-      const emp = (task.employee || []).find(
-        (e) => (e._id?.toString() || e.id?.toString() || e.employeeId?.toString()) === user._id.toString()
-      );
-      if (!emp) return false;
+    // Every unfinished task the user is on is "active", whatever its status label
+    // (In Progress, On Progress, Extended, On Hold, …) — overdue / soonest due first.
+    return tasks
+      .filter((task) => {
+        const status = String(task.draftingStatus || "").toLowerCase();
+        const isFinished =
+          ["completed", "delivered", "cancelled", "canceled"].includes(status) || (task.completionPercentage || 0) >= 100;
+        if (isFinished) return false;
 
-      const hasTodayWorklog = (emp.workLogs || []).some(
-        (log) => log.date && new Date(log.date).toDateString() === todayStr
-      );
-
-      const isRunning =
-        task.draftingStatus === "In Progress" ||
-        task.draftingStatus === "Assigned" ||
-        task.draftingStatus === "Pending" ||
-        task.draftingStatus === "Not Started" ||
-        task.draftingStatus === "On Hold";
-
-      return hasTodayWorklog || isRunning;
-    });
-  }, [tasks, user?._id, todayStr]);
+        return (task.employee || []).some((e) =>
+          [e._id, e.id, e.employeeId].some((id) => id != null && id.toString() === me)
+        );
+      })
+      .sort((a, b) => dueTime(a) - dueTime(b));
+  }, [tasks, user?._id]);
 
   // Status highlight matching Task Schedule Page (TaskDataTable.jsx & MiniTaskCard.jsx)
   const getTaskStatusHighlight = useCallback((task) => {
@@ -193,7 +189,7 @@ export default function TodayFocusHero({
   const getTaskHoursInfo = useCallback(
     (task) => {
       const emp = (task.employee || []).find(
-        (e) => (e._id?.toString() || e.id?.toString() || e.employeeId?.toString()) === user?._id?.toString()
+        (e) => [e._id, e.id, e.employeeId].some((id) => id != null && id.toString() === user?._id?.toString())
       );
       const workLogs = emp?.workLogs || [];
       const assignedDays = workLogs.length;

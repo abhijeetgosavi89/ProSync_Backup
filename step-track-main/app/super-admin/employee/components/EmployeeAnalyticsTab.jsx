@@ -69,6 +69,7 @@ import {
 } from "lucide-react";
 import { format, subDays, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear, isWithinInterval, differenceInCalendarDays } from "date-fns";
 import { cn } from "@/lib/utils";
+import { errorInRange } from "@/app/utils/errorPeriod";
 
 // Color palette for charts
 const CHART_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16"];
@@ -278,11 +279,9 @@ export default function EmployeeAnalyticsTab() {
                     }
                 });
 
-                // 3. Errors (Based on Error Date)
+                // 3. Errors — shared period rule: the period the task ended (delivery → completion → date marked)
                 (emp.employeeErrors || []).forEach((err) => {
-                    // Fix: Use addedAt or fallback to createdAt
-                    const errDate = new Date(err.addedAt || err.createdAt);
-                    if (errDate && start && end && isWithinInterval(errDate, { start, end })) {
+                    if (start && end && errorInRange(task, err, start, end)) {
                         totalErrors++;
                         employeeStats[empId].errors++;
                     }

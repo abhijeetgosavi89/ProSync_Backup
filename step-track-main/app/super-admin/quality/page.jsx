@@ -71,6 +71,7 @@ import {
 
 // Advanced Export Component
 import AdvancedExport from "./components/AdvancedExport";
+import { errorInRange } from "@/app/utils/errorPeriod";
 
 // Dialog component
 import {
@@ -1040,6 +1041,18 @@ function QualityPage() {
         return Array.isArray(data) ? data : [];
     };
 
+    // Errors follow ONE rule everywhere (utils/errorPeriod): an error counts in the period its task ended —
+    // delivery date, else completion date, else the date it was marked. Each task carries only those errors,
+    // so every tab (header, Errors, Dashboard, Projects, Trends, Export, AI) counts the same errors.
+    const hasErrorInRange = (task) => (task.employee || []).some((e) =>
+        (e?.employeeErrors || []).some((x) => errorInRange(task, x, filterDateInfo.start, filterDateInfo.end)));
+    const scopeErrors = (task) => ({
+        ...task,
+        employee: (task.employee || []).map((e) => (e?.employeeErrors?.length
+            ? { ...e, employeeErrors: e.employeeErrors.filter((x) => errorInRange(task, x, filterDateInfo.start, filterDateInfo.end)) }
+            : e)),
+    });
+
     // Process tasks
     const allTasks = useMemo(() => {
         const rawTasks = extractTasks(tasksData);
@@ -1047,9 +1060,9 @@ function QualityPage() {
         const assignedClients = user?.assignedClients || [];
 
         return rawTasks.filter(task => {
-            // 1. Date Filter
+            // 1. Date Filter (assigned in the range, or holds an error that belongs to the range)
             const taskDate = new Date(task.assignedDate || task.createdAt);
-            const inDateRange = taskDate >= filterDateInfo.start && taskDate <= filterDateInfo.end;
+            const inDateRange = (taskDate >= filterDateInfo.start && taskDate <= filterDateInfo.end) || hasErrorInRange(task);
             if (!inDateRange) return false;
 
             // 2. Client Filter for restricted admins
@@ -1059,15 +1072,18 @@ function QualityPage() {
             }
 
             return true;
-        });
+        }).map(scopeErrors);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tasksData, filterDateInfo, user]);
 
+    // Completed tasks belong to the period they ENDED in (delivery date, else completion date) — the same rule as errors.
     const completedTasks = useMemo(() => {
         const rawTasks = extractTasks(completedTasksData);
         return rawTasks.filter(task => {
-            const taskDate = new Date(task.assignedDate || task.createdAt);
-            return taskDate >= filterDateInfo.start && taskDate <= filterDateInfo.end;
-        });
+            const taskDate = new Date(task.taskDeliveryDate || task.completedAt || task.assignedDate || task.createdAt);
+            return (taskDate >= filterDateInfo.start && taskDate <= filterDateInfo.end) || hasErrorInRange(task);
+        }).map(scopeErrors);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [completedTasksData, filterDateInfo]);
 
     // Calculate summary stats

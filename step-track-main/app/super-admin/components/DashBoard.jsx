@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import AIInsightsPanel from "./AIInsightsPanel";
 import AdminMyDashboard from "./AdminMyDashboard";
+import { useMyTasks } from "@/app/hooks/useTaskData";
+import { errorInRange, errorPeriodDate } from "@/app/utils/errorPeriod";
 import EmployeeContributionCard from "./widgets/EmployeeContributionCard";
 import LeaderboardWidget from "./widgets/LeaderboardWidget";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -193,31 +195,43 @@ function DashBoard() {
     const allCompleted = completedTaskList.flatMap(dept => dept.tasks || []);
     let allTasks = [...allActive, ...allCompleted];
 
+    const everyTask = allTasks;
+
     // ✅ APPLY DATE FILTERS CLIENT-SIDE
+    // Same rule as the Quality Hub and Error Reports (utils/errorPeriod): a finished task belongs to the period
+    // it ENDED in (delivery date, else completion date); an open task to the period it was assigned in.
+    // Each task carries only the errors that belong to the period (totalErrorCount is set to match).
     if (dateFilter !== 'all' && dateRange.start && dateRange.end) {
       const start = dateRange.start.getTime();
       const end = dateRange.end.getTime();
+      const isFinished = (t) => ["Completed", "Delivered"].includes(t.draftingStatus) || t.isTaskDelivered === true;
+      const hasErrorInRange = (t) => (t.employee || []).some(e => (e?.employeeErrors || []).some(x => errorInRange(t, x, dateRange.start, dateRange.end)));
+      const inPeriod = (t) => {
+        const date = new Date(isFinished(t) ? (t.taskDeliveryDate || t.completedAt || t.assignedDate || t.createdAt) : (t.assignedDate || t.createdAt)).getTime();
+        return (date >= start && date <= end) || hasErrorInRange(t);
+      };
+      const scopeErrors = (t) => {
+        let n = 0;
+        const employee = (t.employee || []).map(e => {
+          if (!e?.employeeErrors?.length) return e;
+          const errs = e.employeeErrors.filter(x => errorInRange(t, x, dateRange.start, dateRange.end));
+          n += errs.length;
+          return { ...e, employeeErrors: errs };
+        });
+        return { ...t, employee, totalErrorCount: n };
+      };
 
-      allTasks = allTasks.filter(t => {
-        const date = new Date(t.assignedDate || t.createdAt).getTime();
-        return date >= start && date <= end;
-      });
+      allTasks = allTasks.filter(inPeriod).map(scopeErrors);
 
       // Also filter lists for charts
       activeTasks = activeTasks.map(dept => ({
         ...dept,
-        tasks: (dept.tasks || []).filter(t => {
-          const date = new Date(t.assignedDate || t.createdAt).getTime();
-          return date >= start && date <= end;
-        })
+        tasks: (dept.tasks || []).filter(inPeriod).map(scopeErrors)
       }));
 
       completedTaskList = completedTaskList.map(dept => ({
         ...dept,
-        tasks: (dept.tasks || []).filter(t => {
-          const date = new Date(t.assignedDate || t.createdAt).getTime();
-          return date >= start && date <= end;
-        })
+        tasks: (dept.tasks || []).filter(inPeriod).map(scopeErrors)
       }));
     }
 
@@ -261,23 +275,6 @@ function DashBoard() {
       totalQCHours += parseFloat(task.qcHours) || 0;
       totalErrors += parseInt(task.totalErrorCount) || 0;
     });
-
-    // ✅ Personal Task Stats for Header
-    const myTasks = allTasks.filter(t => {
-      const employees = Array.isArray(t.employee) ? t.employee : [];
-      return employees.some(emp => {
-        const empId = typeof emp === 'object' ? emp._id : emp;
-        return empId === user._id;
-      });
-    });
-
-    const personalStats = {
-      inProgressTasks: myTasks.filter(t => t.draftingStatus === "In Progress" || t.draftingStatus === "On Progress").length,
-      overdueTasks: myTasks.filter(t => {
-        if (!t.dueDateByClient || t.draftingStatus === "Completed") return false;
-        return new Date(t.dueDateByClient) < now;
-      }).length
-    };
 
     const stats = {
       totalCompleted: completedCount,
@@ -339,8 +336,13 @@ function DashBoard() {
       const completed = allCompleted.filter(t => { const d = new Date(t.updatedAt || t.createdAt); return d >= weekStart && d <= weekEnd; }).length;
       const assigned = allTasks.filter(t => { const d = new Date(t.assignedDate || t.createdAt); return d >= weekStart && d <= weekEnd; }).length;
 
+      // Errors by the shared period rule (the week the task ended), over all tasks.
+      weekStart.setHours(0, 0, 0, 0); weekEnd.setHours(23, 59, 59, 999);
       let errors = 0;
-      allTasks.forEach(t => { const d = new Date(t.updatedAt || t.createdAt); if (d >= weekStart && d <= weekEnd) errors += t.totalErrorCount || 0; });
+      everyTask.forEach(t => (t.employee || []).forEach(e => (e?.employeeErrors || []).forEach(x => {
+        const d = errorPeriodDate(t, x);
+        if (d && d >= weekStart && d <= weekEnd) errors++;
+      })));
 
       weeks.push({ week: weekLabel, completed, assigned });
       errorWeeks.push({ week: weekLabel, errors });
@@ -349,9 +351,7 @@ function DashBoard() {
     return {
       tasks: activeTasks, // Filtered structure
       completedTasks: completedTaskList, // Filtered structure
-      myTasks,
       todayTaskStats: stats,
-      personalStats,
       taskStatusSummary,
       clientTaskStats,
       weeklyTaskProgress: weeks,
@@ -433,12 +433,23 @@ function DashBoard() {
 
   const loading = isFetchingEmployee || isFetchingHiring || isFetchingLeave || isFetchingTasks || isFetchingWorkStats;
 
+  // The user's own tasks, straight from the server — not the company list narrowed by
+  // the header date filter (that hid running tasks assigned before this month) or by client scope.
+  const { data: ownTasks = [], refetch: refetchOwnTasks } = useMyTasks(user?._id);
+  const myTasks = ownTasks;
+  const personalStats = useMemo(() => {
+    const now = new Date();
+    const open = myTasks.filter(t => !["Completed", "Delivered"].includes(t.draftingStatus));
+    return {
+      inProgressTasks: open.filter(t => t.draftingStatus === "In Progress" || t.draftingStatus === "On Progress").length,
+      overdueTasks: open.filter(t => t.dueDateByClient && new Date(t.dueDateByClient) < now).length,
+    };
+  }, [myTasks]);
+
   const {
     tasks = [],
     completedTasks = [],
-    myTasks = [],
     todayTaskStats = { totalCompleted: 0, totalInProgress: 0, totalPending: 0, totalScheduled: 0, overdue: 0, dueSoon: 0 },
-    personalStats = { inProgressTasks: 0, overdueTasks: 0 },
     taskStatusSummary = [],
     clientTaskStats = [],
     weeklyTaskProgress = [],
@@ -451,6 +462,7 @@ function DashBoard() {
     queryClient.invalidateQueries({ queryKey: ['todayLeave'] });
     queryClient.invalidateQueries({ queryKey: ['dashboardTaskStats'] });
     queryClient.invalidateQueries({ queryKey: ['workStats'] });
+    refetchOwnTasks();
   };
 
   // Get dynamic calculation settings

@@ -12,6 +12,7 @@ import path from "path";
 import { generateMasterExcelReport } from "../services/masterReportService";
 import { istStartOfDay, istEndOfDay, istDateKey } from "../utils/istTime";
 import logger from "../utils/logger";
+import { errorCounts } from "../services/quality/errorPeriod";
 
 class ReportController {
   /**
@@ -534,6 +535,9 @@ class ReportController {
 
         // Format the response data
         const reportData = taskReportData[0];
+        // This user's errors by the shared period rule (task delivery → completion → date marked).
+        const userErr = (await errorCounts({ from: startDate, to: new Date(endDate.getTime() - 1), employeeId: String(userId) })).get("");
+        const errorsInPeriod = userErr?.errors || 0, tasksWithErrorsInPeriod = userErr?.tasks || 0;
 
         reports[filterType] = {
           period: {
@@ -568,14 +572,13 @@ class ReportController {
             averageHoursPerTask: reportData.hoursWorked[0]?.averageHours || 0,
           },
           qualityMetrics: {
-            totalErrors: reportData.errorStats[0]?.totalErrors || 0,
-            userSpecificErrors:
-              reportData.errorStats[0]?.userSpecificErrors || 0,
-            tasksWithErrors: reportData.errorStats[0]?.tasksWithErrors || 0,
+            totalErrors: errorsInPeriod,
+            userSpecificErrors: errorsInPeriod,
+            tasksWithErrors: tasksWithErrorsInPeriod,
             errorRate:
               reportData.taskStats[0]?.totalTasks > 0
                 ? (
-                  ((reportData.errorStats[0]?.tasksWithErrors || 0) /
+                  (tasksWithErrorsInPeriod /
                     reportData.taskStats[0].totalTasks) *
                   100
                 ).toFixed(2)
@@ -2007,6 +2010,9 @@ class ReportController {
 
         // Format the response data
         const reportData = taskReportData[0];
+        // Errors by the shared period rule (task delivery → completion → date marked).
+        const periodErr = (await errorCounts({ from: startDate, to: new Date(endDate.getTime() - 1) })).get("");
+        const errorsInPeriod = periodErr?.errors || 0, tasksWithErrorsInPeriod = periodErr?.tasks || 0;
 
         reports[filterType] = {
           period: {
@@ -2068,15 +2074,14 @@ class ReportController {
               reportData.hoursWorked[0]?.averageHoursPerTask?.toFixed(2) || 0,
           },
           qualityMetrics: {
-            totalErrors: reportData.errorStats[0]?.totalErrors || 0,
-            tasksWithErrors: reportData.errorStats[0]?.tasksWithErrors || 0,
-            averageErrorsPerTask:
-              reportData.errorStats[0]?.averageErrorsPerTask?.toFixed(2) || 0,
+            totalErrors: errorsInPeriod,
+            tasksWithErrors: tasksWithErrorsInPeriod,
+            averageErrorsPerTask: reportData.taskStats[0]?.totalTasks > 0 ? (errorsInPeriod / reportData.taskStats[0].totalTasks).toFixed(2) : 0,
             maxErrorsInTask: reportData.errorStats[0]?.maxErrorsInTask || 0,
             errorRate:
               reportData.taskStats[0]?.totalTasks > 0
                 ? (
-                  ((reportData.errorStats[0]?.tasksWithErrors || 0) /
+                  (tasksWithErrorsInPeriod /
                     reportData.taskStats[0].totalTasks) *
                   100
                 ).toFixed(2)

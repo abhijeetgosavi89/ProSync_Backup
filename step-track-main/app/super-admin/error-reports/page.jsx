@@ -51,6 +51,7 @@ import {
     Filler,
 } from 'chart.js';
 import { Line, Bar, Doughnut } from 'react-chartjs-2';
+import { errorPeriodDate, errorInRange } from "@/app/utils/errorPeriod";
 
 // Register Chart.js components
 ChartJS.register(
@@ -245,9 +246,8 @@ function ErrorReportsPage() {
 
         tasksData.forEach((task) => {
             const taskDate = new Date(task.assignedDate || task.createdAt);
-
-            // Apply date filter (skip for "all time")
-            if (datePreset !== "all" && (taskDate < dateRange.start || taskDate > dateRange.end)) return;
+            // Date filter is per error (below): an error counts in the period its task ended —
+            // delivery date, else completion date, else the date marked (same rule on every page).
 
             // Apply client filter
             if (selectedClient !== "all" && task.project?.clientId !== selectedClient) return;
@@ -261,9 +261,9 @@ function ErrorReportsPage() {
                     if (selectedEmployee !== "all" && emp._id !== selectedEmployee) return;
 
                     if (emp.employeeErrors && Array.isArray(emp.employeeErrors) && emp.employeeErrors.length > 0) {
-                        taskHasErrors = true;
-
                         emp.employeeErrors.forEach((error) => {
+                            if (datePreset !== "all" && !errorInRange(task, error, dateRange.start, dateRange.end)) return;
+                            const errDate = errorPeriodDate(task, error) || taskDate;
                             // NEW: Lookup the Error definition by errorTypeId to get category
                             const errorDef = errorTypes.find(et =>
                                 et.errorTypeId === error.errorTypeId ||
@@ -289,7 +289,7 @@ function ErrorReportsPage() {
                             // Apply category filter
                             if (selectedCategory !== "all" && errorCategoryId !== selectedCategory) return;
 
-                            const dateKey = format(taskDate, "yyyy-MM-dd");
+                            const dateKey = format(errDate, "yyyy-MM-dd");
                             const errorData = {
                                 ...error,
                                 taskId: task._id,
@@ -302,7 +302,8 @@ function ErrorReportsPage() {
                                 employeeColor: emp.color,
                                 clientId: task.project?.clientId,
                                 clientName: task.project?.clientName || "Unknown",
-                                date: task.assignedDate || task.createdAt,
+                                date: errDate,
+                                markedAt: error.addedAt || null,
                                 dateKey,
                                 // Resolved category info
                                 categoryId: errorCategoryId,
@@ -315,6 +316,7 @@ function ErrorReportsPage() {
                             };
 
                             allErrors.push(errorData);
+                            taskHasErrors = true;
 
                             // Group by category
                             if (!byCategory[errorCategoryId]) byCategory[errorCategoryId] = { count: 0, errors: [] };
@@ -353,7 +355,7 @@ function ErrorReportsPage() {
                             byErrorType[errorType].count++;
 
                             // Group by date
-                            if (!byDate[dateKey]) byDate[dateKey] = { count: 0, date: taskDate };
+                            if (!byDate[dateKey]) byDate[dateKey] = { count: 0, date: errDate };
                             byDate[dateKey].count++;
 
                             // Group by project
@@ -1157,13 +1159,14 @@ Keep the response concise and professional.`,
 
             // Errors Detail Sheet
             const errorsData = [
-                ['Error Type', 'Task/Project', 'Employee', 'Client', 'Date'],
+                ['Error Type', 'Task/Project', 'Employee', 'Client', 'Task End Date (counted in)', 'Date Marked'],
                 ...errorMetrics.errors.map(err => [
                     err.errorTypeId,
                     err.taskName,
                     err.employeeName,
                     err.clientName,
                     err.date ? format(new Date(err.date), 'yyyy-MM-dd') : '',
+                    err.markedAt ? format(new Date(err.markedAt), 'yyyy-MM-dd') : '',
                 ])
             ];
             const errorsSheet = XLSX.utils.aoa_to_sheet(errorsData);
@@ -2201,7 +2204,7 @@ Keep the response concise and professional.`,
                                             <th className="text-left p-4 font-semibold">Task/Project</th>
                                             <th className="text-left p-4 font-semibold">Employee</th>
                                             <th className="text-left p-4 font-semibold">Client</th>
-                                            <th className="text-left p-4 font-semibold">Date</th>
+                                            <th className="text-left p-4 font-semibold" title="Errors count in the period their task ended (delivery date)">Task End Date</th>
                                         </tr>
                                     </thead>
                                     <tbody>

@@ -1,3 +1,4 @@
+import { errorPeriodDateExpr, errorPeriodTaskFilter, errorCounts, MONTH_KEY } from "../services/quality/errorPeriod";
 import { Request, Response } from "express";
 import mongoose from "mongoose";
 import moment from "moment";
@@ -200,6 +201,15 @@ export const getAllClientsAnalytics = async (req: Request, res: Response): Promi
             { $sort: { totalTasks: -1 } }
         ]);
 
+        // Errors by the shared period rule (task delivery → completion → date marked), not per assigned task.
+        const errByClient = await errorCounts({ from: startDate, to: endDate, match: { "project.clientId": { $in: clientIds } }, groupBy: "$project.clientId" });
+        clientMetrics.forEach((cm: any) => {
+            cm.totalErrors = errByClient.get(String(cm._id))?.errors || 0;
+            cm.errorRate = cm.totalTasks > 0 ? cm.totalErrors / cm.totalTasks : 0;
+            cm.qualityScore = Math.max(0, 100 - cm.errorRate * 10);
+            cm.performanceScore = cm.completionRate * 0.3 + cm.onTimeRate * 0.3 + cm.qualityScore * 0.4;
+        });
+
         // 3. Calculate overall metrics
         const totals = clientMetrics.reduce((acc, cm) => {
             acc.totalTasks += cm.totalTasks;
@@ -210,6 +220,7 @@ export const getAllClientsAnalytics = async (req: Request, res: Response): Promi
             acc.late += cm.lateDeliveries;
             return acc;
         }, { totalTasks: 0, totalCompleted: 0, totalErrors: 0, totalHours: 0, onTime: 0, late: 0 });
+        totals.totalErrors = [...errByClient.values()].reduce((s, e) => s + e.errors, 0);
 
         // 4. Top performers (min 3 tasks, sorted by performance score)
         const topPerformers = [...clientMetrics]
@@ -400,6 +411,10 @@ export const getClientAnalytics = async (req: Request, res: Response): Promise<v
             onTime: 0, late: 0, overdue: 0
         };
 
+        const clientErr = (await errorCounts({ from: startDate, to: endDate, match: { "project.clientId": clientObjectId } })).get("");
+        m.totalErrors = clientErr?.errors || 0;
+        m.tasksWithErrors = clientErr?.tasks || 0;
+
         const totalHours = m.draftingHours + m.qcHours;
 
         // Get status breakdown
@@ -467,7 +482,8 @@ export const getClientAnalytics = async (req: Request, res: Response): Promise<v
             { $limit: 20 }
         ]);
 
-        // Get monthly trends (last 6 months)
+        // Get monthly trends (last 6 months) — errors by the shared period rule
+        const trendErrors = await errorCounts({ from: moment().subtract(6, 'months').toDate(), to: new Date(), match: { "project.clientId": clientObjectId }, groupBy: MONTH_KEY });
         const monthlyTrends = await Task.aggregate([
             {
                 $match: {
@@ -500,7 +516,7 @@ export const getClientAnalytics = async (req: Request, res: Response): Promise<v
             month: `${r._id.year}-${String(r._id.month).padStart(2, '0')}`,
             tasks: r.tasks,
             completed: r.completed,
-            errors: r.errors,
+            errors: trendErrors.get(`${r._id.year}-${String(r._id.month).padStart(2, '0')}`)?.errors || 0,
             hours: Math.round(r.hours * 100) / 100
         })));
 
@@ -859,6 +875,11 @@ export const getAIInsights = async (req: Request, res: Response): Promise<void> 
         ]);
 
         const stats = taskStats[0] || { total: 0, completed: 0, errors: 0, hours: 0 };
+        // Errors by the shared period rule; an employee sees only their own errors.
+        stats.errors = (await errorCounts({
+            from: startOfMonth, to: endOfMonth,
+            employeeId: userRole === 'employee' && userId ? String(userId) : undefined,
+        })).get("")?.errors || 0;
         const completionRate = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
         const qualityScore = stats.total > 0 ? Math.max(0, 100 - (stats.errors / stats.total) * 10) : 100;
 
@@ -1004,16 +1025,13 @@ export const getWorkforceAnalytics = async (req: Request, res: Response): Promis
             }
         ]);
 
-        // 3. Aggregate Errors (Added in period)
+        // 3. Aggregate Errors (shared period rule: task delivery → completion → date marked)
         const errorMetrics = await Task.aggregate([
-            { $match: { isDeleted: { $ne: true } } },
+            { $match: { isDeleted: { $ne: true }, ...errorPeriodTaskFilter(startDate, endDate) } },
             { $unwind: "$employee" },
             { $unwind: "$employee.employeeErrors" },
-            {
-                $match: {
-                    "employee.employeeErrors.addedAt": { $gte: startDate, $lte: endDate }
-                }
-            },
+            { $addFields: { _errDate: errorPeriodDateExpr() } },
+            { $match: { _errDate: { $gte: startDate, $lte: endDate } } },
             { $count: "totalErrors" }
         ]);
 

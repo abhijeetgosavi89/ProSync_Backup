@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import dynamic from "next/dynamic";
 import { X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCw, Download, Maximize2, Scan, FileText, ExternalLink, Loader2 } from "lucide-react";
-import { fileSrc, downloadSrc, fmtBytes, Tool } from "./materialUtils";
+import { fileSrc, downloadSrc, fmtBytes, Tool, MaterialImg } from "./materialUtils";
 
 const PdfStage = dynamic(() => import("./PdfStage"), {
     ssr: false,
@@ -79,7 +79,7 @@ export default function MaterialViewer({ files = [], start = 0, page: startPage,
                             {files.map((x, i) => (
                                 <button key={x._id} onClick={() => setIdx(i)} title={x.name}
                                     className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 bg-white/5 transition ${i === idx ? "border-white" : "border-transparent opacity-60 hover:opacity-100"}`}>
-                                    {x.thumb ? <img src={fileSrc(x.thumb)} alt="" className="h-full w-full object-cover" loading="lazy" /> : <FileText className="m-auto h-6 w-6 text-white/70" />}
+                                    {x.thumb ? <MaterialImg rel={x.thumb} alt="" className="h-full w-full object-cover" loading="lazy" /> : <FileText className="m-auto h-6 w-6 text-white/70" />}
                                     {x.kind === "pdf" && <span className="absolute bottom-0 left-0 right-0 bg-red-600/90 text-[9px] font-bold leading-4 text-white">PDF</span>}
                                 </button>
                             ))}
@@ -176,10 +176,10 @@ function ImageStage({ file }) {
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
                 onDoubleClick={(e) => (z ? (setZ(null), setPan({ x: 0, y: 0 })) : zoomTo(Math.max(1, fit * 2.5), e.clientX, e.clientY))}>
                 {!loaded && <div className="absolute inset-0 flex items-center justify-center">
-                    {file.thumb ? <img src={fileSrc(file.thumb)} alt="" className="max-h-[70%] max-w-[70%] opacity-40 blur-sm" /> : null}
+                    {file.thumb ? <MaterialImg rel={file.thumb} alt="" className="max-h-[70%] max-w-[70%] opacity-40 blur-sm" /> : null}
                     <Loader2 className="absolute h-6 w-6 animate-spin text-white/70" />
                 </div>}
-                <img src={fileSrc(file.url)} alt={file.caption || file.name} draggable={false}
+                <MaterialImg rel={file.url} alt={file.caption || file.name} draggable={false}
                     onLoad={(e) => { setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight }); setLoaded(true); }}
                     className="absolute left-1/2 top-1/2 max-w-none transition-opacity"
                     style={{

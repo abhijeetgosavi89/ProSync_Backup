@@ -9,7 +9,7 @@ import { GetCall } from "@/app/assets/apicall";
 import { useTheme } from "@/app/components/ThemeProvider";
 import { useReportDownload } from "@/app/hooks/useReportDownload";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { fileSrc, fmtDate, fmtMonth } from "./materialUtils";
+import { fileSrc, fmtDate, fmtMonth, MaterialImg } from "./materialUtils";
 import { orderedCategories } from "./ItemEditor";
 import MaterialQuickView from "./MaterialQuickView";
 
@@ -268,7 +268,7 @@ export default function MaterialUsageReport() {
                                         <tr key={m.id} className="border-b border-border/60 last:border-0 hover:bg-muted/30">
                                             <td>
                                                 <div className="flex items-center gap-2.5">
-                                                    <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-border bg-muted/40">{m.cover ? <img src={fileSrc(m.cover)} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Package className="m-auto mt-2 h-4 w-4 text-muted-foreground/60" />}</div>
+                                                    <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-border bg-muted/40">{m.cover ? <MaterialImg rel={m.cover} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Package className="m-auto mt-2 h-4 w-4 text-muted-foreground/60" />}</div>
                                                     <div className="min-w-0">
                                                         <button onClick={() => m.inLibrary && setQuick(m.itemId)} className={`font-mono text-xs font-semibold ${m.inLibrary ? "hover:underline" : "cursor-default"}`} style={{ color: m.inLibrary ? accent : undefined }}>{m.code}</button>
                                                         <div className="max-w-[260px] truncate text-xs text-muted-foreground">{m.inLibrary ? [m.name, m.category].filter(Boolean).join(" · ") : <span className="text-amber-600">Not in library</span>}</div>

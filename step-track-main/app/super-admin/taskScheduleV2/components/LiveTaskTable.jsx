@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import React, { useRef, useState } from "react";
+import PersonAvatar from "@/app/components/people/PersonAvatar";
 import { MdDelete } from "react-icons/md";
 import { useDispatch, useSelector } from "react-redux";
 import AddTaskModal from "./AddTaskModal";
@@ -614,16 +615,7 @@ const TaskDataTable = ({
                         <div className="flex justify-center min-w-[150px]">
                           <div className="flex max-w-[150px] gap-[1px] overflow-scroll scrollbar-hide">
                             {task?.employee?.map((emp, i) => (
-                              <div
-                                key={i}
-                                className="min-w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px]  "
-                                style={{
-                                  backgroundColor: emp.color || "#6B7280",
-                                }}
-                                title={emp.name}
-                              >
-                                {emp.initial}
-                              </div>
+                              <PersonAvatar key={i} person={emp} size={24} />
                             ))}
                           </div>
                         </div>

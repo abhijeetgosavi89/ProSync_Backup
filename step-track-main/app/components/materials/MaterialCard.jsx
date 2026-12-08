@@ -3,15 +3,15 @@
 import React from "react";
 import Link from "next/link";
 import { Copy, Eye, FileText, Image as ImageIcon, Package, TrendingUp } from "lucide-react";
-import { fileSrc, copyTag, fieldText, STATUS_STYLE } from "./materialUtils";
+import { fileSrc, copyTag, fieldText, STATUS_STYLE, MaterialImg } from "./materialUtils";
 
 const counts = (it) => ({ img: (it.files || []).filter((f) => f.kind === "image").length, pdf: (it.files || []).filter((f) => f.kind === "pdf").length });
 
 /** Cover image (or a tidy placeholder). */
 export function Cover({ item, className = "", iconClass = "h-8 w-8" }) {
     const c = item?.cover;
-    if (c?.thumb && c.kind === "image") return <img src={fileSrc(c.thumb)} alt="" loading="lazy" className={`h-full w-full object-cover ${className}`} />;
-    if (c?.thumb && c.kind === "pdf") return <img src={fileSrc(c.thumb)} alt="" loading="lazy" className={`h-full w-full object-contain bg-white p-2 ${className}`} />;
+    if (c?.thumb && c.kind === "image") return <MaterialImg rel={c.thumb} alt="" loading="lazy" className={`h-full w-full object-cover ${className}`} />;
+    if (c?.thumb && c.kind === "pdf") return <MaterialImg rel={c.thumb} alt="" loading="lazy" className={`h-full w-full object-contain bg-white p-2 ${className}`} />;
     return <div className={`flex h-full w-full items-center justify-center bg-gradient-to-br from-muted to-muted/40 text-muted-foreground/60 ${className}`}><Package className={iconClass} /></div>;
 }
 

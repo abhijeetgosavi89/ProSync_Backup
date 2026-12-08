@@ -5,6 +5,7 @@ import { GetCall, PostCall } from "@/app/assets/apicall";
 import { Button, Spinner, Input, Select, SelectItem } from "@heroui/react";
 import { useTheme } from "@/app/components/ThemeProvider";
 import { cn } from "@/lib/utils";
+import MonthlyBiometricReport from "./MonthlyBiometricReport";
 
 /**
  * 📋 Attendance Reports & Export Page
@@ -97,9 +98,13 @@ export default function AttendanceReports() {
 
     return (
         <div className="p-6 space-y-6 max-w-[1400px] mx-auto">
-            <div>
-                <h1 className="text-2xl font-bold text-gray-900 dark:text-white">📋 Attendance Reports</h1>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Generate and export attendance data</p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-white">📋 Attendance Reports</h1>
+                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Generate and export attendance data</p>
+                </div>
+                <MonthlyBiometricReport token={user?.token}
+                    departments={[...new Set(employees.filter((e) => !e.isDeleted && e.department).map((e) => e.department))].sort()} />
             </div>
 
             {/* Filters */}

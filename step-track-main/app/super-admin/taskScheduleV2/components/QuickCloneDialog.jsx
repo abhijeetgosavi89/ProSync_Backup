@@ -17,6 +17,7 @@ import {
 import { format, addDays } from "date-fns";
 import { toast } from "sonner";
 import { PostCall, GetCall } from "@/app/assets/apicall";
+import { buildClonePayload } from "@/app/utils/clonePayload";
 import { useSelector } from "react-redux";
 import { cn } from "@/lib/utils";
 
@@ -95,74 +96,12 @@ export default function QuickCloneDialog({ isOpen, onClose, originalTask, reLoad
 
         // Prepare clean payload
         const clonePayload = {
-            // Copy from original task
-            project: {
-                _id: originalTask.project?._id,
-                projectDate: originalTask.project?.projectDate,
-                projectName: originalTask.project?.projectName,
-                projectNumber: originalTask.project?.projectNumber,
-                clientName: originalTask.project?.clientName,
-                clientDepartment: originalTask.project?.clientDepartment,
-                clientId: originalTask.project?.clientId,
-                projectType: originalTask.project?.projectType,
-                taskOwnerId: originalTask.project?.taskOwnerId,
-                taskOwnerName: originalTask.project?.taskOwnerName,
-            },
-            coordinatorId: originalTask.coordinatorId || null,
-            coordinator2Id: originalTask.coordinator2Id || null,
-            teams: originalTask.teams || [],
-            orderType: originalTask.orderType || ["Takeoff"],
-            priority: originalTask.priority || "Medium",
-            difficultyLevel: originalTask.difficultyLevel || "Moderate",
-            taskType: originalTask.taskType || "General",
-
-            // NEW dates
-            assignedDate: format(assignDate, "yyyy-MM-dd"),
-            dueDateByClient: format(dueDate, "yyyy-MM-dd"),
-            taskDeliveryDate: null,
-
-            // Reset status
-            draftingStatus: "In Progress",
-            qCStatus: "Not Started",
-
-            // Copy employees WITHOUT work logs
-            employee: (originalTask.employee || []).map((emp) => ({
-                _id: emp._id,
-                firstName: emp.firstName,
-                lastName: emp.lastName,
-                name: emp.name,
-                initial: emp.initial,
-                color: emp.color,
-                workType: emp.workType || "Designer",
-                workLogs: [],
-                employeeErrors: [],
-            })),
-
-            // Reset hours
-            draftingHours: 0,
-            qcHours: 0,
-            totalErrorCount: 0,
-
-            // Reset flags
-            queryRfi: false,
-            projectLogSheet: false,
-            errorConfirmed: false,
-            isTaskDelivered: false,
-
-            // Empty data
-            networkSharePath: "",
-            logSheetLink: "",
-            orderTypeBreakdown: {},
-            extraHoursData: {},
-
-            // Metadata
-            createdBy: user._id,
-            taskFor: "live",
-            scheduleType: "live",
-
-            // Audit tracking
-            clonedFrom: originalTask._id,
-            clonedFromProject: originalTask.project?.projectName,
+            // Same payload as before, built by the shared helper (also mirrored by the QuickBase automation)
+            ...buildClonePayload(originalTask, {
+                assignedDate: format(assignDate, "yyyy-MM-dd"),
+                dueDateByClient: format(dueDate, "yyyy-MM-dd"),
+                createdBy: user._id,
+            }),
 
             // NEW: Create new project number (if toggle is on)
             ...(createNewProject && newProjectNumber.trim() ? {

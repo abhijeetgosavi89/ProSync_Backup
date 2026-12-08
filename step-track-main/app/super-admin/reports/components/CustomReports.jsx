@@ -1,5 +1,6 @@
 "use client";
 import React, { useState } from "react";
+import { scopeReportEndpoint } from "@/app/assets/apicall";
 import { useSelector } from "react-redux";
 import { Card, CardBody, Button, Select, SelectItem, Input, DateRangePicker } from "@heroui/react";
 import { FileSpreadsheet, Calendar, Download } from "lucide-react";
@@ -59,7 +60,7 @@ const CustomReports = () => {
                 return;
             }
 
-            const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/report/custom/daily-scheduling?${query}`, {
+            const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}${scopeReportEndpoint(`/report/custom/daily-scheduling?${query}`)}`, {
                 method: 'GET',
                 headers: {
                     'Authorization': `Bearer ${token}`

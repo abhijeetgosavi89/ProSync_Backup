@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, FileText, Maximize2, Download, ExternalLink, Hash, Tag, Package } from "lucide-react";
-import { fileSrc, downloadSrc, fmtBytes, fieldText, CategoryIcon, fmtDate } from "./materialUtils";
+import { fileSrc, downloadSrc, fmtBytes, fieldText, CategoryIcon, fmtDate, MaterialImg } from "./materialUtils";
 
 /** Category breadcrumb. */
 export function Crumbs({ category = [], className = "" }) {
@@ -33,7 +33,7 @@ export function Gallery({ item, onOpen, compact }) {
         return (
             <div className={`flex ${compact ? "aspect-[16/10]" : "aspect-[4/3]"} items-center justify-center overflow-hidden rounded-2xl border border-border bg-muted/40`}>
                 {pdf?.thumb ? (
-                    <button onClick={() => onOpen(files.indexOf(pdf))} className="h-full w-full bg-white p-3" title="Open the PDF"><img src={fileSrc(pdf.thumb)} alt="" className="h-full w-full object-contain" /></button>
+                    <button onClick={() => onOpen(files.indexOf(pdf))} className="h-full w-full bg-white p-3" title="Open the PDF"><MaterialImg rel={pdf.thumb} alt="" className="h-full w-full object-contain" /></button>
                 ) : <div className="text-center text-muted-foreground"><Package className="mx-auto h-10 w-10 opacity-50" /><div className="mt-1 text-xs">No images yet</div></div>}
             </div>
         );
@@ -41,8 +41,8 @@ export function Gallery({ item, onOpen, compact }) {
     return (
         <div className="space-y-2">
             <button type="button" onClick={() => onOpen(files.indexOf(cur))} className={`group relative block w-full overflow-hidden rounded-2xl border border-border bg-muted/30 ${compact ? "aspect-[16/10]" : "aspect-[4/3]"}`} title="Open full screen">
-                <img src={fileSrc(cur.thumb)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl" />
-                <img src={fileSrc(cur.url)} alt={cur.caption || cur.name} className="relative h-full w-full object-contain transition duration-300 group-hover:scale-[1.02]" />
+                <MaterialImg rel={cur.thumb} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl" />
+                <MaterialImg rel={cur.url} alt={cur.caption || cur.name} className="relative h-full w-full object-contain transition duration-300 group-hover:scale-[1.02]" />
                 <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 transition group-hover:opacity-100"><Maximize2 className="h-3.5 w-3.5" /> View</span>
             </button>
             {cur.caption && <p className="text-center text-xs text-muted-foreground">{cur.caption}</p>}
@@ -51,7 +51,7 @@ export function Gallery({ item, onOpen, compact }) {
                     {images.map((f, i) => (
                         <button key={f._id} type="button" onClick={() => setSel(i)} onDoubleClick={() => onOpen(files.indexOf(f))} title={f.caption || f.name}
                             className={`h-16 w-16 shrink-0 overflow-hidden rounded-lg border-2 transition ${i === sel ? "border-primary" : "border-transparent opacity-70 hover:opacity-100"}`}>
-                            <img src={fileSrc(f.thumb)} alt="" loading="lazy" className="h-full w-full object-cover" />
+                            <MaterialImg rel={f.thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
                         </button>
                     ))}
                 </div>
@@ -91,7 +91,7 @@ export function Documents({ item, onOpen }) {
             {pdfs.map((f) => (
                 <div key={f._id} className="group flex gap-3 rounded-xl border border-border bg-card p-2 transition hover:border-primary/40 hover:shadow-sm">
                     <button type="button" onClick={() => onOpen(files.indexOf(f))} className="relative h-20 w-16 shrink-0 overflow-hidden rounded-md border border-border bg-white" title="Open">
-                        {f.thumb ? <img src={fileSrc(f.thumb)} alt="" loading="lazy" className="h-full w-full object-contain" /> : <FileText className="m-auto mt-6 h-7 w-7 text-red-500" />}
+                        {f.thumb ? <MaterialImg rel={f.thumb} alt="" loading="lazy" className="h-full w-full object-contain" /> : <FileText className="m-auto mt-6 h-7 w-7 text-red-500" />}
                         <span className="absolute bottom-0 left-0 right-0 bg-red-600 text-center text-[9px] font-bold leading-4 text-white">PDF</span>
                     </button>
                     <div className="flex min-w-0 flex-1 flex-col">

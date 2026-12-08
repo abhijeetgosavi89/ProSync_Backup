@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useMemo } from "react";
+import PersonAvatar from "@/app/components/people/PersonAvatar";
 import moment from "moment";
 import {
     flexRender,
@@ -157,7 +158,8 @@ const TaskDataTable = ({
     // Off = the older fixed 70vh cap, for screens whose parent sizes to its content.
     fillHeight = false,
 }) => {
-    const { teams: ALL_TEAMS } = useTeams();
+    // every team, disabled ones too: old tasks keep their team and must stay filterable
+    const { allTeams: ALL_TEAMS } = useTeams();
     const { getLinkedProjectNumbers } = useLinkedProjects();
     // ✅ Robust IST Today - ensures labels change exactly at midnight in India
     const now = useMemo(() => getISTStartOfToday(), []);
@@ -863,12 +865,9 @@ const TaskDataTable = ({
                                 {employees.slice(0, maxAvatars).map((emp, i) => (
                                     <Tooltip key={i}>
                                         <TooltipTrigger asChild>
-                                            <div
-                                                className={cn("inline-flex rounded-full ring-2 ring-background items-center justify-center text-white font-bold cursor-default hover:z-10 hover:scale-110 transition-transform", avatarSize)}
-                                                style={{ backgroundColor: emp.color || "#6B7280" }}
-                                            >
-                                                {emp.initial || emp.name?.charAt(0)}
-                                            </div>
+                                            <span className="inline-flex cursor-default hover:z-10 hover:scale-125 transition-transform">
+                                                <PersonAvatar person={emp} size={compactMode ? 24 : 28} ring title="" />
+                                            </span>
                                         </TooltipTrigger>
                                         <TooltipContent>{emp.name || "Team Member"}</TooltipContent>
                                     </Tooltip>

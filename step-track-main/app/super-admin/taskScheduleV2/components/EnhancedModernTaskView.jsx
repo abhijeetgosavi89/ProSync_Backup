@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import useUiPrefs from "@/app/hooks/useUiPrefs";
 import { createPortal } from "react-dom";
 
 /** Persisted collapse state for the metrics panel. */
@@ -180,11 +181,16 @@ export default function EnhancedModernTaskView({
     const { getISTStartOfToday } = require("@/app/utilities/globalFunctions");
     const nowIST = useMemo(() => getISTStartOfToday(), []);
 
-    const [viewMode, setViewMode] = useState("list");
+    // Default view is the Gantt timeline; each user's last choice is remembered on their account.
+    const [viewPrefs, setViewPrefs] = useUiPrefs("taskView", { view: "timeline", groupByClient: true });
+    const viewMode = viewPrefs.view || "timeline";
+    const setViewMode = useCallback((v) => setViewPrefs({ view: v }), [setViewPrefs]);
     const [showCompletedTasks, setShowCompletedTasks] = useState(false); // 'both', true (completed), or false (live)
     const [dateFilter, setDateFilter] = useState("today"); // Default to today as requested
     const [customDateRange, setCustomDateRange] = useState({ from: null, to: null });
-    const [groupByClient, setGroupByClient] = useState(false);
+    // Per Client: on by default, remembered per user.
+    const groupByClient = viewPrefs.groupByClient !== false;
+    const setGroupByClient = useCallback((v) => setViewPrefs({ groupByClient: !!v }), [setViewPrefs]);
     const [clientFilter, setClientFilter] = useState("all");
 
     /**
@@ -777,7 +783,7 @@ export default function EnhancedModernTaskView({
         const clientSet = new Set();
         const allGroups = [...tasks, ...completedTasks];
         allGroups.forEach(dept => {
-            if (dept.clientName && dept.clientName !== "Unknown" && dept.clientName !== "TRAINING" && dept.clientName !== "MGMT" && dept.clientName !== "IT") {
+            if (dept.clientName && dept.clientName !== "Unknown" && dept.clientName !== "TRAINING" && dept.clientName !== "MGMT" && dept.clientName !== "IT" && dept.clientName !== "System Admin") {
                 clientSet.add(dept.clientName.trim());
             }
             (dept.tasks || []).forEach(task => {
@@ -843,7 +849,7 @@ export default function EnhancedModernTaskView({
                     task: 0,
                     qc: 0,
                     count: 0,
-                    shortName: name === "TRAINING" ? "TRAINING" : (name === "MGMT" ? "MGMT" : (name === "IT" ? "IT" : (explicitShortName || getClientShortName(name))))
+                    shortName: name === "TRAINING" ? "TRAINING" : (name === "MGMT" ? "MGMT" : (name === "IT" ? "SYS ADMIN" : (explicitShortName || getClientShortName(name))))
                 };
             }
             clientHoursMap[name].total += taskH + qcH;
@@ -940,7 +946,7 @@ export default function EnhancedModernTaskView({
                 if (itHours > 0 && !clientHoursList.some(c => c.name === "IT")) {
                     clientHoursList.push({
                         name: "IT",
-                        shortName: "IT",
+                        shortName: "SYS ADMIN",
                         total: Math.round(itHours * 10) / 10,
                         task: Math.round(itHours * 10) / 10,
                         qc: 0,
@@ -1477,7 +1483,7 @@ export default function EnhancedModernTaskView({
                                     { label: "MGMT", value: hourDistribution.managementHours, color: "green", icon: Users },
                                     { label: "Training", value: hourDistribution.trainingHours, color: "cyan", icon: Zap },
                                     ...(currentUser?.userRole === 'Super' || currentUser?.userRole === 'Super Developer' ? [
-                                        { label: "IT", value: hourDistribution.itHours || 0, color: "red", icon: Terminal }
+                                        { label: "System Admin", value: hourDistribution.itHours || 0, color: "red", icon: Terminal }
                                     ] : [])
                                 ].map((item, idx) => (
                                     <div key={idx} className="flex-1 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 bg-white/40 dark:bg-black/20 flex flex-col items-center justify-center text-center">
@@ -1674,7 +1680,7 @@ export default function EnhancedModernTaskView({
                                 <SelectItem value="TRAINING">Training</SelectItem>
                                 <SelectItem value="MGMT">Management</SelectItem>
                                 {(currentUser?.userRole === 'Super' || currentUser?.userRole === 'Super Developer') && (
-                                    <SelectItem value="IT">IT</SelectItem>
+                                    <SelectItem value="IT">System Admin</SelectItem>
                                 )}
                                 {allClientsList.map((client) => (
                                     <SelectItem key={client} value={client}>
@@ -2052,8 +2058,17 @@ export default function EnhancedModernTaskView({
                         allClientsList={allClientsList}
                         groupByClient={groupByClient}
                         onGroupByClientChange={setGroupByClient}
+                        completedMode={showCompletedTasks}
                         currentUser={currentUser}
                         permissions={permissions}
+                        canEditCompleted={canEditCompleted}
+                        onDelete={onDelete}
+                        onQuickClone={onQuickClone}
+                        onViewHistory={(task) => {
+                            setHistoryTaskId(task._id);
+                            setHistoryTaskName(task.project?.projectNumber || task.project?.projectName || 'Task');
+                            setHistoryModalOpen(true);
+                        }}
                     />
                 )}
             </div>

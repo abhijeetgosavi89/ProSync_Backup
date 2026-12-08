@@ -5,7 +5,7 @@ import { differenceInCalendarDays, startOfDay } from "date-fns";
  * (TaskGanttView), so a task has the same colour in both.
  *
  * Priority (first match wins), only for tasks that aren't Completed/Delivered:
- *   overdue    — due date (client due date first) is before today
+ *   overdue    — current deadline (revised due date, else client due date) is before today
  *   onHold     — status "On Hold"
  *   extended   — someone logged hours after the due date
  *   dueToday   — due today
@@ -13,10 +13,13 @@ import { differenceInCalendarDays, startOfDay } from "date-fns";
  *
  * `now` should be the IST start of today (getISTStartOfToday) — same as the list.
  */
+/** Current deadline: the revised due date when the deadline was moved, else the original. */
+export const effectiveDueDate = (task) => task?.revisedDueDate || task?.dueDateByClient || task?.dueDate || null;
+
 export function getTaskHighlight(task, now) {
     if (!task) return null;
     if (task.draftingStatus === "Completed" || task.draftingStatus === "Delivered") return null;
-    const dueDate = task.dueDateByClient || task.dueDate;
+    const dueDate = effectiveDueDate(task);
     const daysLeft = dueDate ? differenceInCalendarDays(new Date(dueDate), now) : null;
 
     if (daysLeft !== null && daysLeft < 0) return "overdue";

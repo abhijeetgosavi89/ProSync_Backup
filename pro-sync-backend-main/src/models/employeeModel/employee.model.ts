@@ -222,6 +222,10 @@ const employeeSchema = new mongoose.Schema({
   },
   // ✅ Celebration visibility — opt-in by design. Some people actively dislike
   // company-wide birthday announcements, so nothing is shared unless enabled.
+  // Per-user UI layout preferences (column order/visibility, view mode…), keyed by screen. See router/uiPrefs.routes.ts.
+  uiPrefs: { type: mongoose.Schema.Types.Mixed, default: {} },
+  // Signed, versioned URL of the profile photo (GET /employee-photo/:id). Empty = no photo.
+  profileImage: { type: String, default: "" },
   celebrationPreferences: {
     showBirthday: { type: Boolean, default: true },
     showAnniversary: { type: Boolean, default: true },

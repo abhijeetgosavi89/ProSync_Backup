@@ -34,6 +34,38 @@ const normalizeUrl = (base, endpoint) => {
   return `${cleanBase}${cleanEndpoint}`;
 };
 
+/**
+ * "Include IT work" in reports (Reports page switch). Report endpoints leave IT tasks out unless the
+ * request carries includeIT=1, so when the switch is on it is added to report / analytics calls here.
+ * Remembered in this browser; the Reports page also saves it on the user's account.
+ */
+const INCLUDE_IT_KEY = "prosync_reports_includeIT";
+const REPORT_PATH_RX = /^\/?(api\/)?(report|analytics|quality\/employees)(\/|\?|$)/i;
+let reportIncludeIT = null;
+export const getReportIncludeIT = () => {
+  if (reportIncludeIT === null) {
+    try {
+      reportIncludeIT = typeof window !== "undefined" && window.localStorage.getItem(INCLUDE_IT_KEY) === "1";
+    } catch {
+      reportIncludeIT = false;
+    }
+  }
+  return reportIncludeIT;
+};
+export const setReportIncludeIT = (on) => {
+  reportIncludeIT = !!on;
+  try {
+    window.localStorage.setItem(INCLUDE_IT_KEY, on ? "1" : "0");
+  } catch {
+    /* private mode */
+  }
+};
+/** Adds includeIT=1 to report endpoints when the switch is on (pure apart from the flag). */
+export const scopeReportEndpoint = (endpoint, on = getReportIncludeIT()) => {
+  if (!on || typeof endpoint !== "string" || !REPORT_PATH_RX.test(endpoint) || /[?&]includeIT=/.test(endpoint)) return endpoint;
+  return `${endpoint}${endpoint.includes("?") ? "&" : "?"}includeIT=1`;
+};
+
 /** Same absolute URL PostCall/GetCall use — needed for sendBeacon (cannot use axios baseURL). */
 export const resolveApiUrl = (endpoint) => normalizeUrl(baseUrl, endpoint);
 
@@ -50,7 +82,20 @@ const extractServerMessage = (error) => {
   const data = error?.response?.data;
   if (!data) return null;
 
-  if (typeof data === "string" && data.trim()) return data.trim();
+  if (typeof data === "string" && data.trim()) {
+    const text = data.trim();
+    // An HTML page (proxy error, or Express's "Cannot GET /x" for a route the server doesn't have)
+    // must never be dumped into a toast. Log which call it was and show a short message instead.
+    if (/^<|<!doctype|<html/i.test(text)) {
+      const cfg = error?.config || {};
+      const missing = /Cannot (GET|POST|PUT|PATCH|DELETE) ([^<\s]+)/i.exec(text);
+      console.warn("[api] HTML reply from the server:", String(cfg.method || "").toUpperCase(), cfg.url, error?.response?.status, missing ? missing[0] : "");
+      return missing
+        ? `The server doesn't have ${missing[2]} yet — it may need a restart/update.`
+        : "The server returned an unexpected page. Please try again; if it keeps happening the server may need a restart.";
+    }
+    return text.length > 300 ? `${text.slice(0, 300)}…` : text;
+  }
   if (typeof data.message === "string" && data.message.trim()) return data.message.trim();
   if (typeof data.error === "string" && data.error.trim()) return data.error.trim();
 
@@ -280,7 +325,7 @@ export const GetCall = async (endpoint, params, token = null, options = {}) => {
   if (blocked) return blocked;
 
   try {
-    return await axios.get(normalizeUrl(baseUrl, endpoint), {
+    return await axios.get(normalizeUrl(baseUrl, scopeReportEndpoint(endpoint)), {
       ...buildConfig(token, options),
       params,
     });
@@ -328,7 +373,7 @@ export const PostCall = async (endpoint, data = {}, token = null, options = {}) 
 
   try {
     return await axios.post(
-      normalizeUrl(baseUrl, endpoint),
+      normalizeUrl(baseUrl, scopeReportEndpoint(endpoint)),
       data,
       buildConfig(token, options, { isFormData: data instanceof FormData })
     );

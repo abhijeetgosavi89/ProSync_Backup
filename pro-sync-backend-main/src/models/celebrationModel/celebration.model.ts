@@ -15,6 +15,7 @@ export type CelebrationType =
     | "birthday"
     | "work_anniversary"
     | "appraisal"
+    | "probation_confirmed"
     | "custom";
 
 export type CelebrationVisibility = "public" | "team" | "private";
@@ -73,7 +74,7 @@ const celebrationSchema = new Schema<ICelebration>(
     {
         type: {
             type: String,
-            enum: ["birthday", "work_anniversary", "appraisal", "custom"],
+            enum: ["birthday", "work_anniversary", "appraisal", "probation_confirmed", "custom"],
             required: [true, "Celebration type is required"],
         },
         employeeId: { type: Schema.Types.ObjectId, ref: "employees" },

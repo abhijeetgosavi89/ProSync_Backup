@@ -217,7 +217,7 @@ export async function getChecklist() {
 }
 
 /** Cron: 30 / 7 / 0 days before expiry → employee + HR, once each. */
-export async function runDocumentExpiryReminders(): Promise<number> {
+export async function runDocumentExpiryReminders(batchId?: string): Promise<number> {
     const docs: any[] = await EmployeeDocument.find({
         isDeleted: false,
         expiresOn: { $ne: null, $lte: new Date(Date.now() + 30 * 86400000) },
@@ -241,6 +241,13 @@ export async function runDocumentExpiryReminders(): Promise<number> {
             message: msg,
             metadata: { type: "hr_document_expiry", documentId: d._id, link: uid === String(d.employeeId?._id) ? "/employee/profile?tab=documents" : `/hr/employee/${d.employeeId?._id}?tab=documents` },
         }).catch(() => undefined)));
+        const { raiseHrAlert } = await import("../alerts/hrAlerts");
+        await raiseHrAlert({
+            key: `document-expiry:${d._id}:${key}`, kind: "document_expiring", batchId, employeeId: d.employeeId?._id,
+            icon: "📄", tone: days <= 0 ? "attention" : days <= 7 ? "warning" : undefined,
+            title: who || "Employee", text: days <= 0 ? `"${d.title}" has expired (${new Date(d.expiresOn).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })})` : `"${d.title}" expires in ${days} day(s)`,
+            link: `/hr/employee/${d.employeeId?._id}?tab=documents`,
+        });
         await EmployeeDocument.updateOne({ _id: d._id }, { $addToSet: { remindedFor: key } });
         sent++;
     }

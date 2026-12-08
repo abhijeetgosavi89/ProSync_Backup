@@ -48,6 +48,7 @@ const TYPES = [
     { value: "birthday", label: "Birthday", icon: "🎂" },
     { value: "work_anniversary", label: "Work Anniversary", icon: "🎉" },
     { value: "appraisal", label: "Appraisal", icon: "📈" },
+    { value: "probation_confirmed", label: "Probation completed", icon: "🎊" },
     { value: "custom", label: "Custom Event", icon: "⭐" },
 ];
 
@@ -151,7 +152,7 @@ export default function CelebrationsPage() {
 
     const validate = () => {
         const next = {};
-        const personLinked = ["birthday", "work_anniversary", "appraisal"].includes(form.type);
+        const personLinked = ["birthday", "work_anniversary", "appraisal", "probation_confirmed"].includes(form.type);
 
         if (!form.date) next.date = "Pick a date.";
         else if (isNaN(new Date(form.date).getTime())) next.date = "That date isn't valid.";
@@ -297,7 +298,7 @@ export default function CelebrationsPage() {
         }
     };
 
-    const personLinked = ["birthday", "work_anniversary", "appraisal"].includes(form.type);
+    const personLinked = ["birthday", "work_anniversary", "appraisal", "probation_confirmed"].includes(form.type);
     const upcoming = celebrations.filter((c) => c.daysUntilNext >= 0 && c.daysUntilNext <= 30);
 
     return (
@@ -306,7 +307,7 @@ export default function CelebrationsPage() {
                 <div>
                     <h1 className="text-2xl font-semibold text-foreground">Celebrations</h1>
                     <p className="text-sm text-muted-foreground mt-1">
-                        Birthdays, work anniversaries, appraisals and custom events — with
+                        Birthdays, work anniversaries, probation confirmations, appraisals and custom events — with
                         email reminders.
                     </p>
                 </div>

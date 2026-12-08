@@ -10,6 +10,14 @@ import {
   getITTaskCalculation,
   getITTask,
 } from '../services/it.task.service';
+import { applyITExtras, ITValidationError } from '../services/it/systemAdmin';
+
+/** A tracked Feedback post follows its versions (Planned → In progress → Done). Never blocks the save. */
+const syncLinkedPost = (taskId: unknown) => {
+  import('../services/it/systemAdminService')
+    .then((m) => m.onITTaskChanged(String(taskId)))
+    .catch((e) => console.error('[system-admin] post sync failed', e));
+};
 
 const isSuperUser = (user: any): boolean => {
   return user?.userRole === 'Super' ||
@@ -25,6 +33,16 @@ export const createITTaskController = async (req: Request, res: Response) => {
       return;
     }
 
+    try {
+      applyITExtras(req.body);
+    } catch (e) {
+      if (e instanceof ITValidationError) {
+        res.status(400).json({ message: e.message });
+        return;
+      }
+      throw e;
+    }
+    if (req.body.taskStatus === 'Completed') req.body.completedAt = new Date();
     const { recordOwnerId } = req.body;
     const task = await createITTask(req.body, recordOwnerId);
 
@@ -43,6 +61,7 @@ export const createITTaskController = async (req: Request, res: Response) => {
       res.status(400).json({ message: "Error creating task" });
     } else {
       res.status(201).json({ message: "Task created successfully", id: task });
+      if (req.body.sourcePostId) syncLinkedPost(task);
     }
   } catch (error) {
     console.error("Error in creating IT task:", error);
@@ -58,10 +77,23 @@ export const updateITTaskController = async (req: Request, res: Response) => {
       return;
     }
 
+    try {
+      applyITExtras(req.body);
+    } catch (e) {
+      if (e instanceof ITValidationError) {
+        res.status(400).json({ message: e.message });
+        return;
+      }
+      throw e;
+    }
     const taskId = req.body._id;
     if (taskId) {
       const existingTask = await ITTask.findById(taskId).select('taskStatus').lean();
       const isCompleted = existingTask?.taskStatus === 'Completed';
+      if (req.body.taskStatus !== undefined) {
+        if (req.body.taskStatus === 'Completed' && !isCompleted) req.body.completedAt = new Date();
+        else if (req.body.taskStatus !== 'Completed' && isCompleted) req.body.completedAt = null;
+      }
       if (isCompleted && !canManageCompletedTasks(user)) {
         res.status(403).json({
           message: 'This task is completed and locked. You do not have permission to edit it.',
@@ -77,6 +109,7 @@ export const updateITTaskController = async (req: Request, res: Response) => {
       res.status(400).json({ message: task });
     } else {
       res.status(200).json({ message: "Task updated successfully", id: task._id });
+      if ((task as any).sourcePostId) syncLinkedPost(task._id);
     }
   } catch (error) {
     console.error("Error in updating IT task:", error);
@@ -100,7 +133,7 @@ export const deleteITTaskController = async (req: Request, res: Response) => {
       return;
     }
 
-    const existingTask = await ITTask.findById(id).select('taskStatus').lean();
+    const existingTask: any = await ITTask.findById(id).select('taskStatus sourcePostId').lean();
     if (!existingTask) {
       res.status(404).json({ message: 'Task not found' });
       return;
@@ -121,6 +154,11 @@ export const deleteITTaskController = async (req: Request, res: Response) => {
       res.status(400).json({ message: result });
     } else {
       res.status(200).json(result);
+      if (existingTask.sourcePostId) {
+        import('../services/it/systemAdminService')
+          .then((m) => m.syncPostFromVersions(String(existingTask.sourcePostId)))
+          .catch((e) => console.error('[system-admin] post sync failed', e));
+      }
     }
   } catch (error) {
     console.error("Error in deleting IT task:", error);

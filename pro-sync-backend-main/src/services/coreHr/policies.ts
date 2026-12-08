@@ -190,7 +190,7 @@ export async function remindPending(id: string) {
 }
 
 /** Cron: once the ack due date passes, remind weekly. */
-export async function runPolicyReminders(): Promise<number> {
+export async function runPolicyReminders(batchId?: string): Promise<number> {
     const policies: any[] = await Policy.find({ status: "published", requireAck: true }).select("title publishedAt ackDueDays remindedFor").lean();
     let sent = 0;
     for (const p of policies) {
@@ -200,6 +200,13 @@ export async function runPolicyReminders(): Promise<number> {
         const key = `w${week}`;
         if ((p.remindedFor || []).includes(key)) continue;
         const r = await remindPending(String(p._id));
+        if (r.reminded) {
+            const { raiseHrAlert } = await import("../alerts/hrAlerts");
+            await raiseHrAlert({
+                key: `policy:${p._id}:${key}`, kind: "policy_pending", batchId,
+                icon: "📜", title: p.title, text: `${r.reminded} employee(s) still haven't acknowledged it — reminded again`, link: `/hr/policies`,
+            });
+        }
         await Policy.updateOne({ _id: p._id }, { $addToSet: { remindedFor: key } });
         sent += r.reminded;
     }

@@ -1,5 +1,5 @@
 "use client";
-import { DeleteCall, GetCall, PostCall } from "@/app/assets/apicall";
+import { DeleteCall, GetCall, PatchCall, PostCall } from "@/app/assets/apicall";
 import { Button } from "@heroui/button";
 import { Card, CardBody, CardHeader, Chip, Input, Pagination, Select, SelectItem } from "@heroui/react";
 import React, { useEffect, useState } from "react";
@@ -10,6 +10,7 @@ import CustomTable from "@/app/components/CustomTable";
 import { addToast } from "@heroui/toast";
 import { DeleteIcon, EditIcon } from "@/app/utilities/icons";
 import { getPermissions } from "@/app/utilities/permissions"; // Import from utilities
+import { canManageRestricted } from "@/app/utilities/restrictedAdmins";
 import {
   Dropdown,
   DropdownTrigger,
@@ -157,6 +158,24 @@ export default function Error({ externalAddTrigger = false, onAddTriggered = nul
     }
   };
 
+  // Disable / enable one error: it stops being offered on new tasks; errors already added, reports and stats are untouched
+  const handleToggleActive = async (error) => {
+    if (!canManageRestricted(user)) {
+      addToast({ title: "Access Denied", description: "You don't have permission to change error codes", color: "danger" });
+      return;
+    }
+    const turnOn = error.isActive === false;
+    try {
+      const res = await PatchCall(`error/${error._id}/status`, { isActive: turnOn }, user.token);
+      if (res?.status === 200) {
+        addToast({ title: "Success", description: turnOn ? `${error.errorTypeId} enabled` : `${error.errorTypeId} disabled: hidden when adding errors, old data unchanged`, color: "success" });
+        getErrorList();
+      }
+    } catch (e) {
+      addToast({ title: "Error", description: "Could not change the error status", color: "danger" });
+    }
+  };
+
   const handleEdit = (error) => {
     if (!userPermissions.canEdit) {
       addToast({
@@ -244,6 +263,7 @@ export default function Error({ externalAddTrigger = false, onAddTriggered = nul
     status: null,
     colorCode: null,
     isDeleted: item.isDeleted,
+    isActive: item.isActive !== false,
     textColor: item.textColor,
     originalData: item,
   }));
@@ -261,6 +281,11 @@ export default function Error({ externalAddTrigger = false, onAddTriggered = nul
                 className="cursor-pointer hover:text-blue-600 transition-colors"
                 onClick={() => handleEdit(item.originalData)}
               />
+            )}
+            {canManageRestricted(user) && !item.isDeleted && (
+              <button type="button" onClick={() => handleToggleActive(item.originalData)} className={`text-[11px] font-semibold hover:underline ${item.isActive ? "text-amber-700" : "text-emerald-700"}`} title={item.isActive ? "Hide from new tasks (old data stays)" : "Offer again on new tasks"}>
+                {item.isActive ? "Disable" : "Enable"}
+              </button>
             )}
             {userPermissions.canDelete && (
               <DeleteIcon
@@ -291,6 +316,10 @@ export default function Error({ externalAddTrigger = false, onAddTriggered = nul
         {item.isDeleted ? (
           <Chip size="sm" color="danger" variant="faded">
             Deleted
+          </Chip>
+        ) : !item.isActive ? (
+          <Chip size="sm" color="warning" variant="faded">
+            Disabled
           </Chip>
         ) : (
           <Chip size="sm" color="success" variant="faded">
@@ -353,10 +382,10 @@ export default function Error({ externalAddTrigger = false, onAddTriggered = nul
                     <div className="flex items-center space-x-2">
                       <Chip
                         size="sm"
-                        color={error.isDeleted ? "danger" : "success"}
+                        color={error.isDeleted ? "danger" : error.isActive === false ? "warning" : "success"}
                         variant="faded"
                       >
-                        {error.isDeleted ? "Deleted" : "Present"}
+                        {error.isDeleted ? "Deleted" : error.isActive === false ? "Disabled" : "Present"}
                       </Chip>
                       {/* Actions for grouped view - only show if user has permissions */}
                       {(userPermissions.canEdit || userPermissions.canDelete) && (
@@ -368,6 +397,11 @@ export default function Error({ externalAddTrigger = false, onAddTriggered = nul
                               className="cursor-pointer hover:text-blue-600 transition-colors"
                               onClick={() => handleEdit(error)}
                             />
+                          )}
+                          {canManageRestricted(user) && !error.isDeleted && (
+                            <button type="button" onClick={() => handleToggleActive(error)} className={`text-[11px] font-semibold hover:underline ${error.isActive === false ? "text-emerald-700" : "text-amber-700"}`}>
+                              {error.isActive === false ? "Enable" : "Disable"}
+                            </button>
                           )}
                           {userPermissions.canDelete && (
                             <DeleteIcon

@@ -72,16 +72,26 @@ function MaterialsCatalog() {
     }, [user?.token]);
 
     const query = useMemo(() => toQuery({ ...state, view: "grid" }), [state]);
+    // Image links are signed for 1 hour: reload quietly every 45 min and when the tab is shown again after a while.
+    const [linkTick, setLinkTick] = useState(0);
+    useEffect(() => {
+        let last = Date.now();
+        const bump = () => { last = Date.now(); setLinkTick((n) => n + 1); };
+        const timer = setInterval(bump, 45 * 60 * 1000);
+        const onVis = () => { if (document.visibilityState === "visible" && Date.now() - last > 30 * 60 * 1000) bump(); };
+        document.addEventListener("visibilitychange", onVis);
+        return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVis); };
+    }, []);
     useEffect(() => {
         if (!user?.token) return;
         let live = true;
         setLoading(true);
-        GetCall(`materials${query ? `?${query}` : ""}`, { limit: 24 }, user.token)
+        GetCall(`materials${query ? `?${query}` : ""}`, { limit: 48 }, user.token)
             .then((r) => { if (live) setRes(r.data); })
             .catch(() => { if (live) setRes({ items: [], total: 0, facets: null, suggestions: [] }); })
             .finally(() => { if (live) setLoading(false); });
         return () => { live = false; };
-    }, [query, user?.token]);
+    }, [query, user?.token, linkTick]);
 
     // Category lookups: names, and each category's effective "show on card" fields.
     const { catById, cardFieldsFor } = useMemo(() => {
@@ -138,28 +148,27 @@ function MaterialsCatalog() {
     );
 
     return (
-        <div className="mx-auto w-full max-w-[1500px] space-y-4 p-3 md:p-6">
-            {/* Header */}
-            <div className="relative overflow-hidden rounded-3xl p-5 text-white md:p-7" style={{ background: `linear-gradient(120deg, hsl(${p}) 0%, color-mix(in srgb, hsl(${p}) 70%, #0f172a) 100%)` }}>
-                <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
-                <div className="relative flex flex-wrap items-start justify-between gap-3">
+        <div className="mx-auto w-full max-w-[2000px] space-y-4 p-3 md:p-5">
+            {/* Header: slim bar — title, big search, manage */}
+            <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl text-white" style={{ background: accent }}><Library className="h-5 w-5" /></span>
                     <div>
-                        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/80"><Library className="h-4 w-4" /> Knowledge base</div>
-                        <h1 className="mt-1 text-2xl font-bold md:text-3xl" style={{ color: "#fff" }}>Material Library</h1>
-                        <div className="mt-1 max-w-xl text-sm text-white/85">Specs, photos and data sheets for every material — the same codes you tag in task comments with <span className="rounded bg-white/15 px-1 font-mono">@material</span>.</div>
+                        <h1 className="text-xl font-bold leading-tight text-foreground">Material Library</h1>
+                        <p className="hidden text-xs text-muted-foreground md:block">Specs, photos and data sheets — tag with <span className="rounded bg-muted px-1 font-mono">@material</span> in task comments</p>
                     </div>
-                    {isManager && (
-                        <Link href="/super-admin/settings/materials" className="inline-flex h-9 items-center gap-2 rounded-xl bg-white/15 px-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
-                            <Settings2 className="h-4 w-4" /> Manage library
-                        </Link>
-                    )}
                 </div>
-                <div className="relative mt-4">
-                    <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
+                <div className="relative order-3 w-full min-w-[260px] flex-1 md:order-none md:w-auto">
+                    <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <input ref={searchRef} value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="Search by name, code (e.g. AP300), tag or brand…  ( / )"
-                        aria-label="Search materials" className="h-12 w-full rounded-2xl border-0 bg-white pl-12 pr-10 text-[15px] text-slate-900 shadow-lg outline-none ring-0 placeholder:text-slate-400 focus:ring-4 focus:ring-white/30" />
-                    {qInput && <button onClick={() => setQInput("")} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Clear search"><X className="h-4 w-4" /></button>}
+                        aria-label="Search materials" className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-10 text-sm text-foreground shadow-sm outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-primary/30" />
+                    {qInput && <button onClick={() => setQInput("")} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted" aria-label="Clear search"><X className="h-4 w-4" /></button>}
                 </div>
+                {isManager && (
+                    <Link href="/super-admin/settings/materials" className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-medium text-foreground transition hover:bg-muted">
+                        <Settings2 className="h-4 w-4" /> Manage library
+                    </Link>
+                )}
             </div>
 
             <div className="flex gap-5">
@@ -266,5 +275,5 @@ function MaterialsCatalog() {
 function Grid({ view, children }) {
     return view === "list"
         ? <div className="space-y-2">{children}</div>
-        : <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{children}</div>;
+        : <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 min-[1900px]:grid-cols-7">{children}</div>;
 }

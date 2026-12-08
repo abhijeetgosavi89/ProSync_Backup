@@ -7,6 +7,7 @@ import {
   getErrorById,
   getAllErrors_V2,
   getAllErrorsByCategory,
+  setErrorActive,
   bulkCreateErrors
 } from "../services/errorService";
 
@@ -421,5 +422,23 @@ export const bulkCreateErrorsController = async (req: Request, res: Response) =>
       message: "Internal server error",
       error: error.message,
     });
+  }
+};
+
+// ✅ Disable / enable one error (never deletes: recorded errors, reports and stats are untouched)
+export const setErrorStatus = async (req: Request, res: Response) => {
+  try {
+    if (typeof req.body?.isActive !== "boolean") {
+      res.status(400).json({ success: false, message: "isActive (true/false) is required" });
+      return;
+    }
+    const doc = await setErrorActive(String(req.params.id || ""), req.body.isActive, String((req as any).user?._id || ""));
+    if (!doc) {
+      res.status(404).json({ success: false, message: "Error not found" });
+      return;
+    }
+    res.status(200).json({ success: true, message: req.body.isActive ? "Error enabled" : "Error disabled", error: doc });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
   }
 };

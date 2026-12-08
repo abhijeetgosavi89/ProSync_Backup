@@ -171,6 +171,13 @@ export const addQcError = async (
             return { success: false, message: 'Employee not found on this task' };
         }
 
+        // A disabled error (or one in a disabled category) can no longer be added to tasks; old ones stay as they are
+        const { disabledErrorCodes } = await import('./errorService');
+        const blocked = await disabledErrorCodes([error.errorTypeId]);
+        if (blocked.length) {
+            return { success: false, message: `Error ${blocked[0]} is disabled and cannot be added to tasks` };
+        }
+
         // Create error with tracking fields
         const newError = {
             _id: new mongoose.Types.ObjectId(),

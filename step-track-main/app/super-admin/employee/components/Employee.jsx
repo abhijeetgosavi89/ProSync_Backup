@@ -1,5 +1,6 @@
 "use client";
 import React, { useEffect, useState, useCallback, useRef } from "react";
+import { usePhotoOf } from "@/app/hooks/usePeoplePhotos";
 import { useSelector } from "react-redux";
 import { useRouter } from "next/navigation";
 import {
@@ -47,6 +48,7 @@ import EmployeeAnalyticsTab from "./EmployeeAnalyticsTab";
 import EmployeeLogSheetTab from "./EmployeeLogSheetTab";
 
 export default function Employee() {
+  const photoOf = usePhotoOf();
   const user = useSelector((state) => state.user.user);
   const router = useRouter();
   const { theme, currentColors } = useTheme();
@@ -77,7 +79,9 @@ export default function Employee() {
   };
 
   // State
-  const [limit, setLimit] = useState(24);
+  const [limit, setLimit] = useState(50);
+  const [totalUsers, setTotalUsers] = useState(0);
+  const [photoPreview, setPhotoPreview] = useState(null); // { url, name, color }
   const [employee, setEmployee] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -183,6 +187,7 @@ export default function Employee() {
       if (response?.status === 200) {
         setEmployee(response.data?.users || []);
         setTotalPages(response.data?.pagination?.totalPages || 1);
+        setTotalUsers(response.data?.pagination?.totalUsers || 0);
       } else {
         setEmployee([]);
       }
@@ -395,17 +400,21 @@ export default function Employee() {
 
         {/* Card Header: Avatar + Name + Role */}
         <div>
-          <div className="flex items-center gap-3 mb-2.5">
+          <div className="flex flex-col items-center text-center gap-2 mb-2.5 pt-1">
             {/* Avatar with live status dot */}
             <div className="relative shrink-0">
-              <div
-                className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold text-base shadow-md"
+              <button
+                type="button"
+                onClick={() => photoOf(emp) && setPhotoPreview({ url: photoOf(emp), name: `${emp.firstName || ""} ${emp.lastName || ""}`.trim(), color: emp.color || primaryColor })}
+                className={cn("relative overflow-hidden w-[72px] h-[72px] rounded-full flex items-center justify-center text-white font-bold text-2xl shadow-md ring-4 transition-transform", isDark ? "ring-white/10" : "ring-white", photoOf(emp) ? "cursor-zoom-in hover:scale-105" : "cursor-default")}
                 style={{
                   background: `linear-gradient(135deg, ${emp.color || primaryColor}, ${emp.color ? `${emp.color}cc` : secondaryColor})`
                 }}
+                title={photoOf(emp) ? "View photo" : undefined}
+                aria-label={photoOf(emp) ? `View photo of ${emp.firstName || ""} ${emp.lastName || ""}` : undefined}
               >
-                {initials}
-              </div>
+                {photoOf(emp) ? <img src={photoOf(emp)} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" /> : initials}
+              </button>
               {/* Status dot */}
               <Tooltip
                 content={
@@ -422,7 +431,7 @@ export default function Employee() {
               >
                 <div
                   className={cn(
-                    "absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 cursor-pointer transition-all",
+                    "absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full border-2 cursor-pointer transition-all",
                     presence === 'online' ? 'bg-green-500 animate-pulse ring-2 ring-green-400/30' :
                     presence === 'away' ? 'bg-yellow-500' : 'bg-gray-400'
                   )}
@@ -434,13 +443,13 @@ export default function Employee() {
             </div>
 
             {/* Name & Role */}
-            <div className="min-w-0 flex-1 pr-6">
-              <h3 className={`font-semibold text-sm truncate ${isDark ? 'text-white' : 'text-gray-900'} group-hover:text-blue-500 transition-colors`} title={`${emp.firstName} ${emp.lastName}`}>
+            <div className="min-w-0 w-full px-1">
+              <h3 className={`font-semibold text-[15px] truncate ${isDark ? 'text-white' : 'text-gray-900'} group-hover:text-blue-500 transition-colors`} title={`${emp.firstName} ${emp.lastName}`}>
                 {emp.firstName} {emp.lastName}
               </h3>
-              <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+              <div className="flex items-center justify-center gap-1.5 mt-1 flex-wrap">
                 <span
-                  className="px-1.5 py-0.5 rounded-md text-[10px] font-medium truncate max-w-[140px]"
+                  className="px-1.5 py-0.5 rounded-md text-[10px] font-medium truncate max-w-[160px]"
                   style={{
                     backgroundColor: isDark ? "rgba(139, 92, 246, 0.2)" : "rgba(139, 92, 246, 0.12)",
                     color: isDark ? "#c4b5fd" : "#7c3aed"
@@ -552,12 +561,13 @@ export default function Employee() {
                 <div className="col-span-4 sm:col-span-4 md:col-span-3 flex items-center gap-2.5 min-w-0">
                   <div className="relative shrink-0">
                     <div
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-sm"
+                      className={cn("relative overflow-hidden w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-sm", photoOf(emp) && "cursor-zoom-in")}
+                      onClick={() => photoOf(emp) && setPhotoPreview({ url: photoOf(emp), name: `${emp.firstName || ""} ${emp.lastName || ""}`.trim(), color: emp.color || primaryColor })}
                       style={{
                         background: `linear-gradient(135deg, ${emp.color || primaryColor}, ${emp.color ? `${emp.color}cc` : secondaryColor})`
                       }}
                     >
-                      {initials}
+                      {photoOf(emp) ? <img src={photoOf(emp)} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" /> : initials}
                     </div>
                     <span
                       className={cn(
@@ -822,14 +832,14 @@ export default function Employee() {
                         border: isDark ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(0, 0, 0, 0.08)"
                       }}
                     >
-                      {limit}/page
+                      {limit >= 1000 ? "All" : `${limit}/page`}
                     </Button>
                   </DropdownTrigger>
                   <DropdownMenu onSelectionChange={handleLimitChange} selectedKeys={new Set([limit.toString()])} selectionMode="single" disallowEmptySelection>
-                    <DropdownItem key="12">12 per page</DropdownItem>
-                    <DropdownItem key="24">24 per page</DropdownItem>
-                    <DropdownItem key="48">48 per page</DropdownItem>
+                    <DropdownItem key="25">25 per page</DropdownItem>
+                    <DropdownItem key="50">50 per page</DropdownItem>
                     <DropdownItem key="100">100 per page</DropdownItem>
+                    <DropdownItem key="1000">Show all</DropdownItem>
                   </DropdownMenu>
                 </Dropdown>
 
@@ -920,8 +930,36 @@ export default function Employee() {
               )}
             </div>
 
+            {totalUsers > 0 && (
+              <p className={`text-center text-xs mt-5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                Showing {Math.min(totalUsers, (currentPage - 1) * limit + 1)}–{Math.min(totalUsers, currentPage * limit)} of {totalUsers}
+                {totalPages > 1 && limit < 1000 && (
+                  <> · <button type="button" className="font-semibold text-blue-600 hover:underline" onClick={() => { setLimit(1000); setCurrentPage(1); }}>Show all</button></>
+                )}
+              </p>
+            )}
+
+            {photoPreview && (
+              <div
+                className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-6"
+                onClick={() => setPhotoPreview(null)}
+                onKeyDown={(e) => { if (e.key === "Escape") setPhotoPreview(null); }}
+                role="dialog"
+                aria-modal="true"
+                aria-label={photoPreview.name}
+                tabIndex={-1}
+                ref={(el) => el?.focus()}
+              >
+                <figure className="flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+                  <img src={photoPreview.url} alt={photoPreview.name} className="w-64 h-64 rounded-full object-cover shadow-2xl ring-8 ring-white/90" style={{ background: photoPreview.color }} />
+                  <figcaption className="text-white text-lg font-semibold drop-shadow">{photoPreview.name}</figcaption>
+                  <button type="button" onClick={() => setPhotoPreview(null)} className="text-xs font-semibold text-white/80 hover:text-white underline">Close</button>
+                </figure>
+              </div>
+            )}
+
             {totalPages > 1 && (
-              <div className="flex justify-center mt-6">
+              <div className="flex justify-center mt-3">
                 <Pagination
                   total={totalPages}
                   page={currentPage}

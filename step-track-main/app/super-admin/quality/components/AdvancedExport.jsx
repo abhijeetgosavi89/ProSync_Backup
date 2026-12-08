@@ -740,11 +740,24 @@ export default function AdvancedExport({ tasks = [], completedTasks = [], stats 
                 properties: { tabColor: { argb: 'FF7C3AED' } }
             });
 
-            const ROLES_LIST = [
-                "Designer", "Record Owner", "Task Leader", "QC Member", 
-                "QC+Task Leader", "QC+Record Owner", "Record Owner+Task Leader", 
-                "Buddy", "QC+Designer"
+            // Known roles first (fixed order), then any other work type found in the data gets its own
+            // column — an unlisted role used to crash the whole export.
+            const BASE_ROLES = [
+                "Designer", "Record Owner", "Task Leader", "QC Member",
+                "QC+Task Leader", "QC+Record Owner", "Record Owner+Task Leader",
+                "Buddy", "QC+Designer", "Task Coordinator", "QC+Task Coordinator"
             ];
+            // "Task Cordinator" (old spelling) counts as Task Coordinator.
+            const roleKey = (r) => String(r || "").toLowerCase().replace(/\s+/g, "").replace(/cordinator/g, "coordinator");
+            const canonicalRole = new Map(BASE_ROLES.map((r) => [roleKey(r), r]));
+            const roleOf = (emp) => {
+                const raw = String(emp?.workType || "").trim() || "Designer";
+                const k = roleKey(raw);
+                if (!canonicalRole.has(k)) canonicalRole.set(k, raw);
+                return canonicalRole.get(k);
+            };
+            [...tasks, ...completedTasks].forEach((t) => t.employee?.forEach((emp) => roleOf(emp)));
+            const ROLES_LIST = [...new Set(canonicalRole.values())];
 
             const colSpan = 4 + (ROLES_LIST.length * 2);
             addSheetTitle(rolesSheet, "TASK AND ROLES BREAKDOWN BY EMPLOYEE", "Aggregated counts of tasks and logged hours spent in different roles (excluding zero-hour tasks)", colSpan);
@@ -805,7 +818,7 @@ export default function AdvancedExport({ tasks = [], completedTasks = [], stats 
                     // Skip tasks with 0 hours logged/assigned
                     if (taskHours === 0) return;
 
-                    const role = emp.workType || "Designer";
+                    const role = roleOf(emp);
 
                     if (!employeeRoles[empId]) {
                         employeeRoles[empId] = {
@@ -819,6 +832,7 @@ export default function AdvancedExport({ tasks = [], completedTasks = [], stats 
                         });
                     }
 
+                    if (!employeeRoles[empId].roles[role]) employeeRoles[empId].roles[role] = { count: 0, hours: 0 };
                     employeeRoles[empId].roles[role].count++;
                     employeeRoles[empId].roles[role].hours += taskHours;
                     employeeRoles[empId].totalTasks++;

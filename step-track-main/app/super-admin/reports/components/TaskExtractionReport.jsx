@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect } from "react";
+import { scopeReportEndpoint } from "@/app/assets/apicall";
 import { Card, CardBody, Button, Select, SelectItem, DateRangePicker, Chip, Table, TableHeader, TableColumn, TableBody, TableRow, TableCell, Checkbox } from "@heroui/react";
 import { Download, LayoutDashboard, FileSpreadsheet, PieChart, TrendingUp, Users, Calendar, RefreshCw } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line, AreaChart, Area, ComposedChart, Cell } from "recharts";
@@ -113,7 +114,7 @@ export default function TaskExtractionReport() {
         try {
             const { startDate, endDate } = getDates();
             const clientIdsArray = Array.from(selectedClientIds);
-            const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/report/download-advanced-tasks`, {
+            const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}${scopeReportEndpoint("/report/download-advanced-tasks")}`, {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",

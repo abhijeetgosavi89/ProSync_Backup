@@ -12,7 +12,7 @@ export const departmentController = {
      */
     async createDepartment(req: Request, res: Response) {
         try {
-            const { name, code, description, createdBy } = req.body;
+            const { name, code, description, createdBy, showInTaskSchedule } = req.body;
 
             // Check for duplicate name
             const existingName = await Department.findOne({ name: { $regex: new RegExp(`^${name}$`, 'i') }, isDeleted: false });
@@ -36,7 +36,8 @@ export const departmentController = {
                 name,
                 code: code.toUpperCase(),
                 description,
-                createdBy
+                createdBy,
+                ...(typeof showInTaskSchedule === 'boolean' ? { showInTaskSchedule } : {})
             });
 
             res.status(201).json({
@@ -129,7 +130,7 @@ export const departmentController = {
      */
     async updateDepartment(req: Request, res: Response) {
         try {
-            const { name, code, description, isActive, updatedBy } = req.body;
+            const { name, code, description, isActive, updatedBy, showInTaskSchedule } = req.body;
 
             // Check for duplicate name (excluding current)
             if (name) {
@@ -168,6 +169,7 @@ export const departmentController = {
                     code: code?.toUpperCase(),
                     description,
                     isActive,
+                    ...(typeof showInTaskSchedule === 'boolean' ? { showInTaskSchedule } : {}),
                     updatedBy,
                     updatedAt: new Date()
                 },

@@ -4,7 +4,11 @@ export interface ITeam extends Document {
     name: string;
     description?: string;
     members: mongoose.Types.ObjectId[];
-    isActive: boolean;
+    leaders: mongoose.Types.ObjectId[];   // team leaders (several allowed); always also members
+    clients: mongoose.Types.ObjectId[];   // clients this team works for; a client can be in many teams
+    isActive: boolean;                    // false = disabled: hidden from new-work pickers, kept on old tasks and in reports
+    disabledAt?: Date | null;
+    disabledBy?: mongoose.Types.ObjectId | null;
     createdBy: mongoose.Types.ObjectId;
     updatedBy?: mongoose.Types.ObjectId;
     createdAt: Date;
@@ -27,10 +31,20 @@ const teamSchema = new Schema<ITeam>({
         type: Schema.Types.ObjectId,
         ref: 'employees'
     }],
+    leaders: [{
+        type: Schema.Types.ObjectId,
+        ref: 'employees'
+    }],
+    clients: [{
+        type: Schema.Types.ObjectId,
+        ref: 'clients'
+    }],
     isActive: {
         type: Boolean,
         default: true
     },
+    disabledAt: { type: Date, default: null },
+    disabledBy: { type: Schema.Types.ObjectId, ref: 'employees', default: null },
     createdBy: {
         type: Schema.Types.ObjectId,
         ref: 'employees',

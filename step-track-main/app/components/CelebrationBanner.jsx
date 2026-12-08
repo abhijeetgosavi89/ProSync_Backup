@@ -11,6 +11,7 @@ const TYPE_META = {
     birthday: { icon: "🎂", label: "Birthday", accent: "from-pink-500 to-rose-500" },
     work_anniversary: { icon: "🎉", label: "Work Anniversary", accent: "from-violet-500 to-purple-500" },
     appraisal: { icon: "📈", label: "Appraisal", accent: "from-emerald-500 to-teal-500" },
+    probation_confirmed: { icon: "🎊", label: "Probation completed", accent: "from-emerald-500 to-green-500" },
     custom: { icon: "⭐", label: "Celebration", accent: "from-amber-500 to-orange-500" },
 };
 
@@ -171,6 +172,7 @@ export default function CelebrationBanner() {
                                                 ? `${name} — ${years} year${years === 1 ? "" : "s"} with us today!`
                                                 : `Happy work anniversary, ${name}!`)}
                                         {current.type === "appraisal" && `${name}'s appraisal is today`}
+                                        {current.type === "probation_confirmed" && (isMe ? "🎊 Congratulations — you're confirmed!" : `${name} completed probation — congratulations! 🎊`)}
                                         {current.type === "custom" && `${current.customLabel || name} — today`}
                                     </p>
 
@@ -191,7 +193,7 @@ export default function CelebrationBanner() {
 
                         {/* Interactive Buttons */}
                         <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                            {isMe ? (
+                            {isMe && current.type === "birthday" ? (
                                 <button
                                     type="button"
                                     onClick={() => setGreetingModalOpen(true)}
@@ -200,7 +202,7 @@ export default function CelebrationBanner() {
                                     🎂 View My Birthday Card
                                 </button>
                             ) : (
-                                (current.type === "birthday" || current.type === "work_anniversary") && (
+                                !isMe && ["birthday", "work_anniversary", "probation_confirmed"].includes(current.type) && (
                                     <button
                                         type="button"
                                         onClick={() => handleOpenWishDialog(current)}

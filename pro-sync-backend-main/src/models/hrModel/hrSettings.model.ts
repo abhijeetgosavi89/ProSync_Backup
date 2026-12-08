@@ -22,6 +22,8 @@ export interface IHrSettings extends Document {
     };
     letterRefPrefix: string;
     requiredDocuments: string[];
+    /** Microsoft Teams channel messages (the webhook URL itself lives in .env: TEAMS_WEBHOOK_URL). */
+    teams?: { enabled?: boolean; celebrations?: boolean; hrAlerts?: boolean };
     updatedBy?: mongoose.Types.ObjectId;
     updatedAt: Date;
 }
@@ -44,6 +46,11 @@ const schema = new Schema<IHrSettings>(
         },
         letterRefPrefix: { type: String, trim: true, default: "STP/HR" },
         requiredDocuments: { type: [String], default: ["id_proof", "address_proof", "education", "offer_letter"] },
+        teams: {
+            enabled: { type: Boolean, default: true },
+            celebrations: { type: Boolean, default: true },
+            hrAlerts: { type: Boolean, default: true },
+        },
         updatedBy: { type: Schema.Types.ObjectId, ref: "employees" },
     },
     { timestamps: true }
@@ -69,6 +76,9 @@ export async function updateHrSettings(patch: any, userId?: string) {
     if (patch.probationDefaultMonths !== undefined) allowed.probationDefaultMonths = Number(patch.probationDefaultMonths);
     if (patch.letterRefPrefix !== undefined) allowed.letterRefPrefix = String(patch.letterRefPrefix).trim();
     if (Array.isArray(patch.requiredDocuments)) allowed.requiredDocuments = patch.requiredDocuments.map(String);
+    if (patch.teams && typeof patch.teams === "object") {
+        for (const k of ["enabled", "celebrations", "hrAlerts"]) if (typeof patch.teams[k] === "boolean") allowed[`teams.${k}`] = patch.teams[k];
+    }
     if (patch.company && typeof patch.company === "object") {
         for (const k of ["name", "address", "phone", "email", "website", "logoUrl", "signatoryName", "signatoryDesignation", "signatureUrl"]) {
             if (patch.company[k] !== undefined) allowed[`company.${k}`] = patch.company[k];

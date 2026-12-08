@@ -32,6 +32,13 @@ const errorSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+    // false = disabled: not offered when adding errors to tasks; everything already recorded, reports and stats keep it
+    isActive: {
+        type: Boolean,
+        default: true,
+    },
+    disabledAt: { type: Date, default: null },
+    disabledBy: { type: mongoose.Schema.Types.ObjectId, ref: "employees", default: null },
     createdAt: {
         type: Date,
         default: Date.now,

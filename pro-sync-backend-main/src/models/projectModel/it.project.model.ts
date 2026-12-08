@@ -29,6 +29,12 @@ const itProjectSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
+    // Feedback post this project was started from ("Track as project"); its tasks are the versions v1, v2…
+    sourcePostId: {
+        type: mongoose.Schema.ObjectId,
+        ref: "ForumPost",
+        default: undefined
+    },
     createdBy: {
         type: mongoose.Schema.ObjectId,
         required: true,

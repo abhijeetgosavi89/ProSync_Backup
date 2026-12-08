@@ -2,6 +2,7 @@
 
 import { resolveApiUrl } from "@/app/assets/apicall";
 import { addToast } from "@heroui/toast";
+import React from "react";
 import {
     Layers, Box, Boxes, Brush, Building2, Cable, CircleDot, Cuboid, Droplets, Fan, Flame, Grid3x3, Hammer, Lamp, LayoutGrid,
     Leaf, Lightbulb, Package, PaintBucket, Palette, Pipette, Plug, Ruler, Shapes, ShieldCheck, Sofa, SquareStack, Sun, Thermometer,
@@ -23,6 +24,28 @@ export const CATEGORY_COLORS = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef
 
 /** Signed, relative file links from the API → absolute URLs. */
 export const fileSrc = (rel, extra = "") => (rel ? `${resolveApiUrl(rel)}${extra}` : "");
+/**
+ * <img> for material files: skeleton while loading, and a tidy "No preview" tile when the file can't be
+ * loaded (missing on this server, or the signed link expired) instead of the browser's broken-image icon.
+ */
+export function MaterialImg({ rel, alt = "", className = "", fallbackClass = "", iconClass = "h-6 w-6", loading = "lazy", ...rest }) {
+    const [state, setState] = React.useState("loading");
+    React.useEffect(() => { setState("loading"); }, [rel]);
+    if (rest["aria-hidden"] && (!rel || state === "error")) return null; // decorative copy: just skip
+    if (!rel || state === "error") {
+        return (
+            <div className={`flex h-full w-full flex-col items-center justify-center gap-1 bg-gradient-to-br from-muted to-muted/40 text-muted-foreground/60 ${fallbackClass}`} title="No preview available">
+                <Package className={iconClass} />
+                {state === "error" && <span className="text-[10px] font-medium">No preview</span>}
+            </div>
+        );
+    }
+    return (
+        <>
+            <img src={fileSrc(rel)} alt={alt} loading={loading} onLoad={() => setState("ok")} onError={() => setState("error")} className={className} {...rest} />
+        </>
+    );
+}
 export const downloadSrc = (rel) => fileSrc(rel, "&download=1");
 
 export const fmtBytes = (n) => {

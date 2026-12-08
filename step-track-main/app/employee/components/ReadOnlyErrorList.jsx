@@ -57,7 +57,7 @@ export default function ReadOnlyErrorList() {
             // Fetch all active errors
             const [errorsRes, categoriesRes] = await Promise.all([
                 PostCall("error/get-all-errors-v2", { page: 1, limit: 3000, filter: "active" }, token, { silent: true }),
-                GetCall("error-category", null, token, { silent: true }).catch(() => null),
+                GetCall("error-category?includeInactive=true", null, token, { silent: true }).catch(() => null),
             ]);
 
             let rawErrors = [];

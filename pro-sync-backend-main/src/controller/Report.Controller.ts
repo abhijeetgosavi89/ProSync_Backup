@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import moment from "moment";
 import ExcelJS from "exceljs";
 import { dashboardCache } from "../utils/cache";
+import { excludeITNow } from "../utils/reportScope";
 import { Worker } from "worker_threads";
 import path from "path";
 import { generateMasterExcelReport } from "../services/masterReportService";
@@ -160,7 +161,7 @@ class ReportController {
       }
 
       // ✅ Check Cache
-      const cacheKey = `user_reports_${userId}_${JSON.stringify(filter)}`;
+      const cacheKey = `user_reports_${userId}_${JSON.stringify(filter)}${excludeITNow() ? "" : "_withIT"}`;
       const cachedData = dashboardCache.get(cacheKey);
 
       if (cachedData) {
@@ -839,7 +840,7 @@ class ReportController {
       const start = moment().year(year || moment().year()).startOf("year").toDate();
       const end = moment().year(year || moment().year()).endOf("year").toDate();
 
-      const cacheKey = `qc_trends_${year || 'current'}`;
+      const cacheKey = `qc_trends_${year || 'current'}${excludeITNow() ? '' : '_withIT'}`;
       const cachedData = dashboardCache.get(cacheKey);
       if (cachedData) {
         return res.status(200).json(cachedData);

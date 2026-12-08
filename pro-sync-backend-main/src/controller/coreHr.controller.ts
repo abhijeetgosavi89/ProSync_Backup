@@ -135,6 +135,26 @@ export const decideProbation = h("Could not record the decision.", async (req, r
     const r = await probation.decide(req.params.id, req.body || {}, me(req));
     res.json({ success: true, message: "Decision recorded", ...r });
 });
+export const quickProbationDecision = h("Could not record the decision.", async (req, res) => {
+    const r = await probation.quickDecide(req.params.employeeId, req.body || {}, me(req));
+    res.json({ success: true, message: "Decision recorded", ...r });
+});
+
+// ─── Teams (HR alerts & celebrations) ────────────────────────────────
+export const teamsStatus = h("Could not load the Teams status.", async (_req, res) => {
+    const { teamsStatus: status } = await import("../services/alerts/hrAlerts");
+    res.json({ success: true, ...(await status()) });
+});
+export const teamsTest = h("Could not send the test message.", async (req, res) => {
+    const { sendTestMessage } = await import("../services/alerts/hrAlerts");
+    const r = await sendTestMessage(me(req));
+    if (!r.ok) return fail(res, 502, `Teams did not accept the message: ${r.error || "unknown error"}`);
+    res.json({ success: true, message: "Test message sent to Teams" });
+});
+export const hrAlertLog = h("Could not load alerts.", async (req, res) => {
+    const { recentAlerts } = await import("../services/alerts/hrAlerts");
+    res.json({ success: true, alerts: await recentAlerts(Number(req.query.limit) || 50) });
+});
 export const employeeProbation = h("Could not load probation.", async (req, res) => {
     if (!(await canViewPrivate(me(req), req.params.id))) return fail(res, 403, "Not allowed.");
     res.json({ success: true, ...(await probation.getForEmployee(req.params.id)) });

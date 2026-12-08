@@ -7,7 +7,7 @@ import { Check, Loader2, AlertCircle, UploadCloud, Star, Trash2, ArrowLeft, Arro
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GetCall, PostCall, PutCall, PatchCall, DeleteCall } from "@/app/assets/apicall";
-import { fileSrc, fmtBytes, imageMeta, pdfMeta, kindOf, LIMITS, STATUS_STYLE } from "./materialUtils";
+import { fileSrc, fmtBytes, imageMeta, pdfMeta, kindOf, LIMITS, STATUS_STYLE, MaterialImg } from "./materialUtils";
 import MaterialCard from "./MaterialCard";
 
 const CODE_RE = /^[A-Za-z0-9_\-.]{1,60}$/;
@@ -244,7 +244,7 @@ export default function ItemEditor({ open, itemId, prefill, tree, accent, onClos
                                         {item.files.map((f, i) => (
                                             <li key={f._id} className="flex gap-2.5 rounded-xl border border-border bg-card p-2">
                                                 <a href={fileSrc(f.url)} target="_blank" rel="noreferrer" className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-border bg-white" title="Open">
-                                                    {f.thumb ? <img src={fileSrc(f.thumb)} alt="" className={`h-full w-full ${f.kind === "pdf" ? "object-contain" : "object-cover"}`} /> : <FileText className="m-auto mt-4 h-7 w-7 text-red-500" />}
+                                                    {f.thumb ? <MaterialImg rel={f.thumb} alt="" className={`h-full w-full ${f.kind === "pdf" ? "object-contain" : "object-cover"}`} /> : <FileText className="m-auto mt-4 h-7 w-7 text-red-500" />}
                                                     {f.kind === "pdf" && <span className="absolute bottom-0 left-0 right-0 bg-red-600 text-center text-[9px] font-bold leading-4 text-white">PDF</span>}
                                                 </a>
                                                 <div className="min-w-0 flex-1">

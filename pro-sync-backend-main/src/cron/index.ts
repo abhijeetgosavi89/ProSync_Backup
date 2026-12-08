@@ -15,6 +15,8 @@ import { runProbationCycle } from "../services/coreHr/probation";
 import { runExitReminders } from "../services/coreHr/exits";
 import { runPolicyReminders } from "../services/coreHr/policies";
 import { processCelebrationReminders } from "../services/celebrationService";
+import { withHrBatch, retryFailedTeams } from "../services/alerts/hrAlerts";
+import { announceTodaysCelebrations } from "../services/alerts/celebrationsTeams";
 import { verifyMailer } from "../services/mailer";
 import {
   processDailyDigests,
@@ -26,6 +28,7 @@ import { syncCloudAttendanceLogs } from "../services/esslCloudSyncService";
 import { runSyncHealthAlerts } from "../services/biometric/syncHealth";
 import moment from "moment-timezone";
 import AttendanceSettings from "../models/attendanceSettingsModel/attendanceSettings.model";
+import { runQuickbaseSync } from "../services/quickbase/syncService";
 
 /**
  * ⏰ Cron Job Scheduler
@@ -62,7 +65,8 @@ type CronJobName =
   | "SURVEY_REMINDERS"             // in-app + email: 360° survey reminders, auto-close
   | "HR_REMINDERS"                // in-app: onboarding deadlines (+ documents, probation, exits, policies)
   | "CELEBRATION_REMINDER"        // sends email
-  | "EMAIL_DIGEST";               // sends email
+  | "EMAIL_DIGEST"                // sends email
+  | "QUICKBASE_SYNC";             // read-only: copies the Quickbase BIM Manager app into qb_* collections
 
 const cronMasterEnabled = (): boolean => process.env.CRON_ENABLED === "true";
 
@@ -286,22 +290,32 @@ export function initializeCronJobs() {
     "HR_REMINDERS",
     "0 9 * * *",
     async () => {
-      // Each step is isolated so one failure doesn't skip the rest.
-      const steps: [string, () => Promise<unknown>][] = [
-        ["onboarding", runOnboardingReminders],
-        ["documents", runDocumentExpiryReminders],
-        ["probation", runProbationCycle],
-        ["exits", runExitReminders],
-        ["policies", runPolicyReminders],
-      ];
-      for (const [name, run] of steps) {
-        try {
-          const result = await run();
-          console.log(`🧑‍💼 [HR CRON] ${name}: ${JSON.stringify(result)}`);
-        } catch (err) {
-          console.error(`🧑‍💼 [HR CRON] ${name} failed:`, err);
-        }
+      // Each step is isolated so one failure doesn't skip the rest. Alerts raised by all steps
+      // go to Teams together as ONE card (withHrBatch); failed Teams posts are retried first.
+      try {
+        const retry = await retryFailedTeams();
+        if (retry.retried) console.log(`🧑‍💼 [HR CRON] Teams retry: ${JSON.stringify(retry)}`);
+      } catch (err) {
+        console.error("🧑‍💼 [HR CRON] Teams retry failed:", err);
       }
+      const { teams } = await withHrBatch(async (batchId) => {
+        const steps: [string, (b: string) => Promise<unknown>][] = [
+          ["onboarding", runOnboardingReminders],
+          ["documents", runDocumentExpiryReminders],
+          ["probation", runProbationCycle],
+          ["exits", runExitReminders],
+          ["policies", runPolicyReminders],
+        ];
+        for (const [name, run] of steps) {
+          try {
+            const result = await run(batchId);
+            console.log(`🧑‍💼 [HR CRON] ${name}: ${JSON.stringify(result)}`);
+          } catch (err) {
+            console.error(`🧑‍💼 [HR CRON] ${name} failed:`, err);
+          }
+        }
+      });
+      if (teams.count) console.log(`🧑‍💼 [HR CRON] Teams: ${teams.count} alert(s) ${teams.ok ? "sent" : `NOT sent (${teams.skipped || "post failed — will retry"})`}`);
     },
     "onboarding, document expiry, probation, exit and policy reminders"
   );
@@ -312,6 +326,13 @@ export function initializeCronJobs() {
     "CELEBRATION_REMINDER",
     "0 7 * * *",
     async () => {
+      // Teams: today's birthdays / anniversaries / new joiners / confirmations (once per day).
+      try {
+        const t = await announceTodaysCelebrations();
+        console.log(`🎉 [CELEBRATION CRON] Teams: ${t.items} celebration(s), ${t.confirmations} confirmation(s)${t.posted ? " posted" : ""}`);
+      } catch (err) {
+        console.error("🎉 [CELEBRATION CRON] Teams announcement failed:", err);
+      }
       const stats = await processCelebrationReminders();
       console.log(
         `🎉 [CELEBRATION CRON] Checked ${stats.checked} — ` +
@@ -368,6 +389,60 @@ export function initializeCronJobs() {
       }
     },
     "sends daily/weekly/monthly and user-defined email digests"
+  );
+
+  // Quickbase sync — every 5 minutes. Read-only on the Quickbase side. A DB lock makes sure only
+  // one PM2 worker syncs at a time; the first run copies every table and can take ~20 minutes.
+  registerJob(
+    "QUICKBASE_SYNC",
+    "*/5 * * * *",
+    async () => {
+      // Working hours (Settings → QuickBase): outside them nothing is picked from QuickBase or added to ProSync.
+      // The sync continues from its saved position when the window opens, so nothing is lost.
+      try {
+        const { getAutomationSettings } = await import("../services/quickbase/mapping");
+        const { inSyncWindow } = await import("../services/quickbase/window");
+        if (!inSyncWindow((await getAutomationSettings()).syncWindow)) return;
+      } catch (e) {
+        console.error("🔄 [QUICKBASE] could not read the sync window; running anyway:", (e as any)?.message || e);
+      }
+      const r = await runQuickbaseSync({ reason: "cron" });
+      if (r.status === "skipped") return;
+      const fetched = r.tables.reduce((n, t) => n + t.fetched, 0);
+      const created = r.tables.reduce((n, t) => n + t.created, 0);
+      const updated = r.tables.reduce((n, t) => n + t.updated, 0);
+      const failed = r.tables.filter((t) => t.error);
+      if (r.status !== "ok" || created || updated) {
+        console.log(
+          `🔄 [QUICKBASE] ${r.status}: ${fetched} fetched, ${created} new, ${updated} changed, ${r.requests} requests` +
+          (r.message ? ` — ${r.message}` : "") +
+          (failed.length ? ` — failed: ${failed.map((t) => `${t.table} (${t.error})`).join("; ")}` : "")
+        );
+      }
+      // Tasks whose Task No was typed before QuickBase's copy had that task get linked now (inside working hours only).
+      try {
+        const { syncTaskNoLinks } = await import("../services/quickbase/forTaskService");
+        const n = await syncTaskNoLinks();
+        if (n) console.log(`🔗 [QUICKBASE] linked ${n} task(s) by Task No`);
+      } catch (e) {
+        console.error("🔗 [QUICKBASE] Task No linking failed (sync unaffected):", e);
+      }
+      // QuickBase → ProSync automations (all off by default; see Settings → Integrations → QuickBase).
+      // Runs only in the worker that just synced, after the sync, and can never fail the sync.
+      try {
+        const { processQuickbaseChanges } = await import("../services/quickbase/automation");
+        const a = await processQuickbaseChanges();
+        if (a.ran && (a.added || a.linked || a.wouldAdd || a.wouldLink || a.revisions || a.dueChanges || a.commentAlerts || a.reminders || a.errors)) {
+          console.log(
+            `🤖 [QUICKBASE AUTO]${a.dryRun ? " (dry run)" : ""} added ${a.added}, linked ${a.linked}, would add ${a.wouldAdd}, ` +
+            `would link ${a.wouldLink}, revisions ${a.revisions}, due changes ${a.dueChanges}, comment alerts ${a.commentAlerts}, reminders ${a.reminders}, errors ${a.errors}${a.message ? ` — ${a.message}` : ""}`
+          );
+        }
+      } catch (e) {
+        console.error("🤖 [QUICKBASE AUTO] failed (sync unaffected):", e);
+      }
+    },
+    "copies Quickbase tasks, comments and related tables (read-only)"
   );
 
   // Surface a broken mailbox at boot rather than when the first reminder is due.

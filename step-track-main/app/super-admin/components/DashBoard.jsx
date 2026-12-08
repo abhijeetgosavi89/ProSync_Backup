@@ -251,16 +251,16 @@ function DashBoard() {
     // Overdue calculation (Filter respected)
     const now = new Date();
     const overdue = allTasks.filter(t => {
-      if (!t.dueDateByClient || t.draftingStatus === "Completed") return false;
-      return new Date(t.dueDateByClient) < now;
+      if (!(t.revisedDueDate || t.dueDateByClient) || t.draftingStatus === "Completed") return false;
+      return new Date((t.revisedDueDate || t.dueDateByClient)) < now;
     }).length;
 
     // Due soon (next 3 days)
     const threeDaysFromNow = new Date();
     threeDaysFromNow.setDate(threeDaysFromNow.getDate() + 3);
     const dueSoon = allTasks.filter(t => {
-      if (!t.dueDateByClient || t.draftingStatus === "Completed") return false;
-      const dueDate = new Date(t.dueDateByClient);
+      if (!(t.revisedDueDate || t.dueDateByClient) || t.draftingStatus === "Completed") return false;
+      const dueDate = new Date((t.revisedDueDate || t.dueDateByClient));
       return dueDate >= now && dueDate <= threeDaysFromNow;
     }).length;
 
@@ -442,7 +442,7 @@ function DashBoard() {
     const open = myTasks.filter(t => !["Completed", "Delivered"].includes(t.draftingStatus));
     return {
       inProgressTasks: open.filter(t => t.draftingStatus === "In Progress" || t.draftingStatus === "On Progress").length,
-      overdueTasks: open.filter(t => t.dueDateByClient && new Date(t.dueDateByClient) < now).length,
+      overdueTasks: open.filter(t => (t.revisedDueDate || t.dueDateByClient) && new Date((t.revisedDueDate || t.dueDateByClient)) < now).length,
     };
   }, [myTasks]);
 

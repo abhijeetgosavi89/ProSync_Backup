@@ -4,6 +4,7 @@ import requestLoggerMiddleware from "../middleware/requestLogger";
 
 // Routers
 import ReportRouter from "./Report.Router";
+import QbReportsRouter from "./qbReports.routes";
 import WorkTypeRouter from "../routes/workType.routes";
 import UserRouter from "./user.routes";
 import ProjectRouter from "./project.routes";
@@ -52,6 +53,11 @@ import TaskReviewRouter from "./taskReview.routes";
 import SurveyRouter from "./survey.routes";
 import QualityRouter from "./quality.routes";
 import MaterialRouter from "./material.routes";
+import UiPrefsRouter from "./uiPrefs.routes";
+import EmployeePhotoRouter from "./employeePhoto.routes";
+import QuickbaseRouter from "./quickbase.routes";
+import ItCategoryRouter from "./itCategory.routes";
+import { reportScopeMiddleware } from "../utils/reportScope";
 import CelebrationRouter from "./celebration.routes";
 
 /**
@@ -60,6 +66,9 @@ import CelebrationRouter from "./celebration.routes";
  * Makes server.ts clean and routes easy to find/add/remove.
  */
 export function registerRoutes(app: express.Application) {
+  // Reports exclude IT tasks unless includeIT=1 (see utils/reportScope.ts). Read-only scoping, report paths only.
+  app.use(["/report", "/api/report", "/quality/employees", "/api/quality/employees", "/analytics", "/api/analytics"], reportScopeMiddleware);
+
   // ─── User & Auth ───
   app.use(UserRouter);
 
@@ -126,6 +135,7 @@ export function registerRoutes(app: express.Application) {
 
   // ─── Reports ───
   app.use(ReportRouter);
+  app.use(QbReportsRouter); // Estimate vs Actual + Client SLA (QuickBase)
 
   // ─── Roles ───
   app.use("/role", RoleRouter);
@@ -138,6 +148,14 @@ export function registerRoutes(app: express.Application) {
   app.use("/api", QualityRouter);
   app.use(MaterialRouter);
   app.use("/api", MaterialRouter);
+  app.use(UiPrefsRouter);
+  app.use("/api", UiPrefsRouter);
+  app.use(EmployeePhotoRouter);
+  app.use("/api", EmployeePhotoRouter);
+  app.use(QuickbaseRouter);
+  app.use(ItCategoryRouter);
+  app.use("/api", ItCategoryRouter);
+  app.use("/api", QuickbaseRouter);
   app.use("/api", TaskReviewRouter);
   app.use(TaskRouter);
   app.use(DevelopmentTaskRouter);

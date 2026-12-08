@@ -33,12 +33,14 @@ import {
     RefreshCw,
     AlertTriangle,
     TrendingUp,
-    LayoutGrid
+    LayoutGrid,
+    CalendarRange
 } from "lucide-react";
 import { useSelector } from "react-redux";
 import { GetCall, PostCall, PutCall, DeleteCall } from "@/app/assets/apicall";
 import toast from "react-hot-toast";
 import { useTheme } from "@/app/components/ThemeProvider";
+import { showsInTaskSchedule } from "@/app/utils/departmentSchedule";
 
 const DepartmentsPage = () => {
     const user = useSelector((state) => state.user.user);
@@ -58,8 +60,10 @@ const DepartmentsPage = () => {
         name: "",
         code: "",
         description: "",
-        isActive: true
+        isActive: true,
+        showInTaskSchedule: false
     });
+    const [savingSchedule, setSavingSchedule] = useState(null);
     const [saving, setSaving] = useState(false);
     const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
@@ -97,7 +101,8 @@ const DepartmentsPage = () => {
             name: "",
             code: "",
             description: "",
-            isActive: true
+            isActive: true,
+            showInTaskSchedule: false
         });
         onOpen();
     };
@@ -110,7 +115,8 @@ const DepartmentsPage = () => {
             name: dept.name,
             code: dept.code,
             description: dept.description || "",
-            isActive: dept.isActive
+            isActive: dept.isActive,
+            showInTaskSchedule: showsInTaskSchedule(dept)
         });
         onOpen();
     };
@@ -149,6 +155,22 @@ const DepartmentsPage = () => {
             toast.error("Failed to save department");
         } finally {
             setSaving(false);
+        }
+    };
+
+    // Show / hide this department's tasks in Task Schedule (optimistic)
+    const toggleSchedule = async (dept, value) => {
+        setSavingSchedule(dept._id);
+        setDepartments((list) => list.map((d) => (d._id === dept._id ? { ...d, showInTaskSchedule: value } : d)));
+        try {
+            const res = await PutCall(`department/${dept._id}`, { showInTaskSchedule: value, updatedBy: user._id }, user.token);
+            if (res.status !== 200) throw new Error(res.data?.message);
+            toast.success(value ? `${dept.name} tasks shown in Task Schedule` : `${dept.name} tasks hidden from Task Schedule`);
+        } catch (error) {
+            setDepartments((list) => list.map((d) => (d._id === dept._id ? { ...d, showInTaskSchedule: dept.showInTaskSchedule } : d)));
+            toast.error("Could not update the Task Schedule setting");
+        } finally {
+            setSavingSchedule(null);
         }
     };
 
@@ -331,6 +353,11 @@ const DepartmentsPage = () => {
                             <TableColumn>CODE</TableColumn>
                             <TableColumn>EMPLOYEES</TableColumn>
                             <TableColumn>STATUS</TableColumn>
+                            <TableColumn>
+                                <Tooltip content="Tasks of employees in these departments are shown by default in Task Schedule. Users can still change the Department filter there.">
+                                    <span className="inline-flex items-center gap-1.5"><CalendarRange className="w-3.5 h-3.5" />TASK SCHEDULE</span>
+                                </Tooltip>
+                            </TableColumn>
                             <TableColumn>ACTIONS</TableColumn>
                         </TableHeader>
                         <TableBody>
@@ -365,6 +392,22 @@ const DepartmentsPage = () => {
                                         >
                                             {dept.isActive ? "Active" : "Inactive"}
                                         </Chip>
+                                    </TableCell>
+                                    <TableCell>
+                                        <div className="flex items-center gap-2">
+                                            <Switch
+                                                size="sm"
+                                                color="primary"
+                                                aria-label={`Show ${dept.name} tasks in Task Schedule`}
+                                                isSelected={showsInTaskSchedule(dept)}
+                                                isDisabled={savingSchedule === dept._id}
+                                                onValueChange={(v) => toggleSchedule(dept, v)}
+                                            />
+                                            <span className={`text-xs ${styles.textMuted}`}>
+                                                {showsInTaskSchedule(dept) ? "Shown" : "Hidden"}
+                                                {typeof dept.showInTaskSchedule !== "boolean" && " (default)"}
+                                            </span>
+                                        </div>
                                     </TableCell>
                                     <TableCell>
                                         <div className="flex items-center gap-2">
@@ -440,6 +483,17 @@ const DepartmentsPage = () => {
                                     isSelected={formData.isActive}
                                     onValueChange={(val) => setFormData({ ...formData, isActive: val })}
                                     color="success"
+                                />
+                            </div>
+                            <div className="flex items-center justify-between p-3 rounded-lg border border-white/10">
+                                <div>
+                                    <p className={`text-sm font-medium ${styles.text}`}>Show tasks in Task Schedule</p>
+                                    <p className={`text-xs ${styles.textMuted}`}>Tasks assigned to this department's employees are listed by default</p>
+                                </div>
+                                <Switch
+                                    isSelected={formData.showInTaskSchedule}
+                                    onValueChange={(val) => setFormData({ ...formData, showInTaskSchedule: val })}
+                                    color="primary"
                                 />
                             </div>
                         </div>

@@ -2,6 +2,10 @@ import mongoose from "mongoose";
 import ForumPost, { IForumPost } from "../models/forumModel/forumPost.model";
 import ForumNotifPrefs from "../models/forumModel/forumNotifPrefs.model";
 import Notification from "../models/notificationModel/notification.model";
+import {
+  EFFECTIVE_STATUS_EXPR, FORUM_CATEGORIES, IMPACTS, TRACKED_CATEGORIES, isFeedbackStatus, presentPost, sortStage, escapeRx,
+  TOPIC_EXPR, CLOSED_STATUSES, needsResponseCutoff,
+} from "./forum/feedback";
 
 // ═══════════════════════════════════════════════════════════════
 // 💬 Forum Service — Business logic for Feedback & Suggestions
@@ -93,10 +97,21 @@ export async function listPosts(options: {
   search?: string;
   sort?: string;
   showHidden?: boolean;
+  status?: string;
+  area?: string;
+  mine?: boolean;
+  following?: boolean;
+  viewerId?: string;
+  topic?: string;
+  client?: string;
+  inbox?: boolean;
 }) {
-  const { page = 1, limit = 20, category, search, sort = "latest", showHidden = false } = options;
+  const { category, search, sort = "latest", showHidden = false, status, area, mine, following, viewerId, topic, client, inbox } = options;
+  const page = Math.max(1, Number(options.page) || 1);
+  const limit = Math.min(Math.max(1, Number(options.limit) || 20), 200);
 
-  const filter: any = { parentId: null };
+  // merged duplicates live on in their main post
+  const filter: any = { parentId: null, mergedInto: { $exists: false } };
 
   if (!showHidden) {
     filter.isHidden = { $ne: true };
@@ -106,40 +121,66 @@ export async function listPosts(options: {
     filter.category = category;
   }
 
+  if (area && area !== "all") {
+    filter.$and = [...(filter.$and || []), { $or: [{ area }, { subTopic: area }] }];
+  }
+  if (client && client !== "all") filter.clientName = String(client).slice(0, 200);
+  if (inbox) {
+    filter.firstResponseAt = null;
+    filter["officialResponse.text"] = { $exists: false };
+    filter.createdAt = { $lte: needsResponseCutoff() };
+    filter.category = { $ne: "Kudos" };
+  }
+
+  const me = viewerId && mongoose.Types.ObjectId.isValid(viewerId) ? new mongoose.Types.ObjectId(viewerId) : null;
+  if (mine && me) filter.authorId = me;
+  if (following && me) filter.followers = me;
+
   if (search) {
+    const rx = escapeRx(String(search).slice(0, 100));
     filter.$or = [
-      { title: { $regex: search, $options: "i" } },
-      { content: { $regex: search, $options: "i" } },
-      { tags: { $regex: search, $options: "i" } },
+      { title: { $regex: rx, $options: "i" } },
+      { content: { $regex: rx, $options: "i" } },
+      { tags: { $regex: rx, $options: "i" } },
+      { postNumber: { $regex: rx, $options: "i" } },
     ];
   }
 
-  let sortObj: any = { isPinned: -1, createdAt: -1 };
-  if (sort === "mostReplied") {
-    sortObj = { isPinned: -1, replyCount: -1, createdAt: -1 };
-  } else if (sort === "mostReacted") {
-    sortObj = { isPinned: -1 };
+  const pipeline: any[] = [
+    { $match: filter },
+    { $addFields: { _effStatus: EFFECTIVE_STATUS_EXPR, _topic: TOPIC_EXPR } },
+  ];
+  if (inbox) pipeline.push({ $match: { _effStatus: { $nin: CLOSED_STATUSES } } });
+  if (topic && topic !== "all") pipeline.push({ $match: { _topic: String(topic) } });
+  if (status && status !== "all") {
+    const list = String(status).split(",").filter(isFeedbackStatus);
+    if (list.length) pipeline.push({ $match: { _effStatus: { $in: list } } });
   }
-
-  const skip = (page - 1) * limit;
-
-  const [posts, totalCount] = await Promise.all([
-    ForumPost.find(filter).sort(sortObj).skip(skip).limit(limit).lean(),
-    ForumPost.countDocuments(filter),
-  ]);
-
-  // For "mostReacted" sort, we sort in-memory by reactions array length
-  let sortedPosts = posts;
-  if (sort === "mostReacted") {
-    sortedPosts = posts.sort((a: any, b: any) => {
-      // Keep pinned at top
-      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-      return (b.reactions?.length || 0) - (a.reactions?.length || 0);
+  const sortBy = sortStage(sort);
+  if (sortBy._reactCount) pipeline.push({ $addFields: { _reactCount: { $size: { $ifNull: ["$reactions", []] } } } });
+  if (sortBy._score) {
+    // same formula as trendingScore(): (votes*2 + replies + 1) / (ageHours + 2)^1.3
+    pipeline.push({
+      $addFields: {
+        _score: {
+          $divide: [
+            { $add: [{ $multiply: [{ $ifNull: ["$voteCount", 0] }, 2] }, { $ifNull: ["$replyCount", 0] }, 1] },
+            { $pow: [{ $add: [{ $divide: [{ $subtract: [new Date(), "$createdAt"] }, 3600000] }, 2] }, 1.3] },
+          ],
+        },
+      },
     });
   }
+  pipeline.push(
+    { $sort: sortBy },
+    { $facet: { posts: [{ $skip: (page - 1) * limit }, { $limit: limit }, { $project: { _effStatus: 0, _topic: 0 } }], total: [{ $count: "n" }] } }
+  );
+
+  const [res] = await ForumPost.aggregate(pipeline);
+  const totalCount = res?.total?.[0]?.n || 0;
 
   return {
-    posts: sortedPosts,
+    posts: (res?.posts || []).map((p: any) => presentPost(p, viewerId)),
     totalCount,
     page,
     limit,
@@ -147,17 +188,94 @@ export async function listPosts(options: {
   };
 }
 
+/**
+ * Counts for the hub's left rail in one query: all, mine, following, needs response (inbox),
+ * per status and per topic. Same visibility rules as the list.
+ */
+export async function postCounts(viewerId: string | undefined, showHidden: boolean) {
+  const match: any = { parentId: null, mergedInto: { $exists: false } };
+  if (!showHidden) match.isHidden = { $ne: true };
+  const me = viewerId && mongoose.Types.ObjectId.isValid(viewerId) ? new mongoose.Types.ObjectId(viewerId) : null;
+  const cutoff = needsResponseCutoff();
+  const [r] = await ForumPost.aggregate([
+    { $match: match },
+    {
+      $project: {
+        _s: EFFECTIVE_STATUS_EXPR,
+        _t: TOPIC_EXPR,
+        mine: me ? { $eq: ["$authorId", me] } : { $literal: false },
+        following: me ? { $in: [me, { $ifNull: ["$followers", []] }] } : { $literal: false },
+        waiting: {
+          $and: [
+            { $eq: [{ $ifNull: ["$firstResponseAt", null] }, null] },
+            { $eq: [{ $ifNull: ["$officialResponse.text", null] }, null] },
+            { $lte: ["$createdAt", cutoff] },
+            { $ne: ["$category", "Kudos"] },
+          ],
+        },
+      },
+    },
+    {
+      $facet: {
+        totals: [
+          {
+            $group: {
+              _id: null,
+              all: { $sum: 1 },
+              mine: { $sum: { $cond: ["$mine", 1, 0] } },
+              following: { $sum: { $cond: ["$following", 1, 0] } },
+              inbox: { $sum: { $cond: [{ $and: ["$waiting", { $not: [{ $in: ["$_s", CLOSED_STATUSES] }] }] }, 1, 0] } },
+            },
+          },
+        ],
+        byStatus: [{ $group: { _id: "$_s", n: { $sum: 1 } } }],
+        byTopic: [{ $group: { _id: "$_t", n: { $sum: 1 } } }],
+      },
+    },
+  ]);
+  const t = r?.totals?.[0] || {};
+  return {
+    all: t.all || 0,
+    mine: t.mine || 0,
+    following: t.following || 0,
+    inbox: t.inbox || 0,
+    byStatus: Object.fromEntries((r?.byStatus || []).map((x: any) => [x._id, x.n])),
+    byTopic: Object.fromEntries((r?.byTopic || []).map((x: any) => [x._id, x.n])),
+  };
+}
+
 /** Get a single post with all its replies */
-export async function getPostWithReplies(postId: string) {
-  const post = await ForumPost.findById(postId).lean();
-  if (!post) return null;
+export async function getPostWithReplies(postId: string, viewerId?: string) {
+  if (!mongoose.Types.ObjectId.isValid(postId)) return null;
+  const raw: any = await ForumPost.findById(postId).lean();
+  if (!raw) return null;
 
   // Increment view count (fire-and-forget)
   ForumPost.updateOne({ _id: postId }, { $inc: { viewCount: 1 } }).exec();
 
-  const replies = await ForumPost.find({ parentId: postId })
+  const rawReplies = await ForumPost.find({ parentId: postId })
     .sort({ createdAt: 1 })
     .lean();
+
+  // the author of an anonymous post stays anonymous in the replies too
+  const anonymousAuthorId = raw.isAnonymous ? String(raw.authorId) : undefined;
+  const post: any = presentPost(raw, viewerId);
+  const replies = rawReplies.map((r: any) => presentPost(r, viewerId, { anonymousAuthorId }));
+
+  // linked IT task (title + status), and the main post when this one was merged
+  if (raw.linkedTaskId) {
+    try {
+      const Task = (await import("../models/taskModel/task.model")).default as any;
+      const t: any = await Task.findById(raw.linkedTaskId).select("title draftingStatus project.projectNumber completedAt").lean();
+      post.linkedTask = t ? { _id: String(t._id), title: t.title, status: t.draftingStatus, projectNumber: t.project?.projectNumber, completedAt: t.completedAt } : null;
+    } catch {
+      /* the task lookup is optional */
+    }
+  }
+  if (raw.mergedInto) {
+    const m: any = await ForumPost.findById(raw.mergedInto).select("title postNumber").lean();
+    post.mergedIntoPost = m ? { _id: String(m._id), title: m.title, postNumber: m.postNumber } : null;
+  }
 
   return { post, replies };
 }
@@ -170,14 +288,40 @@ export async function createPost(data: {
   tags?: string[];
   user: any;
   attachments?: any[];
+  area?: string;
+  impact?: string;
+  isAnonymous?: boolean;
+  topic?: string;
+  subTopic?: string;
+  clientId?: string;
+  clientName?: string;
 }) {
-  const { title, content, category = "General", tags = [], user, attachments = [] } = data;
+  const { title, content, tags = [], user, attachments = [] } = data;
+  const topic = data.topic ? String(data.topic).trim().slice(0, 60) : undefined;
+  const subTopic = topic && data.subTopic ? String(data.subTopic).trim().slice(0, 60) : undefined;
+  const clientName = data.clientName ? String(data.clientName).trim().slice(0, 200) : undefined;
+  const clientId = clientName && data.clientId && mongoose.Types.ObjectId.isValid(String(data.clientId)) ? String(data.clientId) : undefined;
+  const category = FORUM_CATEGORIES.includes(String(data.category)) ? String(data.category) : "General";
+  const area = data.area ? String(data.area).trim().slice(0, 60) : undefined;
+  const impact = IMPACTS.includes(String(data.impact)) ? String(data.impact) : undefined;
+  // anonymous only for Feedback (ideas and bugs need someone to talk to)
+  const isAnonymous = category === "Feedback" && data.isAnonymous === true;
 
   const post = await ForumPost.create({
     title,
     content,
     category,
     tags,
+    ...(area ? { area } : {}),
+    ...(topic ? { topic } : {}),
+    ...(subTopic ? { subTopic } : {}),
+    ...(clientName ? { clientName } : {}),
+    ...(clientId ? { clientId } : {}),
+    ...(impact ? { impact } : {}),
+    isAnonymous,
+    ...(TRACKED_CATEGORIES.includes(category) ? { status: "New" } : {}),
+    voteCount: 0,
+    followers: [user._id],
     authorId: user._id,
     authorName: user.name || user.firstName || user.email || "Unknown",
     authorRole: user.userRole || "employee",
@@ -189,7 +333,7 @@ export async function createPost(data: {
   notifyCategorySubscribers(
     category,
     title,
-    post.authorName,
+    isAnonymous ? "Someone" : post.authorName,
     String(user._id),
     String(post._id)
   );
@@ -220,8 +364,25 @@ export async function addReply(data: {
     attachments,
   });
 
-  // Increment reply count on parent
-  await ForumPost.updateOne({ _id: parentId }, { $inc: { replyCount: 1 } });
+  // Increment reply count on parent. The first reply by someone else is the "first response";
+  // replying follows the post.
+  const isOtherPerson = String(parentPost.authorId) !== String(user._id);
+  await ForumPost.updateOne(
+    { _id: parentId },
+    {
+      $inc: { replyCount: 1 },
+      $addToSet: { followers: user._id },
+      ...(isOtherPerson && !(parentPost as any).firstResponseAt ? { $set: { firstResponseAt: new Date() } } : {}),
+    }
+  );
+
+  // Followers (not the author, who is told below, and not the replier) hear about it too
+  const followerIds: string[] = ((parentPost as any).followers || [])
+    .map((f: any) => String(f))
+    .filter((f: string) => f !== String(user._id) && f !== String(parentPost.authorId));
+  for (const f of [...new Set(followerIds)].slice(0, 200)) {
+    sendForumNotification(f, "reply", parentPost.title || "a post", reply.authorName, parentId);
+  }
 
   // Notify original author (if different person)
   if (String(parentPost.authorId) !== String(user._id)) {
@@ -342,6 +503,14 @@ export async function toggleResolve(postId: string, user: any) {
   if (!post) throw new Error("Post not found");
 
   post.isResolved = !post.isResolved;
+  // keep the Feedback status in step (Done <-> back to the last open status)
+  const p: any = post;
+  const prevStatus = isFeedbackStatus(p.status) ? p.status : post.isResolved ? "New" : "Done";
+  const lastOpen = [...(p.statusHistory || [])].reverse().find((h: any) => h.to !== "Done")?.to;
+  const nextStatus = post.isResolved ? "Done" : isFeedbackStatus(lastOpen) ? lastOpen : "Under review";
+  p.status = nextStatus;
+  p.doneAt = post.isResolved ? new Date() : null;
+  p.statusHistory = [...(p.statusHistory || []), { from: prevStatus, to: nextStatus, byId: user?._id, byName: user?.name || user?.firstName || "Admin", at: new Date() }];
   await post.save();
 
   // Notify author if resolved (not unresolved)
@@ -391,7 +560,7 @@ export async function getForumStats() {
     }),
     ForumPost.countDocuments({ parentId: null, isResolved: true, isHidden: { $ne: true } }),
     ForumPost.aggregate([
-      { $match: { isHidden: { $ne: true } } },
+      { $match: { isHidden: { $ne: true }, isAnonymous: { $ne: true } } },
       { $group: { _id: "$authorId", name: { $first: "$authorName" }, initial: { $first: "$authorInitial" }, count: { $sum: 1 } } },
       { $sort: { count: -1 } },
       { $limit: 5 },

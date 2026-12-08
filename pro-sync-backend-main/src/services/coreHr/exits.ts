@@ -209,7 +209,7 @@ export async function cancelExit(id: string) {
 }
 
 /** Cron: remind HR 7 days and 1 day before the last working day; flag open tasks on the day. */
-export async function runExitReminders(): Promise<number> {
+export async function runExitReminders(batchId?: string): Promise<number> {
     const cases: any[] = await ExitCase.find({ status: "in_progress", lastWorkingDay: { $lte: new Date(Date.now() + 7 * DAY + 3600000) } })
         .populate("employeeId", "firstName lastName")
         .lean();
@@ -227,6 +227,13 @@ export async function runExitReminders(): Promise<number> {
             openTasks ? `${openTasks} exit task(s) still open.` : "All exit tasks are complete — close the case.",
             `/hr/exits/${c._id}`
         );
+        const { raiseHrAlert } = await import("../alerts/hrAlerts");
+        await raiseHrAlert({
+            key: `exit:${c._id}:${key}`, kind: "exit_upcoming", batchId, employeeId: c.employeeId?._id,
+            icon: "🚪", tone: bucket === "lwd" ? "attention" : "warning",
+            title: name, text: `${bucket === "lwd" ? "last working day is today" : `leaves in ${days} day(s)`} — ${openTasks ? `${openTasks} exit task(s) still open` : "all exit tasks done, close the case"}`,
+            link: `/hr/exits/${c._id}`,
+        });
         await ExitCase.updateOne({ _id: c._id }, { $addToSet: { remindedFor: key } });
         sent++;
     }

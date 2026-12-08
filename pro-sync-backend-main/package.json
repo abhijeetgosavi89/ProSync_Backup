@@ -33,6 +33,7 @@
     "express": "^4.21.2",
     "express-mongo-sanitize": "^2.2.0",
     "express-rate-limit": "^8.0.1",
+    "fast-xml-parser": "^4.5.3",
     "firebase-admin": "^13.5.0",
     "geoip-lite": "^1.4.10",
     "helmet": "^8.1.0",

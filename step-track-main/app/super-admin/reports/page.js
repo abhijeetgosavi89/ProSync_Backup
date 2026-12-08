@@ -1,5 +1,9 @@
 "use client";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Switch } from "@/components/ui/switch";
+import useUiPrefs from "@/app/hooks/useUiPrefs";
+import { getReportIncludeIT, setReportIncludeIT } from "@/app/assets/apicall";
 import { Card, CardBody } from "@heroui/react";
 import MasterDataReport from "./components/MasterDataReport"; // Import new component
 import CustomReports from "./components/CustomReports"; // Import CustomReports
@@ -14,7 +18,9 @@ import {
   Sparkles,
   FileSpreadsheet, // Import icon
   ClipboardCheck,
-  Boxes
+  Boxes,
+  Scale,
+  Timer
 } from "lucide-react";
 
 // Import report components
@@ -25,6 +31,8 @@ import TaskExtractionReport from "./components/TaskExtractionReport"; // Import 
 import DailySchedulingReport from "./components/DailySchedulingReport";
 import ReviewFormReport from "./components/ReviewFormReport";
 import MaterialUsageReport from "@/app/components/materials/MaterialUsageReport";
+import EstimateVsActualReport from "./components/qb/EstimateVsActualReport";
+import ClientSlaReport from "./components/qb/ClientSlaReport";
 
 
 
@@ -137,6 +145,20 @@ const SystemUsageReport = () => (
 
 function Page() {
   const [selectedTab, setSelectedTab] = useState("daily-scheduling");
+  // "Include IT work" — reports leave IT tasks out unless this is on. Saved on the user's account.
+  const [reportPrefs, setReportPrefs, { loaded: prefsLoaded }] = useUiPrefs("reports", { includeIT: false });
+  const queryClient = useQueryClient();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  // before mount use "off" (same as the server render); then this browser's copy, then the account's
+  const includeIT = prefsLoaded ? !!reportPrefs.includeIT : mounted ? getReportIncludeIT() : false;
+  // keep the request flag in step with the saved choice before the reports below fetch
+  if (prefsLoaded && getReportIncludeIT() !== includeIT) setReportIncludeIT(includeIT);
+  const toggleIncludeIT = (on) => {
+    setReportIncludeIT(on);
+    setReportPrefs({ includeIT: on });
+    queryClient.invalidateQueries();
+  };
 
 
   const reportTabs = [
@@ -164,6 +186,22 @@ function Page() {
       icon: <FileSpreadsheet className="w-4 h-4" />,
       component: <TaskExtractionReport />,
       description: "Download detailed multi-sheet Excel reports based on date range"
+    },
+    {
+      key: "qb-estimate-vs-actual",
+      title: "Estimate vs Actual",
+      shortTitle: "Est vs Act",
+      icon: <Scale className="w-4 h-4" />,
+      component: <EstimateVsActualReport />,
+      description: "QuickBase estimated hours vs hours booked in ProSync, by task type, scope, order type, coordinator and employee"
+    },
+    {
+      key: "qb-client-sla",
+      title: "Client SLA",
+      shortTitle: "SLA",
+      icon: <Timer className="w-4 h-4" />,
+      component: <ClientSlaReport />,
+      description: "Thermal on-time %, turnaround, corrections rate and first-time-right from QuickBase-linked tasks"
     },
     {
       key: "qc-review-forms",
@@ -253,9 +291,18 @@ function Page() {
           <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 mb-2">
             Reports Dashboard
           </h1>
-          <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400">
-            Comprehensive analytics and reporting across all business functions
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400">
+              Comprehensive analytics and reporting across all business functions
+            </p>
+            <label
+              className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300"
+              title="IT department tasks are left out of report numbers unless this is on"
+            >
+              <Switch checked={includeIT} onCheckedChange={toggleIncludeIT} />
+              Include IT work
+            </label>
+          </div>
         </div>
       </div>
 
@@ -288,7 +335,7 @@ function Page() {
 
       {/* Content */}
       <div className="flex-1 p-4 sm:p-6">
-        {getCurrentComponent()}
+        <React.Fragment key={includeIT ? "with-it" : "no-it"}>{getCurrentComponent()}</React.Fragment>
       </div>
     </div>
   );

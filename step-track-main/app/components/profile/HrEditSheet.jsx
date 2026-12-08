@@ -2,7 +2,10 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { addToast } from "@heroui/toast";
-import { Briefcase, UserRound, Sparkles, ShieldCheck } from "lucide-react";
+import { Briefcase, Camera, UserRound, Sparkles, ShieldCheck } from "lucide-react";
+import PersonAvatar from "@/app/components/people/PersonAvatar";
+import ProfilePhotoEditor from "@/app/components/people/ProfilePhotoEditor";
+import { usePhotoOf } from "@/app/hooks/usePeoplePhotos";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { GetCall, PutCall, toastApiError } from "@/app/assets/apicall";
@@ -83,6 +86,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export default function HrEditSheet({ employeeId, emp, profile, viewer, onClose, onSaved, initialSection = "job" }) {
     const [section, setSection] = useState(SECTIONS.some((s) => s.key === initialSection) ? initialSection : "job");
     const jobInit = useMemo(() => jobFrom(emp), [emp]);
+    const photoOf = usePhotoOf();
+    const [photoOpen, setPhotoOpen] = useState(false);
+    const [photoOverride, setPhotoOverride] = useState(null);
+    const photo = photoOverride !== null ? photoOverride : (emp ? photoOf(emp) : null);
+    const empName = `${emp?.firstName || ""} ${emp?.lastName || ""}`.trim();
     const privInit = useMemo(() => privateFrom(profile || {}), [profile]);
     const aboutInit = useMemo(() => aboutFrom(profile || {}), [profile]);
     const [job, setJob] = useState(jobInit);
@@ -182,14 +190,42 @@ export default function HrEditSheet({ employeeId, emp, profile, viewer, onClose,
 
     return (
         <Sheet open onOpenChange={(o) => !o && !saving && onClose()}>
-            <SheetContent className="w-full sm:max-w-2xl overflow-y-auto p-0">
+            <SheetContent className="w-full sm:max-w-3xl overflow-y-auto p-0">
                 <div className="px-6 pt-6">
                     <SheetHeader>
-                        <SheetTitle>Edit {`${emp?.firstName || ""} ${emp?.lastName || ""}`.trim() || "employee"}</SheetTitle>
-                        <SheetDescription className="flex items-center gap-1.5">
-                            <ShieldCheck className="h-3.5 w-3.5" /> HR edit — every change is recorded in the audit log.
-                        </SheetDescription>
+                        <div className="flex items-center gap-4">
+                            <div className="relative shrink-0">
+                                {photo
+                                    ? <img src={photo} alt="" className="w-16 h-16 rounded-full object-cover ring-2 ring-border" style={{ background: emp?.color || "#64748B" }} />
+                                    : <PersonAvatar person={emp} size={64} title="" />}
+                                <button
+                                    type="button"
+                                    onClick={() => setPhotoOpen(true)}
+                                    className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-primary text-primary-foreground inline-flex items-center justify-center shadow ring-2 ring-background hover:scale-105 transition-transform"
+                                    title={photo ? "Change photo" : "Add photo"}
+                                    aria-label={photo ? "Change photo" : "Add photo"}
+                                >
+                                    <Camera className="h-3.5 w-3.5" />
+                                </button>
+                            </div>
+                            <div className="min-w-0 text-left">
+                                <SheetTitle>Edit {empName || "employee"}</SheetTitle>
+                                <SheetDescription className="flex items-center gap-1.5">
+                                    <ShieldCheck className="h-3.5 w-3.5" /> HR edit — every change is recorded in the audit log.
+                                </SheetDescription>
+                            </div>
+                        </div>
                     </SheetHeader>
+                    {(employeeId || emp?._id) && (
+                        <ProfilePhotoEditor
+                            employeeId={employeeId || emp?._id}
+                            name={empName}
+                            hasPhoto={!!photo}
+                            open={photoOpen}
+                            onOpenChange={setPhotoOpen}
+                            onSaved={(url) => setPhotoOverride(url || "")}
+                        />
+                    )}
 
                     <div role="tablist" className="mt-5 grid grid-cols-3 gap-1 rounded-xl border border-border bg-muted/40 p-1">
                         {SECTIONS.map((s) => {

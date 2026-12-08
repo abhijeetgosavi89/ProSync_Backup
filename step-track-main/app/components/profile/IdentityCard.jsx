@@ -7,6 +7,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AvatarRing, Chip, PersonDot, fmt, nameOf, initialsOf, tenure } from "./ui";
+import { usePhotoOf } from "@/app/hooks/usePeoplePhotos";
+import { resolveApiUrl } from "@/app/assets/apicall";
+import ProfilePhotoEditor from "@/app/components/people/ProfilePhotoEditor";
 
 /**
  * Left-hand identity card: who this is, how to reach them, who they report to,
@@ -19,6 +22,11 @@ export default function IdentityCard({
     const currentShift = shift?.shift;
     const missing = priv?.completion?.missing || [];
     const manager = emp.reportingToInfo;
+    const photoOf = usePhotoOf();
+    const [photoOverride, setPhotoOverride] = useState(undefined);
+    const [photoOpen, setPhotoOpen] = useState(false);
+    const photo = photoOverride !== undefined ? (photoOverride ? resolveApiUrl(photoOverride) : null) : photoOf(emp);
+    const canEditPhoto = isSelf || isHr || canEdit;
 
     return (
         <aside className="rounded-3xl border border-border bg-card overflow-hidden lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-6.5rem)] lg:overflow-y-auto [scrollbar-width:thin]">
@@ -36,7 +44,10 @@ export default function IdentityCard({
             {/* Identity — avatar overlaps the cover; text sits below it in normal flow so it's never hidden. */}
             <div className="px-5 pb-5">
                 <div className="flex flex-row lg:flex-col items-end lg:items-center gap-4 -mt-12">
-                    <AvatarRing color={emp.color} initials={initialsOf(emp)} percent={completion} accent={accent} />
+                    <AvatarRing color={emp.color} initials={initialsOf(emp)} percent={completion} accent={accent} photo={photo} onEditPhoto={canEditPhoto ? () => setPhotoOpen(true) : undefined} />
+                    {canEditPhoto && (
+                        <ProfilePhotoEditor employeeId={emp._id} name={nameOf(emp)} hasPhoto={!!photo} open={photoOpen} onOpenChange={setPhotoOpen} onSaved={(url) => setPhotoOverride(url || "")} />
+                    )}
                 </div>
                 <div className="mt-3 text-left lg:text-center">
                     <h1 className="text-xl font-bold text-foreground leading-tight break-words">{nameOf(emp)}</h1>

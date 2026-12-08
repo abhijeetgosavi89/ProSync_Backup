@@ -50,6 +50,9 @@ const projectSchema = new mongoose.Schema({
     minlength: [2, 'Project type must be at least 2 characters'],
     maxlength: [100, 'Project type cannot exceed 100 characters'],
   },
+  // Extra QuickBase keys (billing numbers / job names) that mean this project — for odd cases such as
+  // a billing number that holds a date or a ProSync number of "TBD". Used by services/quickbase/match.ts.
+  qbKeys: { type: [String], default: undefined },
   // Linked Projects: symmetric peer-linking for project number changes
   // When a project number changes, the old and new project are linked together
   // so that all their tasks can be viewed/searched as one unified project.
@@ -104,6 +107,7 @@ projectSchema.index({ projectDate: -1 });
 projectSchema.index({ isDeleted: 1 });
 projectSchema.index({ createdAt: -1 });
 projectSchema.index({ linkedProjectIds: 1 });
+projectSchema.index({ qbKeys: 1 }, { sparse: true });
 
 // Compound indexes for common queries
 projectSchema.index({ clientId: 1, isDeleted: 1 });

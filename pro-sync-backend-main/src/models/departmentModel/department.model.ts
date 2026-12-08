@@ -5,6 +5,9 @@ export interface IDepartment extends Document {
     code: string;           // Short code like "ENG", "OPS", "HR"
     description?: string;
     isActive: boolean;
+    /** Tasks of this department's employees are shown by default in Task Schedule.
+     *  Unset = default rule (only the Design department is shown). */
+    showInTaskSchedule?: boolean;
     isDeleted: boolean;
     createdBy?: mongoose.Types.ObjectId;
     updatedBy?: mongoose.Types.ObjectId;
@@ -37,6 +40,10 @@ const departmentSchema = new Schema<IDepartment>({
     isActive: {
         type: Boolean,
         default: true
+    },
+    showInTaskSchedule: {
+        type: Boolean,
+        required: false
     },
     isDeleted: {
         type: Boolean,

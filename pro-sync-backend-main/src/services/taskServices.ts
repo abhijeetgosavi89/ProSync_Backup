@@ -1,3 +1,4 @@
+import { applyDueDateRevision, effectiveDue } from "./task/revisedDue";
 import mongoose, { type PipelineStage } from "mongoose";
 import { errorPeriodDate, employeeErrorsInRange, errorPeriodTaskFilter } from "./quality/errorPeriod";
 import Employee from "../models/employeeModel/employee.model";
@@ -41,6 +42,22 @@ export const createTask = async (taskData: any, createdByUser?: any) => {
       }
     }
     delete taskData?.reviewForm;
+
+    // Task No (QuickBase task number, optional): digits only; empty = none.
+    if (taskData && "taskNo" in taskData) {
+      const { parseTaskNo } = await import("./quickbase/taskNo");
+      const tn = parseTaskNo(taskData.taskNo);
+      if (!tn.ok) return tn.error;
+      if (tn.value === null) delete taskData.taskNo; else taskData.taskNo = tn.value;
+    }
+
+    // IT / System Admin work lives in its own collection (ittasks); this engine is Design only.
+    if (taskData) {
+      delete taskData.domain;
+      delete taskData.subTasks;
+      delete taskData.itCategory;
+      delete taskData.itSubCategory;
+    }
 
     // ✅ STEP 1: Update worklog (validation is now skipped to allow multi-day task scheduling)
     const res = await updateEmployeeWorkLogs(taskData.employee, "create", undefined, undefined, true); // skipHoursValidation=true
@@ -163,6 +180,9 @@ export const createTask = async (taskData: any, createdByUser?: any) => {
     }
 
     await task.save();
+
+    // A Task No typed on a new Thermal task links it to QuickBase (when QuickBase's copy has it; otherwise after the next sync).
+    if ((task as any).taskNo) import("./quickbase/forTaskService").then((m) => m.applyTaskNo(String(task._id))).catch(() => undefined);
 
     if (!task || !task._id) {
       // ✅ ROLLBACK: If task save fails, restore worklog hours
@@ -405,7 +425,33 @@ export const editTask = async (taskId: string, taskData: any, user?: any) => {
     // Validated BEFORE any write (work logs included) so a rejected completion changes nothing.
     const reviewInput = taskData.reviewForm;
     delete taskData.reviewForm;
-    const becomingCompleted = taskData.draftingStatus === "Completed" && previousTask.draftingStatus !== "Completed";
+    // Task No: only touched when the request carries it. Empty clears the number (an existing QuickBase link stays).
+    let taskNoChanged = false;
+    if ("taskNo" in taskData) {
+      const { parseTaskNo } = await import("./quickbase/taskNo");
+      const tn = parseTaskNo(taskData.taskNo);
+      if (!tn.ok) return tn.error;
+      taskData.taskNo = tn.value;
+      taskNoChanged = tn.value !== ((previousTask as any).taskNo ?? null);
+    }
+    // Newly added errors must not be disabled catalog errors (errors already on the task are left alone).
+    if (Array.isArray(taskData.employee)) {
+      const { newErrorCodes } = await import("./quality/errorSelection");
+      const added = newErrorCodes((previousTask as any).employee, taskData.employee);
+      if (added.length) {
+        const { disabledErrorCodes } = await import("./errorService");
+        const blocked = await disabledErrorCodes(added);
+        if (blocked.length) return `Error ${blocked.join(", ")} is disabled and cannot be added to tasks`;
+      }
+    }
+    // The domain / IT fields can't be changed by an edit (IT work lives in ittasks; an old "it" task keeps its value).
+    const isITTask = (previousTask as any).domain === "it";
+    delete taskData.domain;
+    delete taskData.subTasks;
+    delete taskData.itCategory;
+    delete taskData.itSubCategory;
+    // IT work has no QC review form or error verification.
+    const becomingCompleted = !isITTask && taskData.draftingStatus === "Completed" && previousTask.draftingStatus !== "Completed";
     const reopening = previousTask.draftingStatus === "Completed" && taskData.draftingStatus !== undefined && taskData.draftingStatus !== "Completed";
     let reviewDoc: any = null;
     if (becomingCompleted) {
@@ -448,6 +494,9 @@ export const editTask = async (taskId: string, taskData: any, user?: any) => {
       modifiedAt: new Date(),
     };
 
+    // Deadline changes after creation are kept as a revision; the original due date never moves.
+    applyDueDateRevision(previousTask, updates, user);
+
     // If marked as completed/delivered and doesn't explicitly have a delivery date, lock it in so subsequent edits don't bump it!
     const isNowCompleted = updates.draftingStatus === "Completed" || updates.draftingStatus === "Delivered" || updates.isTaskDelivered === true;
     const wasCompleted = previousTask.draftingStatus === "Completed" || previousTask.draftingStatus === "Delivered" || previousTask.isTaskDelivered === true;
@@ -482,6 +531,17 @@ export const editTask = async (taskId: string, taskData: any, user?: any) => {
     if (!updatedTask) {
       await discardForm(savedReview?._id);
       return "Task not found";
+    }
+
+    // A changed Task No re-links to that QuickBase task (a link made from a different number is replaced).
+    if (taskNoChanged && (updatedTask as any).taskNo) {
+      import("./quickbase/forTaskService")
+        .then(async (m) => {
+          const q = (updatedTask as any).qb;
+          if (q?.rid && Number(q.rid) !== Number((updatedTask as any).taskNo)) await m.linkTaskToQb(taskId, Number((updatedTask as any).taskNo), { replace: true });
+          else await m.applyTaskNo(taskId);
+        })
+        .catch(() => undefined);
     }
 
     if (reopening) supersedeForTask(taskId, user).catch(() => undefined);
@@ -700,7 +760,7 @@ export const getAllTasks = async (page: number = 1, limit: number = 100, search:
       const todayEnd = new Date(now);
       todayEnd.setHours(23, 59, 59, 999);
 
-      const dueDateNormalizedExpr = { $ifNull: ["$dueDateByClient", "$dueDate"] };
+      const dueDateNormalizedExpr = { $ifNull: ["$revisedDueDate", { $ifNull: ["$dueDateByClient", "$dueDate"] }] };
 
       switch (quickFilter) {
         case "inProgress":
@@ -1154,6 +1214,10 @@ const completedTaskScheduleDateForFilterStage = {
   },
 };
 
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Max completed tasks returned for one Gantt period (a month is typically a few hundred). */
+export const COMPLETED_PERIOD_CAP = 3000;
+
 const completedTaskBaseMatchStage = {
   $match: {
     $or: [
@@ -1169,13 +1233,39 @@ export const getCompletedTask = async (
   startDate?: string | null,
   endDate?: string | null,
   search: string = "",
-  user?: any
+  user?: any,
+  /**
+   * Work-period mode (Task Schedule Gantt): every completed task that has work logged in the
+   * period, or was completed / assigned in it. Each branch of the $or uses its own index
+   * (employee.workLogs.date, {draftingStatus, completedAt}, assignedDate), so it stays fast.
+   */
+  work?: { from: string; to: string } | null
 ) => {
   const perfStartedAt = Date.now();
   try {
+    const workMode = !!(work && YMD_RE.test(work.from) && YMD_RE.test(work.to));
+    if (workMode) {
+      page = 1;
+      limit = Math.min(Math.max(limit, 1), COMPLETED_PERIOD_CAP);
+    }
     const skip = (page - 1) * limit;
+    const periodStages: PipelineStage[] = [];
+    if (workMode) {
+      const from = parseYmdToLocalDate(work!.from, "start");
+      const to = parseYmdToLocalDate(work!.to, "end");
+      const range = { $gte: from, $lte: to };
+      periodStages.push({
+        $match: {
+          $or: [
+            { "employee.workLogs.date": range },
+            { draftingStatus: { $in: ["Completed", "Delivered"] }, completedAt: range },
+            { assignedDate: range },
+          ],
+        },
+      });
+    }
 
-    const hasRange =
+    const hasRange = !workMode &&
       typeof startDate === "string" &&
       startDate.trim().length > 0 &&
       typeof endDate === "string" &&
@@ -1253,6 +1343,7 @@ export const getCompletedTask = async (
     }
 
     const countPipeline: PipelineStage[] = [
+      ...periodStages,
       completedTaskBaseMatchStage,
       completedTaskScheduleDateForFilterStage,
       ...rangeMatchStages,
@@ -1262,18 +1353,19 @@ export const getCompletedTask = async (
     ];
 
     const idPipeline: PipelineStage[] = [
+      ...periodStages,
       completedTaskBaseMatchStage,
       completedTaskScheduleDateForFilterStage,
       ...rangeMatchStages,
       ...clientMatchStages,
       ...searchMatchStages,
-      { $sort: { modifiedAt: -1, updatedAt: -1 } },
+      { $sort: workMode ? { assignedDate: 1, _id: 1 } : { modifiedAt: -1, updatedAt: -1 } },
       { $skip: skip },
       { $limit: limit },
       { $project: { _id: 1 } },
     ];
 
-    const completedCountCacheKey = `tasks:completedCount:${hasRange ? `${startDate}_${endDate}` : "all"}:${search || "all"}:${user?._id || "sys"}`;
+    const completedCountCacheKey = `tasks:completedCount:${workMode ? `work_${work!.from}_${work!.to}` : hasRange ? `${startDate}_${endDate}` : "all"}:${search || "all"}:${user?._id || "sys"}`;
     const [totalCount, idRows] = await Promise.all([
       getOrSetCache<number>(
         completedCountCacheKey,
@@ -1450,7 +1542,7 @@ export const getTaskScheduleMetricsForRange = async (
       {
         $addFields: {
           dateForFilter: { $ifNull: ["$assignedDate", "$createdAt"] },
-          dueDateNormalized: { $ifNull: ["$dueDateByClient", "$dueDate"] },
+          dueDateNormalized: { $ifNull: ["$revisedDueDate", { $ifNull: ["$dueDateByClient", "$dueDate"] }] },
         },
       },
       {
@@ -1697,6 +1789,8 @@ export const getUserTasks = async (userId: string) => {
       totalErrorCount: task.totalErrorCount,
       assignedDate: task.assignedDate,
       dueDateByClient: task.dueDateByClient,
+      revisedDueDate: task.revisedDueDate || null,
+      dueDateHistory: task.dueDateHistory || [],
       taskDeliveryDate: task.taskDeliveryDate,
       projectLogSheet: task.projectLogSheet,
       queryRfi: task.queryRfi,
@@ -1721,11 +1815,11 @@ export const getUserTasks = async (userId: string) => {
         workType: emp.workType,
         workLogs: emp.workLogs,
       })),
-      isOverdue: isTaskOverdue(task.dueDateByClient, task.draftingStatus),
+      isOverdue: isTaskOverdue(effectiveDue(task), task.draftingStatus),
       // null (not NaN) when the task has no due date, so the UI can say
       // "no deadline" instead of rendering "NaN days".
-      daysUntilDue: daysUntilDue(task.dueDateByClient),
-      dueState: getTaskDueState(task.dueDateByClient, task.draftingStatus),
+      daysUntilDue: daysUntilDue(effectiveDue(task)),
+      dueState: getTaskDueState(effectiveDue(task), task.draftingStatus),
       completionPercentage: (() => {
         // Dynamic completion % from lifecycle stage
         const stagePercent: Record<number, number> = { 1: 0, 2: 15, 3: 40, 4: 60, 5: 75, 6: 95, 7: 100 };
@@ -1936,7 +2030,7 @@ export const getUserTaskStats = async (
     ).length;
 
     const overdueTasks = userTasks.filter((task) =>
-      isTaskOverdue(task.dueDateByClient, task.draftingStatus)
+      isTaskOverdue(effectiveDue(task), task.draftingStatus)
     ).length;
 
     const highPriorityTasks = userTasks.filter(
@@ -2234,9 +2328,9 @@ export const getUserRecentTasks = async (userId: string, limit: number = 5) => {
         const assignedDate = new Date(task.assignedDate);
 
         // Both null-safe: no due date yields null days and never "overdue".
-        const daysUntilDueValue = daysUntilDue(task.dueDateByClient);
-        const isOverdue = isTaskOverdue(task.dueDateByClient, task.draftingStatus);
-        const dueState = getTaskDueState(task.dueDateByClient, task.draftingStatus);
+        const daysUntilDueValue = daysUntilDue(effectiveDue(task));
+        const isOverdue = isTaskOverdue(effectiveDue(task), task.draftingStatus);
+        const dueState = getTaskDueState(effectiveDue(task), task.draftingStatus);
 
         const taskAge = Math.ceil(
           (currentDate.getTime() - assignedDate.getTime()) / (1000 * 60 * 60 * 24)
@@ -2300,6 +2394,8 @@ export const getUserRecentTasks = async (userId: string, limit: number = 5) => {
           },
           assignedDate: task.assignedDate,
           dueDateByClient: task.dueDateByClient,
+          revisedDueDate: task.revisedDueDate || null,
+          dueDateHistory: task.dueDateHistory || [],
           taskDeliveryDate: task.taskDeliveryDate,
           createdAt: task.createdAt,
           modifiedAt: task.modifiedAt,

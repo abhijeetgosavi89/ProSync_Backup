@@ -1,7 +1,10 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import PersonAvatar from "@/app/components/people/PersonAvatar";
 import { useSelector } from "react-redux";
+import QuickBasePanel, { showQuickBasePanel } from "@/app/components/quickbase/QuickBasePanel";
+import TaskNoField, { isThermalProject } from "@/app/components/quickbase/TaskNoField";
 import { GetCall, PutCall, PostCall, DeleteCall } from "@/app/assets/apicall";
 import { toast } from "sonner";
 import { format, addDays, differenceInCalendarDays, startOfDay, isBefore, isSameDay, parseISO } from "date-fns";
@@ -107,6 +110,9 @@ import {
     AccordionTrigger,
 } from "@/components/ui/accordion";
 import { cn } from "@/lib/utils";
+import useItCategories from "@/app/hooks/useItCategories";
+import ITTaskFields, { ITSubTasksEditor } from "./it/ITTaskFields";
+import SystemAdminFields from "./it/SystemAdminFields";
 
 
 
@@ -145,7 +151,7 @@ export default function UnifiedTaskEditor({
     const { coordinators: COORDINATORS, isLoading: coordinatorsLoading } = useCoordinators();
 
     // ✅ Fetch Teams dynamically
-    const { teams: ALL_TEAMS, isLoading: teamsLoading } = useTeams();
+    const { allTeams: EVERY_TEAM, isLoading: teamsLoading } = useTeams();
 
     // ✅ Fetch Work Types dynamically
     const { workTypeNames: WORK_TYPES, isLoading: workTypesLoading } = useWorkTypes();
@@ -176,8 +182,16 @@ export default function UnifiedTaskEditor({
     const [taskData, setTaskData] = useState({
         id: "",
         project: null,
+        taskNo: "",
         assignDate: null,
         dueDate: null,
+        // Original vs revised deadline (backend keeps the original; see services/task/revisedDue.ts)
+        originalDueDate: null,
+        revisedDueDate: null,
+        dueDateHistory: [],
+        dueReason: "",
+        dueCorrection: false,
+        dueReset: false,
         deliveryDate: null,
         completedAt: null,
         orderType: new Set([]),
@@ -200,6 +214,10 @@ export default function UnifiedTaskEditor({
     });
 
     const isITProject = taskData.project?.isITProject || (taskData.project?.projectNumber && String(taskData.project.projectNumber).startsWith("IT-"));
+    // System Admin (IT) work is saved to the IT task list (it-task endpoints), as before.
+    // A task left on the Design engine by the earlier IT trial (domain "it") is read-only here until it is moved.
+    const isEngineLeftoverIT = For === "edit" && employee?.domain === "it";
+    const { categories: itCategories } = useItCategories({ enabled: !!isITProject });
 
     // Validated Order Types based on Selected Teams
     const FILTERED_ORDER_TYPES = useMemo(() => {
@@ -592,13 +610,19 @@ export default function UnifiedTaskEditor({
             if (!taskData.taskName || taskData.taskName.trim() === "") {
                 errors.taskName = "Task name is required";
             }
+            if (!taskData.itCategory) {
+                errors.itCategory = "Category is required";
+            }
+            if (taskData.linkedTo?.kind === "client" && !taskData.linkedTo?.clientName) {
+                errors.itClient = "Choose the client";
+            }
         } else {
             if (!taskData.teams || taskData.teams.length === 0) {
                 errors.teams = "At least one team is required";
             }
         }
         return errors;
-    }, [taskData.project, taskData.teams, taskData.taskName]);
+    }, [taskData.project, taskData.teams, taskData.taskName, taskData.itCategory, taskData.linkedTo]);
 
     const hasValidationErrors = Object.keys(validationErrors).length > 0;
 
@@ -694,7 +718,7 @@ export default function UnifiedTaskEditor({
         setFetchedTaskDetailLoading(true);
         let cancelled = false;
         const taskId = employee._id;
-        const isIT = employee?.isITTask || employee?.project?.isITProject || (employee?.project?.projectNumber && String(employee.project.projectNumber).startsWith("IT-"));
+        const isIT = employee?.domain !== "it" && (employee?.isITTask || employee?.project?.isITProject || (employee?.project?.projectNumber && String(employee.project.projectNumber).startsWith("IT-")));
         const endpoint = isIT ? `it-task/${taskId}` : `task/${taskId}`;
 
         GetCall(endpoint, null, user.token, { silent: true })
@@ -767,20 +791,29 @@ export default function UnifiedTaskEditor({
                 }
             }
 
-            const dueDateValue = data.dueDateByClient || data.dueDate;
+            // Show the CURRENT deadline (revised if any); the original is kept separately.
+            const dueDateValue = data.revisedDueDate || data.dueDateByClient || data.dueDate;
             const deliveryDateValue = data.taskDeliveryDate || data.deliveryDate;
 
             const initialState = {
                 id: isClone ? undefined : data._id, // Reset ID for clone
                 project: projectObj,
+                // QuickBase task number (Thermal). A clone / revision keeps its original's number.
+                taskNo: data.taskNo ? String(data.taskNo) : (data.qb?.rid ? String(data.qb.rid) : ""),
                 // Smart Clone: Reset dates to Today
                 assignDate: isClone ? new Date() : (data.assignedDate ? new Date(data.assignedDate) : (data.assignDate ? new Date(data.assignDate) : null)),
                 dueDate: isClone ? new Date() : (dueDateValue ? new Date(dueDateValue) : null),
+                originalDueDate: isClone ? null : (data.dueDateByClient ? new Date(data.dueDateByClient) : null),
+                revisedDueDate: isClone ? null : (data.revisedDueDate ? new Date(data.revisedDueDate) : null),
+                dueDateHistory: isClone ? [] : (Array.isArray(data.dueDateHistory) ? data.dueDateHistory : []),
+                dueReason: "",
+                dueCorrection: false,
+                dueReset: false,
                 deliveryDate: isClone ? null : (deliveryDateValue ? new Date(deliveryDateValue) : null),
                 completedAt: isClone ? null : (data.completedAt ? new Date(data.completedAt) : null),
 
                 orderType: new Set(data.orderType || (isIT ? [] : ["Takeoff"])),
-                taskName: data.taskName || (data.orderType ? (data.orderType instanceof Set ? Array.from(data.orderType)[0] : (Array.isArray(data.orderType) ? data.orderType[0] : data.orderType)) : ""),
+                taskName: data.taskName || data.title || (data.orderType ? (data.orderType instanceof Set ? Array.from(data.orderType)[0] : (Array.isArray(data.orderType) ? data.orderType[0] : data.orderType)) : ""),
                 priority: data.priority || "Moderate",
                 taskType: isClone ? "New" : (data.taskType || "New"),
                 draftingStatus: isClone ? "Not Started" : (data.taskStatus || data.draftingStatus || "In Progress"), // Reset status
@@ -819,6 +852,19 @@ export default function UnifiedTaskEditor({
                 revisionCategory: isClone ? null : (data.revisionCategory || null),
                 revisionNumber: isClone ? null : (data.revisionNumber || null),
                 teams: isClone ? [] : (data.teams ? data.teams.map(t => typeof t === 'object' ? t._id : t) : []),
+                // System Admin (IT task list)
+                itCategory: data.category || data.itCategory || "",
+                itSubCategory: data.subCategory || data.itSubCategory || "",
+                linkedTo: data.linkedTo?.kind ? data.linkedTo : { kind: "office", clientId: null, clientName: "" },
+                itPriority: data.priority && ["Low", "Normal", "High", "Urgent"].includes(data.priority) ? data.priority : "Normal",
+                itDue: data.dueDate ? String(data.dueDate).slice(0, 10) : null,
+                itDescription: data.description || "",
+                itVersion: isClone ? null : (data.version ?? null),
+                itSourcePostId: isClone ? null : (data.sourcePostId || null),
+                extraTasks: [],
+                subTasks: Array.isArray(data.subTasks)
+                    ? data.subTasks.map((st) => (isClone ? { ...st, _id: undefined, status: "Open", doneAt: null } : st))
+                    : [],
             };
             setTaskData(initialState);
             initialTaskData.current = {
@@ -876,6 +922,7 @@ export default function UnifiedTaskEditor({
             const initialState = {
                 id: "",
                 project: null,
+                taskNo: "",
                 assignDate: today,
                 dueDate: null,
                 deliveryDate: null,
@@ -976,10 +1023,15 @@ export default function UnifiedTaskEditor({
 
     // === EVENT HANDLERS ===
     const handleProjectSelect = (project) => {
-        setTaskData((prev) => ({
-            ...prev,
-            project: project,
-        }));
+        setTaskData((prev) => {
+            const next = { ...prev, project: project };
+            // A project created/picked in Add Task brings its order type along when the task has none yet.
+            const projectOrderType = project && !project.isTrainingProject && !project.isManagementProject && !project.isITProject ? project.projectType : null;
+            if (For !== "edit" && projectOrderType && (!prev.orderType || prev.orderType.size === 0)) {
+                next.orderType = new Set([projectOrderType]);
+            }
+            return next;
+        });
         setHasUnsavedChanges(true);
         setSelectProjectModal(false);
 
@@ -1171,6 +1223,21 @@ export default function UnifiedTaskEditor({
                 setSaving(false);
                 return;
             }
+            if (isEngineLeftoverIT) {
+                toast.error("This task is waiting to be moved to System Admin. Edit it after the move.");
+                setSaving(false);
+                return;
+            }
+            if (!taskData.itCategory) {
+                toast.error("Please choose a category");
+                setSaving(false);
+                return;
+            }
+            if (taskData.linkedTo?.kind === "client" && !taskData.linkedTo?.clientName) {
+                toast.error("Choose the client this work is for, or pick Office");
+                setSaving(false);
+                return;
+            }
         } else {
             // Validate Teams (Mandatory)
             if (!taskData.teams || taskData.teams.length === 0) {
@@ -1297,14 +1364,59 @@ export default function UnifiedTaskEditor({
                     recordOwnerId: (user._id || user.id)?.toString(),
                     recordOwnerName: user.displayName || user.fullName || `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.name || 'Unknown',
                     modifiedBy: (user._id || user.id)?.toString(),
+                    // System Admin fields
+                    category: taskData.itCategory,
+                    subCategory: taskData.itSubCategory || "",
+                    linkedTo: taskData.linkedTo?.kind === "client"
+                        ? { kind: "client", clientId: taskData.linkedTo.clientId || null, clientName: taskData.linkedTo.clientName }
+                        : { kind: "office" },
+                    priority: taskData.itPriority || "Normal",
+                    dueDate: taskData.itDue || null,
+                    description: taskData.itDescription || "",
+                    subTasks: (taskData.subTasks || [])
+                        .filter((st) => (st.title || "").trim())
+                        .map((st) => ({
+                            ...(st._id ? { _id: st._id } : {}),
+                            title: st.title.trim(),
+                            category: st.category || "",
+                            subCategory: st.subCategory || "",
+                            assigneeId: st.assigneeId || null,
+                            assigneeName: st.assigneeName || "",
+                            status: st.status || "Open",
+                            due: st.due || null,
+                            hours: Number(st.hours) || 0,
+                            doneAt: st.status === "Done" ? (st.doneAt || new Date().toISOString()) : null,
+                        })),
+                    ...(taskData.itVersion ? { version: taskData.itVersion } : {}),
+                    ...(taskData.itSourcePostId ? { sourcePostId: taskData.itSourcePostId } : {}),
                 };
 
                 const res = (For === "edit" && !isClonedMode)
                     ? await PutCall("it-task", payload, user.token)
                     : await PostCall("it-task", payload, user.token);
 
+                // "+ Add several": extra tasks in the same project (new tasks only; people and hours are not copied)
+                const extraRows = For === "edit" && !isClonedMode ? [] : (taskData.extraTasks || []).filter((r) => (r.taskName || "").trim());
+                if ((res.status === 200 || res.status === 201) && extraRows.length) {
+                    let extraFailed = 0;
+                    for (const r of extraRows) {
+                        const er = await PostCall("it-task", {
+                            ...payload,
+                            taskName: r.taskName.trim(),
+                            category: r.category || payload.category,
+                            subCategory: r.category ? r.subCategory || "" : payload.subCategory,
+                            subTasks: [],
+                            employee: [],
+                            draftingHours: 0,
+                        }, user.token, { suppressErrorToast: true });
+                        if (!(er?.status === 200 || er?.status === 201)) extraFailed++;
+                    }
+                    if (extraFailed) toast.error(`${extraFailed} of ${extraRows.length} extra tasks could not be created`);
+                    else toast.success(`${extraRows.length} more task${extraRows.length > 1 ? "s" : ""} created`);
+                }
+
                 if (res.status === 200 || res.status === 201) {
-                    toast.success(For === "edit" ? "IT Task Updated" : "IT Task Created", {
+                    toast.success(For === "edit" ? "System Admin task updated" : "System Admin task created", {
                         description: taskData.project?.projectName || "Success",
                     });
                     setHasUnsavedChanges(false);
@@ -1317,7 +1429,7 @@ export default function UnifiedTaskEditor({
                         }
                     }));
                 } else {
-                    toast.error("Failed to save IT Task");
+                    toast.error(res?.data?.message || "Failed to save the System Admin task");
                 }
                 return;
             }
@@ -1382,6 +1494,8 @@ export default function UnifiedTaskEditor({
                     taskOwnerId: taskData.project?.taskOwnerId,
                     taskOwnerName: taskData.project?.taskOwnerName,
                 },
+                // Thermal Systems: QuickBase task number (optional; empty clears it on an edit).
+                ...(isThermalProject(taskData.project) ? { taskNo: String(taskData.taskNo || "").trim() } : {}),
                 taskType: taskData.taskType,
                 taskFor: "live",
                 priority: taskData.priority,
@@ -1393,6 +1507,12 @@ export default function UnifiedTaskEditor({
                 dueDateByClient: taskData.dueDate
                     ? format(taskData.dueDate, "yyyy-MM-dd")
                     : null,
+                // Revision metadata - only meaningful when editing an existing task.
+                ...(For === "edit" && !isClonedMode ? {
+                    ...(taskData.dueReason?.trim() ? { dueDateRevisionReason: taskData.dueReason.trim() } : {}),
+                    ...(taskData.dueCorrection ? { dueDateCorrection: true } : {}),
+                    ...(taskData.dueReset ? { dueDateReset: true } : {}),
+                } : {}),
                 taskDeliveryDate: taskData.deliveryDate
                     ? format(taskData.deliveryDate, "yyyy-MM-dd")
                     : null,
@@ -1726,6 +1846,11 @@ export default function UnifiedTaskEditor({
                     {/* LEFT PANEL: Insights & Quick Actions */}
                     <div className="lg:w-72 flex-shrink-0 border-r bg-background overflow-y-auto">
                         <div className="p-4 space-y-4">
+                            {/* QuickBase mini view (Thermal / linked tasks, existing tasks only) — collapsed by default */}
+                            {For === "edit" && !isClonedMode && employee?._id && showQuickBasePanel(employee) && (
+                                <QuickBasePanel task={employee} token={user?.token} userRole={user?.userRole} />
+                            )}
+
                             {/* Enhanced Task Insights Component */}
                             <TaskInsightsEnhanced
                                 employees={employees}
@@ -1930,6 +2055,13 @@ export default function UnifiedTaskEditor({
                                                 </div>
                                             </div>
 
+                                            {/* Task No — Thermal Systems only (QuickBase task number) */}
+                                            {isThermalProject(taskData.project) && (
+                                                <TaskNoField className="lg:col-span-2" token={user?.token} taskId={For === "edit" && !isClonedMode ? taskData.id : undefined}
+                                                    value={taskData.taskNo} linkedRid={employee?.qb?.rid}
+                                                    onChange={(v) => setTaskData((prev) => ({ ...prev, taskNo: v }))} />
+                                            )}
+
                                             {/* Assign Date - Half Row */}
                                             <div className="lg:col-span-2 space-y-1.5">
                                                 <label className="text-xs font-medium text-muted-foreground">Assign Date</label>
@@ -1989,13 +2121,16 @@ export default function UnifiedTaskEditor({
                                                             mode="single"
                                                             selected={taskData.dueDate}
                                                             onSelect={(date) => {
-                                                                setTaskData(prev => ({ ...prev, dueDate: date }));
+                                                                setTaskData(prev => ({ ...prev, dueDate: date, dueReset: false }));
                                                                 setHasUnsavedChanges(true);
                                                             }}
                                                             initialFocus
                                                         />
                                                     </PopoverContent>
                                                 </Popover>
+                                                {For === "edit" && !isClonedMode && taskData.originalDueDate && (
+                                                    <DueRevisionNote taskData={taskData} setTaskData={setTaskData} onChange={() => setHasUnsavedChanges(true)} />
+                                                )}
                                             </div>
 
                                             {/* Coordinator 1 - Half Row */}
@@ -2055,10 +2190,10 @@ export default function UnifiedTaskEditor({
                                                                 <span className="truncate flex-1 flex flex-wrap gap-1">
                                                                     {taskData.teams.length > 0 ? (
                                                                         taskData.teams.map(teamId => {
-                                                                            const team = ALL_TEAMS?.find(t => t._id === teamId);
+                                                                            const team = EVERY_TEAM?.find(t => t._id === teamId);
                                                                             return team ? (
                                                                                 <Badge key={teamId} variant="secondary" className="mr-1 mb-0.5 text-[10px]">
-                                                                                    {team.name}
+                                                                                    {team.name}{team.isActive === false ? " (disabled)" : ""}
                                                                                 </Badge>
                                                                             ) : null;
                                                                         })
@@ -2071,12 +2206,13 @@ export default function UnifiedTaskEditor({
                                                         </PopoverTrigger>
                                                         <PopoverContent className="w-[300px] p-0" align="start">
                                                             <div className="p-2 space-y-1">
-                                                                {(!ALL_TEAMS || ALL_TEAMS.length === 0) ? (
+                                                                {(!EVERY_TEAM || EVERY_TEAM.length === 0) ? (
                                                                     <div className="text-sm text-center text-muted-foreground p-2">
                                                                         No teams available
                                                                     </div>
                                                                 ) : (
-                                                                    ALL_TEAMS.filter(t => t.isActive !== false).map((team) => {
+                                                                    // disabled teams are not offered for new work; one this task already has stays listed so it can be removed
+                                                                    EVERY_TEAM.filter(t => t.isActive !== false || taskData.teams.includes(t._id)).map((team) => {
                                                                         const isSelected = taskData.teams.includes(team._id);
                                                                         return (
                                                                             <div
@@ -2103,7 +2239,7 @@ export default function UnifiedTaskEditor({
                                                                                 )}>
                                                                                     {isSelected && <Check className="h-3 w-3" />}
                                                                                 </div>
-                                                                                <span>{team.name}</span>
+                                                                                <span>{team.name}{team.isActive === false ? " (disabled)" : ""}</span>
                                                                             </div>
                                                                         );
                                                                     })
@@ -2115,6 +2251,24 @@ export default function UnifiedTaskEditor({
                                             )}
 
                                             {isITProject ? (
+                                                <>
+                                                {isEngineLeftoverIT && (
+                                                    <div className="lg:col-span-4 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+                                                        This task was created during the IT trial on the Design engine. It will be moved to System Admin; edit it after the move.
+                                                    </div>
+                                                )}
+                                                {(
+                                                    <ITTaskFields
+                                                        categories={itCategories}
+                                                        value={{ itCategory: taskData.itCategory, itSubCategory: taskData.itSubCategory, subTasks: taskData.subTasks || [] }}
+                                                        employees={employees}
+                                                        error={validationErrors.itCategory}
+                                                        onChange={(patch) => {
+                                                            setTaskData((prev) => ({ ...prev, ...patch }));
+                                                            setHasUnsavedChanges(true);
+                                                        }}
+                                                    />
+                                                )}
                                                 <div className="lg:col-span-2 space-y-1.5">
                                                     <label className="text-xs font-medium text-muted-foreground">
                                                         Task Name <span className="text-red-500">*</span>
@@ -2132,6 +2286,34 @@ export default function UnifiedTaskEditor({
                                                         )}
                                                     />
                                                 </div>
+                                                <SystemAdminFields
+                                                    categories={itCategories}
+                                                    allowSeveral={For !== "edit" || isClonedMode}
+                                                    value={{
+                                                        itCategory: taskData.itCategory,
+                                                        linkedTo: taskData.linkedTo,
+                                                        itPriority: taskData.itPriority,
+                                                        itDue: taskData.itDue,
+                                                        itDescription: taskData.itDescription,
+                                                        extraTasks: taskData.extraTasks || [],
+                                                    }}
+                                                    onChange={(patch) => {
+                                                        setTaskData((prev) => ({ ...prev, ...patch }));
+                                                        setHasUnsavedChanges(true);
+                                                    }}
+                                                />
+                                                {(
+                                                    <ITSubTasksEditor
+                                                        categories={itCategories}
+                                                        value={{ itCategory: taskData.itCategory, subTasks: taskData.subTasks || [] }}
+                                                        employees={employees}
+                                                        onChange={(patch) => {
+                                                            setTaskData((prev) => ({ ...prev, ...patch }));
+                                                            setHasUnsavedChanges(true);
+                                                        }}
+                                                    />
+                                                )}
+                                                </>
                                             ) : (
                                                 /* Order Type - Dynamic Col Span */
                                                 <div className={cn("space-y-1.5", taskData.taskType === "Revision" ? "lg:col-span-1" : "lg:col-span-2")}>
@@ -2622,7 +2804,7 @@ export default function UnifiedTaskEditor({
                                                                                 <Tooltip>
                                                                                     <TooltipTrigger asChild>
                                                                                         <span className="w-full h-full flex items-center justify-center">
-                                                                                            {emp.initial || emp.firstName?.charAt(0)?.toUpperCase() || emp.name?.charAt(0)?.toUpperCase() || "?"}
+                                                                                            <PersonAvatar person={emp} size={32} title="" />
                                                                                         </span>
                                                                                     </TooltipTrigger>
                                                                                     <TooltipContent side="right">
@@ -3192,5 +3374,62 @@ export default function UnifiedTaskEditor({
                 </AlertDialogContent>
             </AlertDialog>
         </Dialog>
+    );
+}
+
+
+/** Under the Due Date picker when editing: original date, revised badge, reset, reason, correction. */
+function DueRevisionNote({ taskData, setTaskData, onChange }) {
+    const day = (d) => (d ? format(new Date(d), "yyyy-MM-dd") : "");
+    const current = taskData.revisedDueDate || taskData.originalDueDate;
+    const changed = !!taskData.dueDate && day(taskData.dueDate) !== day(current) && day(taskData.dueDate) !== day(taskData.originalDueDate);
+    const lastChange = (taskData.dueDateHistory || []).slice(-1)[0];
+    const showRevised = taskData.revisedDueDate && !taskData.dueReset;
+    return (
+        <div className="space-y-1.5 text-[11px]">
+            <div className="flex items-center gap-1.5 flex-wrap text-muted-foreground">
+                <span>Original: <strong className="text-foreground">{format(new Date(taskData.originalDueDate), "dd MMM yyyy")}</strong></span>
+                {showRevised && (
+                    <span
+                        className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-semibold"
+                        title={lastChange ? `Last change by ${lastChange.byName || "-"}${lastChange.reason ? ` - ${lastChange.reason}` : ""}` : undefined}
+                    >
+                        Revised {format(new Date(taskData.revisedDueDate), "dd MMM")}
+                    </span>
+                )}
+                {showRevised && (
+                    <button
+                        type="button"
+                        className="text-blue-600 hover:underline font-medium"
+                        onClick={() => {
+                            setTaskData((prev) => ({ ...prev, dueDate: new Date(prev.originalDueDate), dueReset: true, dueCorrection: false }));
+                            onChange();
+                        }}
+                    >
+                        Reset to original
+                    </button>
+                )}
+                {taskData.dueReset && <span className="text-blue-600 font-medium">Will reset to original on save</span>}
+            </div>
+            {changed && (
+                <div className="space-y-1.5 rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/20 p-2">
+                    <input
+                        value={taskData.dueReason}
+                        onChange={(e) => { const v = e.target.value; setTaskData((prev) => ({ ...prev, dueReason: v })); onChange(); }}
+                        placeholder="Reason for revision (optional)"
+                        className="w-full h-8 px-2 rounded-md border border-input bg-background text-xs"
+                        maxLength={300}
+                    />
+                    <label className="flex items-center gap-1.5 cursor-pointer select-none text-muted-foreground">
+                        <input
+                            type="checkbox"
+                            checked={taskData.dueCorrection}
+                            onChange={(e) => { const v = e.target.checked; setTaskData((prev) => ({ ...prev, dueCorrection: v })); onChange(); }}
+                        />
+                        Correct the original date instead (typo, not a revision)
+                    </label>
+                </div>
+            )}
+        </div>
     );
 }

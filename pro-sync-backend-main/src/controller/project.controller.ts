@@ -255,3 +255,23 @@ export const getLinkedProjectsController = async (req: Request, res: Response) =
         res.status(500).json({ message: "Internal server error" });
     }
 };
+
+/** GET /project/check?number=ABC-01 → { exists, projects: [...] } (case-insensitive exact project number). */
+export const checkProjectNumberController = async (req: Request, res: Response) => {
+    try {
+        const number = String(req.query.number || "").trim();
+        if (!number) {
+            res.json({ exists: false, projects: [] });
+            return;
+        }
+        const Project = (await import("../models/projectModel/project.model")).default;
+        const esc = number.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const projects = await Project.find({ projectNumber: { $regex: `^${esc}$`, $options: "i" }, isDeleted: { $ne: true } })
+            .limit(10)
+            .lean();
+        res.json({ exists: projects.length > 0, projects });
+    } catch (error) {
+        console.error("Error checking project number:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};

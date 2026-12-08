@@ -55,6 +55,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { isErrorSelectable } from "./errorSelectable";
 
 // Work Type options for dropdown
 const WORK_TYPE_OPTIONS = [
@@ -1487,7 +1488,7 @@ export default function WorkLogs({
                         <CommandList>
                           <CommandEmpty>No errors found.</CommandEmpty>
                           <CommandGroup>
-                            {errorList.map((err) => {
+                            {errorList.filter((err) => isErrorSelectable(err) || selectedEmployee.errorListKeys?.includes(err._id)).map((err) => {
                               const isSelected = selectedEmployee.errorListKeys?.includes(err._id);
                               return (
                                 <CommandItem

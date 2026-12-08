@@ -10,6 +10,7 @@ import {
     linkProjectsController,
     unlinkProjectsController,
     getLinkedProjectsController,
+    checkProjectNumberController,
 } from '../controller/project.controller';
 
 const router = express.Router();
@@ -33,6 +34,13 @@ router.delete(
     authMiddleware,
     requestLoggerMiddleware,
     deleteProjectController
+);
+
+// Quick duplicate check used by "New project" inside Add Task (must stay above /project/:id).
+router.get(
+    '/project/check',
+    authMiddleware,
+    checkProjectNumberController
 );
 
 router.get(

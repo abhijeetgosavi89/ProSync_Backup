@@ -7,6 +7,7 @@ import {
     editTask,
     getAllTasks,
     getCompletedTask,
+    COMPLETED_PERIOD_CAP,
     getTaskScheduleMetricsForRange,
     getRecentTaskTeam,
     getTaskByDay,
@@ -239,8 +240,12 @@ export const getCompletedTaskController = async (req: Request, res: Response) =>
         const startDate = typeof req.query.startDate === "string" ? req.query.startDate : undefined;
         const endDate = typeof req.query.endDate === "string" ? req.query.endDate : undefined;
         const search = typeof req.query.search === "string" ? req.query.search : "";
-        
-        const result = await getCompletedTask(page, limit, startDate, endDate, search, (req as any).user);
+        // Gantt: all completed tasks worked on (or completed/assigned) in a period — not paged.
+        const workFrom = typeof req.query.workFrom === "string" ? req.query.workFrom : "";
+        const workTo = typeof req.query.workTo === "string" ? req.query.workTo : "";
+        const work = workFrom && workTo ? { from: workFrom, to: workTo } : null;
+
+        const result = await getCompletedTask(page, work ? COMPLETED_PERIOD_CAP : limit, startDate, endDate, search, (req as any).user, work);
         
         if (typeof result === "string") {
             // Keep task schedule resilient even if completed aggregation fails.

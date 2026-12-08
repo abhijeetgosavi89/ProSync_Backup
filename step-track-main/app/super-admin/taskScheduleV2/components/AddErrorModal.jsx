@@ -30,6 +30,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { isErrorSelectable, isErrorDisabled } from "./errorSelectable";
 
 export default function AddErrorModal({
     isOpen,
@@ -63,10 +64,16 @@ export default function AddErrorModal({
         }
     }, [isOpen, currentErrors]);
 
+    // Disabled errors are not offered for new additions; ones this employee already has stay visible so they can be removed
+    const pickable = useMemo(() => {
+        const have = new Set(selectedErrors.map((e) => String(e._id)));
+        return errorList.filter((err) => isErrorSelectable(err) || (!err.isDeleted && have.has(String(err._id))));
+    }, [errorList, selectedErrors]);
+
     // Group errors by category (instead of first letter series)
     const errorGroups = useMemo(() => {
         const groups = {};
-        errorList.forEach((err) => {
+        pickable.forEach((err) => {
             if (err.isDeleted) return;
             // Use category name, fallback to 'Uncategorized'
             const categoryName = err.category?.name || 'Uncategorized';
@@ -84,7 +91,7 @@ export default function AddErrorModal({
             groups[key].errors.sort((a, b) => a.errorTypeId.localeCompare(b.errorTypeId));
         });
         return groups;
-    }, [errorList]);
+    }, [pickable]);
 
     // Get available tabs
     const tabs = useMemo(() => {
@@ -97,7 +104,7 @@ export default function AddErrorModal({
         let errors = [];
 
         if (selectedTab === "all") {
-            errors = errorList.filter(err => !err.isDeleted);
+            errors = pickable.filter(err => !err.isDeleted);
         } else {
             errors = errorGroups[selectedTab]?.errors || [];
         }
@@ -112,7 +119,7 @@ export default function AddErrorModal({
         }
 
         return errors;
-    }, [errorList, errorGroups, selectedTab, searchQuery]);
+    }, [pickable, errorGroups, selectedTab, searchQuery]);
 
     // Count how many times an error type is selected
     const getErrorCount = (errorId) => {
@@ -331,6 +338,7 @@ export default function AddErrorModal({
                                                     >
                                                         {error.errorTypeId}
                                                     </div>
+                                                    {isErrorDisabled(error) && <span className="shrink-0 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-800" title="Disabled in Error Management: can be removed, not added again">Disabled</span>}
 
                                                     {/* Description with 2-line description wrapping (line-clamp-2) */}
                                                     <div className="flex-1 text-sm text-foreground line-clamp-2 break-words leading-snug min-w-0 pr-2">

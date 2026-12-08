@@ -11,11 +11,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
 import { StarRating } from "@/app/onboarding/components/ui";
 import { useAccentColors } from "../../../components/HrShell";
 import { isHrViewer } from "../../../components/HrGuard";
 import { fmtDate, personName, daysUntil, Avatar } from "../../../components/hrUtils";
+import DecisionForm, { initialDecision, decisionError, decisionBody } from "../../components/DecisionForm";
 
 const AREAS = [
     { key: "quality", label: "Quality of work" },
@@ -42,7 +42,7 @@ export default function ProbationReviewPage() {
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
     const [form, setForm] = useState({ ratings: {}, managerComments: "", recommendation: "", recommendedExtendMonths: 3 });
-    const [decision, setDecision] = useState({ decision: "", extendMonths: 3, hrComments: "", issueLetter: true, lastWorkingDay: "" });
+    const [decision, setDecision] = useState(() => initialDecision(null));
     const [busy, setBusy] = useState(false);
 
     const load = useCallback(async () => {
@@ -51,7 +51,7 @@ export default function ProbationReviewPage() {
             const r = await GetCall(`hr/probation/${id}`, null, user.token, { suppressErrorToast: true });
             setData(r?.data);
             const rv = r?.data?.review;
-            if (rv?.recommendation) setDecision((d) => ({ ...d, decision: rv.recommendation, extendMonths: rv.recommendedExtendMonths || 3 }));
+            if (rv) setDecision(initialDecision(rv.probationEndDate, rv.recommendation, rv.recommendedExtendMonths));
         } catch (err) { setError(err?.response?.data?.message || "This review couldn't be loaded."); }
     }, [user?.token, id]);
     useEffect(() => { load(); }, [load]);
@@ -69,10 +69,11 @@ export default function ProbationReviewPage() {
     const submitDecision = async () => {
         setBusy(true);
         try {
-            const r = await PostCall(`hr/probation/${id}/decide`, decision, user.token, { suppressErrorToast: true, timeout: 120000 });
+            const rv = data?.review;
+            const r = await PostCall(`hr/probation/${id}/decide`, decisionBody(decision, { end: rv?.probationEndDate }), user.token, { suppressErrorToast: true, timeout: 120000 });
             const d = r?.data || {};
             addToast({
-                title: "Decision recorded",
+                title: decision.decision === "confirm" ? "Confirmed 🎊" : "Decision recorded",
                 description: d.letter?.refNo ? `Letter ${d.letter.refNo} issued.` : d.letter?.error ? `Letter not generated: ${d.letter.error}` : d.exitCaseId ? "An exit case has been opened." : undefined,
                 color: d.letter?.error ? "warning" : "success",
             });
@@ -176,7 +177,9 @@ export default function ProbationReviewPage() {
                     <h2 className="text-base font-semibold text-foreground">HR decision</h2>
                     <p className="text-sm text-foreground">
                         <span className="font-semibold">{OPTIONS.find((o) => o.value === r.hrDecision)?.label}</span>
-                        {r.hrDecision === "extend" ? ` by ${r.extendMonths} months` : ""} · {fmtDate(r.decidedAt)}{r.decidedBy ? ` by ${personName(r.decidedBy)}` : ""}
+                        {r.hrDecision === "extend" ? ` by ${r.extendMonths} month${r.extendMonths === 1 ? "" : "s"}` : ""}
+                        {r.hrDecision === "confirm" && r.employeeId?.dateOfConfirmation ? ` from ${fmtDate(r.employeeId.dateOfConfirmation)}` : ""}
+                        {r.hrDecision === "extend" && r.employeeId?.probationEndDate ? ` (new end ${fmtDate(r.employeeId.probationEndDate)})` : ""} · {fmtDate(r.decidedAt)}{r.decidedBy ? ` by ${personName(r.decidedBy)}` : ""}
                     </p>
                     {r.hrComments && <p className="text-sm text-muted-foreground whitespace-pre-wrap">{r.hrComments}</p>}
                 </section>
@@ -186,31 +189,9 @@ export default function ProbationReviewPage() {
                         <h2 className="text-base font-semibold text-foreground">HR decision</h2>
                         {!managerDone && r.reviewerId && <p className="text-xs text-amber-600 dark:text-amber-400">The manager hasn&apos;t submitted yet — you can still decide.</p>}
                     </div>
-                    <Choice value={decision.decision} onChange={(v) => setDecision((x) => ({ ...x, decision: v }))} label="Decision" />
-                    {decision.decision === "extend" && (
-                        <label className="flex items-center gap-3 text-sm text-foreground">Extend by
-                            <Input type="number" min={1} max={12} className="w-20" value={decision.extendMonths} onChange={(e) => setDecision((x) => ({ ...x, extendMonths: e.target.value }))} /> months
-                            <span className="text-muted-foreground">(new end: {fmtDate(new Date(new Date(r.probationEndDate).setMonth(new Date(r.probationEndDate).getMonth() + Number(decision.extendMonths || 0))))})</span>
-                        </label>
-                    )}
-                    {decision.decision === "terminate" && (
-                        <label className="flex items-center gap-3 text-sm text-foreground">Last working day
-                            <Input type="date" className="w-44" value={decision.lastWorkingDay} onChange={(e) => setDecision((x) => ({ ...x, lastWorkingDay: e.target.value }))} />
-                            <span className="text-xs text-muted-foreground">An exit case with the offboarding checklist will open.</span>
-                        </label>
-                    )}
-                    <label className="block space-y-1">
-                        <span className="text-xs font-medium text-muted-foreground">HR notes</span>
-                        <Textarea rows={3} value={decision.hrComments} onChange={(e) => setDecision((x) => ({ ...x, hrComments: e.target.value }))} />
-                    </label>
-                    {["confirm", "extend"].includes(decision.decision) && (
-                        <label className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
-                            <span className="text-sm text-foreground">Generate the {decision.decision === "confirm" ? "confirmation" : "extension"} letter</span>
-                            <Switch checked={decision.issueLetter} onCheckedChange={(v) => setDecision((x) => ({ ...x, issueLetter: v }))} />
-                        </label>
-                    )}
+                    <DecisionForm value={decision} onChange={setDecision} end={r.probationEndDate} dateOfJoining={r.employeeId?.dateOfJoining} recommendation={r.recommendation} />
                     <div className="flex justify-end">
-                        <Button onClick={submitDecision} disabled={busy || !decision.decision || (decision.decision === "terminate" && !decision.lastWorkingDay)}
+                        <Button onClick={submitDecision} disabled={busy || !!decisionError(decision, { end: r.probationEndDate, dateOfJoining: r.employeeId?.dateOfJoining })}
                             variant={decision.decision === "terminate" ? "destructive" : "default"}
                             className={decision.decision === "terminate" ? "" : "text-white"} style={decision.decision === "terminate" ? undefined : { background: accent }}>
                             {busy ? "Saving…" : "Record decision"}

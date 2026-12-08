@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect, useMemo } from "react";
+import { scopeReportEndpoint } from "@/app/assets/apicall";
 import { Card, CardBody, Button, DateRangePicker, Table, TableHeader, TableColumn, TableBody, TableRow, TableCell, Chip, Select, SelectItem } from "@heroui/react";
 import { Download, Printer, BarChart3, PieChart as PieIcon, Calendar, RefreshCw, FileSpreadsheet, Layers, Info, Users } from "lucide-react";
 
@@ -137,7 +138,7 @@ export default function DailySchedulingReport() {
             const clientsQuery = clientIdsArray.includes("all") ? "" : `&clientIds=${clientIdsArray.join(",")}`;
             const deptQuery = selectedDeptId === "all" ? "" : `&departmentId=${selectedDeptId}`;
             
-            const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/report/custom/daily-scheduling/download?startDate=${startDate}&endDate=${endDate}${clientsQuery}${deptQuery}`, {
+            const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}${scopeReportEndpoint(`/report/custom/daily-scheduling/download?startDate=${startDate}&endDate=${endDate}${clientsQuery}${deptQuery}`)}`, {
                 method: "GET",
                 headers: {
                     "Authorization": `Bearer ${token}`

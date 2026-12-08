@@ -83,6 +83,25 @@ router.patch("/posts/:id/hide", forumController.toggleHide);
 // Stats
 router.get("/stats", forumController.getStats);
 
+// Feedback & Ideas hub
+router.post("/posts/:id/vote", forumController.vote);
+router.post("/posts/:id/follow", forumController.follow);
+router.patch("/posts/:id/status", forumController.setStatus);
+router.patch("/posts/:id/owner", forumController.setOwner);
+router.put("/posts/:id/response", forumController.setResponse);
+router.post("/posts/:id/release-feedback", forumController.releaseFeedback);
+router.post("/posts/:id/track-project", forumController.trackProject);
+router.post("/posts/:id/versions", forumController.newVersion);
+router.get("/posts/:id/project", forumController.postProject);
+router.post("/posts/:id/merge", forumController.merge);
+router.get("/similar", forumController.similar);
+router.get("/counts", forumController.counts);
+router.get("/topics", forumController.listTopics);
+router.put("/topics", forumController.saveTopics);
+router.get("/roadmap", forumController.roadmap);
+router.get("/insights", forumController.insights);
+router.get("/releases", forumController.releases);
+
 // Notification Preferences
 router.get("/notif-prefs", forumController.getNotifPrefs);
 router.put("/notif-prefs", forumController.updateNotifPrefs);

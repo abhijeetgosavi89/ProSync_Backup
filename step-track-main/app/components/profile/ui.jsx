@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import PersonAvatar from "@/app/components/people/PersonAvatar";
 
 /** Shared building blocks for the profile screens (theme tokens + accent only). */
 
@@ -67,7 +68,7 @@ export function Empty({ children }) {
     return <p className="text-sm text-muted-foreground py-4 text-center">{children}</p>;
 }
 
-export function AvatarRing({ color, initials, percent, accent, size = "lg" }) {
+export function AvatarRing({ color, initials, percent, accent, size = "lg", photo, onEditPhoto }) {
     const r = 54, c = 2 * Math.PI * r;
     const has = typeof percent === "number";
     const box = size === "lg" ? "h-28 w-28" : "h-20 w-20";
@@ -79,9 +80,20 @@ export function AvatarRing({ color, initials, percent, accent, size = "lg" }) {
                     <circle cx="60" cy="60" r={r} fill="none" stroke={accent} strokeWidth="6" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - percent / 100)} style={{ transition: "stroke-dashoffset 0.8s ease" }} />
                 </svg>
             )}
-            <div className={`absolute inset-2 rounded-full border-4 border-card flex items-center justify-center font-bold text-white shadow-lg ${size === "lg" ? "text-3xl" : "text-xl"}`} style={{ background: color || "#64748b" }}>
-                {initials || "?"}
+            <div className={`absolute inset-2 rounded-full border-4 border-card overflow-hidden flex items-center justify-center font-bold text-white shadow-lg ${size === "lg" ? "text-3xl" : "text-xl"}`} style={{ background: color || "#64748b" }}>
+                {photo ? <img src={photo} alt="" decoding="async" className="absolute inset-0 w-full h-full object-cover" /> : (initials || "?")}
             </div>
+            {onEditPhoto && (
+                <button
+                    type="button"
+                    onClick={onEditPhoto}
+                    className="absolute bottom-1 right-1 h-8 w-8 rounded-full bg-card border border-border shadow-md flex items-center justify-center text-foreground hover:bg-muted transition-colors"
+                    title={photo ? "Change photo" : "Add a photo"}
+                    aria-label={photo ? "Change photo" : "Add a photo"}
+                >
+                    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" /><circle cx="12" cy="13" r="3" /></svg>
+                </button>
+            )}
             {has && (
                 <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-card border border-border px-2 py-0.5 text-[11px] font-semibold text-foreground shadow" title="Profile completion">
                     {percent}%
@@ -93,15 +105,7 @@ export function AvatarRing({ color, initials, percent, accent, size = "lg" }) {
 
 /** Small round avatar for people lists. */
 export function PersonDot({ person, size = 8, ring = false }) {
-    return (
-        <span
-            title={nameOf(person)}
-            className={`rounded-full flex items-center justify-center text-[11px] font-semibold text-white shrink-0 ${ring ? "ring-2 ring-card" : ""}`}
-            style={{ background: person?.color || "#64748b", height: size * 4, width: size * 4 }}
-        >
-            {initialsOf(person)}
-        </span>
-    );
+    return <PersonAvatar person={person} size={size * 4} ring={ring} />;
 }
 
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;

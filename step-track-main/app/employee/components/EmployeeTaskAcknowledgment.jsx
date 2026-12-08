@@ -39,11 +39,11 @@ export default function EmployeeTaskAcknowledgment({ task, onAcknowledged }) {
 
     const fetchLifecycleData = useCallback(async () => {
         // IT tasks have no lifecycle/timeline endpoint — skip silently
-        const isITTask = task?.isITTask === true
+        const isITTask = task?.domain !== "it" && (task?.isITTask === true
             || task?.project?.projectType === "it"
             || task?.projectType === "it"
             || String(task?.project?.projectNumber || "").startsWith("IT-")
-            || String(task?.projectNumber || "").startsWith("IT-");
+            || String(task?.projectNumber || "").startsWith("IT-"));
         if (!taskId || isITTask) return;
 
         try {

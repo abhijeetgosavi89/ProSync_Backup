@@ -57,6 +57,10 @@ router.post("/hr/me/letters/requests", auth, r(c.requestLetter));
 // Probation
 router.get("/hr/probation", auth, hr, r(c.probationBoard));
 router.post("/hr/probation/start/:employeeId", auth, hr, r(c.startProbationReview));
+router.post("/hr/probation/quick/:employeeId", auth, hr, r(c.quickProbationDecision)); // HR decides without a manager review / sets an older record's status
+router.get("/hr/teams/status", auth, hr, r(c.teamsStatus));
+router.post("/hr/teams/test", auth, hr, r(c.teamsTest));
+router.get("/hr/alerts", auth, hr, r(c.hrAlertLog));
 router.get("/hr/me/probation-reviews", auth, r(c.myProbationReviews));
 router.get("/hr/probation/:id", auth, r(c.getProbationReview));            // reviewer or HR (checked in service)
 router.put("/hr/probation/:id/manager", auth, r(c.submitProbationReview)); // reviewer or HR

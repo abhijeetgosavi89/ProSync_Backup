@@ -258,7 +258,7 @@ export async function setOnboardingDeadline(employeeId: string, deadline: string
 }
 
 /** Cron: reminders 3 days before, 1 day before and on the deadline (once each). */
-export async function runOnboardingReminders(): Promise<number> {
+export async function runOnboardingReminders(batchId?: string): Promise<number> {
     const now = new Date();
     const horizon = new Date(now.getTime() + 3 * 86400000 + 3600000);
     const profiles: any[] = await EmployeePrivateProfile.find({
@@ -285,6 +285,15 @@ export async function runOnboardingReminders(): Promise<number> {
             message: bucket === "due" ? "Please complete your onboarding profile today." : `Finish your onboarding profile by ${deadline.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}.`,
             metadata: { type: "hr_onboarding_reminder", link: "/onboarding" },
         }).catch(() => undefined);
+        if (bucket === "due") {
+            const emp: any = await Employee.findById(p.employeeId).select("firstName lastName").lean();
+            const { raiseHrAlert } = await import("./alerts/hrAlerts");
+            await raiseHrAlert({
+                key: `onboarding-due:${p.employeeId}:${key}`, kind: "onboarding_due", batchId, employeeId: p.employeeId,
+                icon: "🗂️", tone: "warning", title: `${emp?.firstName || ""} ${emp?.lastName || ""}`.trim() || "Employee",
+                text: `onboarding profile was due ${deadline.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} and isn't submitted yet`, link: `/hr/employee/${p.employeeId}`,
+            });
+        }
         await EmployeePrivateProfile.updateOne({ _id: p._id }, { $addToSet: { "onboarding.remindedFor": key } });
         sent++;
     }
@@ -351,8 +360,10 @@ export async function updateEmployeeJob(employeeId: string, data: any, actor: an
     const before: Record<string, any> = {};
     const after: Record<string, any> = {};
     const put = (key: string, value: any) => {
-        const prev = emp[key] instanceof Date ? emp[key].toISOString().slice(0, 10) : emp[key] ?? null;
-        const next = value instanceof Date ? value.toISOString().slice(0, 10) : value ?? null;
+        // Compare dates as IST calendar days: new dates are IST midnight (18:30Z the day before), so a
+        // UTC slice would treat e.g. 04-Nov (stored at UTC midnight) → 05-Nov as "no change".
+        const prev = emp[key] instanceof Date ? moment.tz(emp[key], TZ).format("YYYY-MM-DD") : emp[key] ?? null;
+        const next = value instanceof Date ? moment.tz(value, TZ).format("YYYY-MM-DD") : value ?? null;
         if (String(prev ?? "") === String(next ?? "")) return;
         before[key] = prev;
         after[key] = next;
@@ -740,11 +751,21 @@ export async function getHrDashboard() {
         if (b) birthdays.push({ employee: e, ...b });
         const a = within(e.dateOfJoining, 30);
         if (a && a.years > 0) anniversaries.push({ employee: e, ...a });
-        if (e.dateOfConfirmation) {
-            const days = moment.tz(e.dateOfConfirmation, TZ).diff(todayStart, "days");
-            if (days >= 0 && days <= 30) probation.push({ employee: e, date: e.dateOfConfirmation, inDays: days });
-        }
+        // probation: see below (same rules as the HR Probation board)
         if (e.dateOfJoining && moment.tz(e.dateOfJoining, TZ).isSame(now, "month")) joinersThisMonth++;
+    }
+    {
+        // Probation ending in the next 30 days, or ended without a decision (HR Probation board rules).
+        const { probationState } = await import("./coreHr/probationRules");
+        const months = Number((await getHrSettings())?.probationDefaultMonths ?? 6);
+        const extra: any[] = await Employee.find({ isDeleted: { $ne: true }, employmentStatus: { $ne: "exited" } }).select("dateOfJoining dateOfConfirmation probationEndDate confirmationStatus").lean();
+        const byId = new Map(directory.map((d: any) => [String(d.employee._id), d.employee]));
+        for (const x of extra) {
+            const st = probationState(x, months);
+            const e = byId.get(String(x._id));
+            if (!e || !st.end || !["due_soon", "overdue"].includes(st.phase)) continue;
+            probation.push({ employee: e, date: st.end, inDays: st.daysLeft, overdue: st.phase === "overdue" });
+        }
     }
     birthdays.sort((x, y) => x.inDays - y.inDays);
     anniversaries.sort((x, y) => x.inDays - y.inDays);

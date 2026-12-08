@@ -19,6 +19,7 @@ const TYPE_LABELS: Record<string, string> = {
     birthday: "Birthday",
     work_anniversary: "Work Anniversary",
     appraisal: "Appraisal",
+    probation_confirmed: "Probation completed",
     custom: "Event",
 };
 
@@ -26,6 +27,7 @@ const TYPE_ICONS: Record<string, string> = {
     birthday: "🎂",
     work_anniversary: "🎉",
     appraisal: "📈",
+    probation_confirmed: "🎊",
     custom: "⭐",
 };
 

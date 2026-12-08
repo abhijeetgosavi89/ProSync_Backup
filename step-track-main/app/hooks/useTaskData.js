@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { GetCall, PutCall, DeleteCall, PostCall } from "@/app/assets/apicall";
 import { useSelector } from "react-redux";
 import { toast } from "sonner";
@@ -80,6 +81,38 @@ export const useMyTasks = (userId) => {
 };
 
 
+/** System Admin label for the IT task list, and who the work is for ("Office" or the client). */
+export const SYSTEM_ADMIN = "System Admin";
+export const itForLabel = (t) => (t?.linkedTo?.kind === "client" && t.linkedTo.clientName ? t.linkedTo.clientName : "Office");
+
+/** One IT task (ittasks) in the standard task shape the Task Schedule uses. */
+const mapItTask = (t) => ({
+    ...t,
+    project: {
+        _id: t.projectId,
+        projectName: t.projectName,
+        projectNumber: `IT-${t._id?.slice(-6).toUpperCase() || 'XXX'}`,
+        clientName: SYSTEM_ADMIN,
+        clientDepartment: t.projectName,
+        projectType: "it",
+        isITProject: true,
+        taskOwnerName: t.recordOwnerName || ""
+    },
+    clientName: SYSTEM_ADMIN,
+    clientShortName: "SA",
+    itFor: itForLabel(t),
+    draftingStatus: t.taskStatus,
+    orderType: [t.taskName || "IT Task"],
+    dueDate: t.dueDate || t.assignedDate,
+    dueDateByClient: t.dueDate || null,
+    priority: t.priority || "Normal",
+    assignedDate: t.assignedDate,
+    completedAt: t.completedAt || t.modifiedAt,
+    updatedAt: t.modifiedAt,
+    isITTask: true
+});
+const mapItGroup = (group) => ({ clientName: SYSTEM_ADMIN, departmentName: group.projectName, tasks: group.tasks.map(mapItTask) });
+
 export const useITTasks = (options = {}) => {
     const { page = 1, limit = 100, search = "", quickFilter = "all", enabled = true } = options;
     const token = useAuthToken();
@@ -89,32 +122,7 @@ export const useITTasks = (options = {}) => {
             const res = await GetCall("it-task/all", { page, limit, search, quickFilter }, token);
             if (res.data && Array.isArray(res.data.tasks)) {
                 // Map IT Tasks to standard task structure for seamless UI compatibility
-                const mappedGroups = res.data.tasks.map(group => ({
-                    clientName: "IT",
-                    departmentName: group.projectName,
-                    tasks: group.tasks.map(t => ({
-                        ...t,
-                        project: {
-                            _id: t.projectId,
-                            projectName: t.projectName,
-                            projectNumber: `IT-${t._id?.slice(-6).toUpperCase() || 'XXX'}`,
-                            clientName: "IT",
-                            clientDepartment: t.projectName,
-                            projectType: "it",
-                            isITProject: true,
-                            taskOwnerName: t.recordOwnerName || ""
-                        },
-                        clientName: "IT",
-                        clientShortName: "IT",
-                        draftingStatus: t.taskStatus,
-                        orderType: [t.taskName || "IT Task"],
-                        dueDate: t.assignedDate,
-                        assignedDate: t.assignedDate,
-                        completedAt: t.modifiedAt,
-                        updatedAt: t.modifiedAt,
-                        isITTask: true
-                    }))
-                }));
+                const mappedGroups = res.data.tasks.map(mapItGroup);
                 return {
                     ...res.data,
                     tasks: mappedGroups
@@ -156,32 +164,7 @@ export const useCompletedITTasks = (options = {}) => {
                 const res = await GetCall("completed-it-task", params, token);
                 if (res.data && Array.isArray(res.data.tasks)) {
                     // Map IT Tasks to standard task structure for seamless UI compatibility
-                    const mappedGroups = res.data.tasks.map(group => ({
-                        clientName: "IT",
-                        departmentName: group.projectName,
-                        tasks: group.tasks.map(t => ({
-                            ...t,
-                            project: {
-                                _id: t.projectId,
-                                projectName: t.projectName,
-                                projectNumber: `IT-${t._id?.slice(-6).toUpperCase() || 'XXX'}`,
-                                clientName: "IT",
-                                clientDepartment: t.projectName,
-                                projectType: "it",
-                                isITProject: true,
-                                taskOwnerName: t.recordOwnerName || ""
-                            },
-                            clientName: "IT",
-                            clientShortName: "IT",
-                            draftingStatus: t.taskStatus,
-                            orderType: [t.taskName || "IT Task"],
-                            dueDate: t.assignedDate,
-                            assignedDate: t.assignedDate,
-                            completedAt: t.modifiedAt,
-                            updatedAt: t.modifiedAt,
-                            isITTask: true
-                        }))
-                    }));
+                    const mappedGroups = res.data.tasks.map(mapItGroup);
                     return {
                         ...res.data,
                         tasks: mappedGroups
@@ -222,7 +205,7 @@ export const useTaskMutations = () => {
 
     const completeTaskMutation = useMutation({
         mutationFn: async (task) => {
-            const isIT = task.isITTask || task.project?.isITProject;
+            const isIT = task.domain !== "it" && (task.isITTask || task.project?.isITProject);
             const payload = {
                 ...task,
                 draftingStatus: "Completed",
@@ -288,4 +271,54 @@ export const useTaskMutations = () => {
         completeTask: completeTaskMutation,
         deleteTask: deleteTaskMutation,
     };
+};
+
+/**
+ * Task Schedule Gantt: every completed task worked on (or completed / assigned) in a period,
+ * not just the newest page. One indexed query per period; neighbouring periods are prefetched
+ * and a live task update refreshes the period in view (debounced).
+ * `from` / `to` are "YYYY-MM-DD"; `neighbours` are extra [from, to] pairs to prefetch.
+ */
+const periodQuery = (token, from, to) => ({
+    queryKey: ["completedTasksPeriod", from, to],
+    queryFn: async () => {
+        const res = await GetCall("completed-live-task", { workFrom: from, workTo: to }, token);
+        const groups = Array.isArray(res?.data?.tasks) ? res.data.tasks : [];
+        return groups.flatMap((g) => (Array.isArray(g?.tasks) ? g.tasks : [g])).filter(Boolean);
+    },
+    staleTime: 2 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+    retry: 1,
+});
+
+export const useCompletedTasksForPeriod = ({ from, to, enabled = true, neighbours = [] } = {}) => {
+    const token = useAuthToken();
+    const queryClient = useQueryClient();
+    const on = !!token && enabled && !!from && !!to;
+    const query = useQuery({
+        ...periodQuery(token, from, to),
+        enabled: on,
+        placeholderData: keepPreviousData,
+        refetchOnWindowFocus: false,
+    });
+
+    const neighbourKey = JSON.stringify(neighbours);
+    useEffect(() => {
+        if (!on || query.isFetching) return;
+        neighbours.forEach(([f, t]) => { if (f && t) queryClient.prefetchQuery(periodQuery(token, f, t)); });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [on, token, neighbourKey, query.isFetching, queryClient]);
+
+    useEffect(() => {
+        if (!on) return undefined;
+        let timer;
+        const onLive = () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => queryClient.invalidateQueries({ queryKey: ["completedTasksPeriod", from, to] }), 1000);
+        };
+        window.addEventListener("task-live-update", onLive);
+        return () => { window.removeEventListener("task-live-update", onLive); clearTimeout(timer); };
+    }, [on, from, to, queryClient]);
+
+    return query;
 };

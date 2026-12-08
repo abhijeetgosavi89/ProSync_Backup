@@ -198,11 +198,12 @@ function Task() {
       return;
     }
 
-    const isIT =
+    // Only tasks from the old it_tasks collection use the it-task endpoint; IT tasks on the main engine (domain "it") don't.
+    const isIT = taskItem.domain !== "it" && (
       taskItem.isITTask === true
       || taskItem.project?.isITProject === true
       || taskItem.project?.projectType?.toLowerCase?.() === "it"
-      || taskItem.scheduleType?.toLowerCase?.() === "it";
+      || taskItem.scheduleType?.toLowerCase?.() === "it");
 
     deleteTask.mutate({ id: taskId, isIT }, {
       onSuccess: () => {

@@ -59,7 +59,7 @@ export default function TodayFocusHero({
 
     const me = user._id.toString();
     const dueTime = (t) => {
-      const d = new Date(t.dueDateByClient || t.dueDate || 0).getTime();
+      const d = new Date(t.revisedDueDate || t.dueDateByClient || t.dueDate || 0).getTime();
       return d > 0 ? d : Infinity;
     };
 
@@ -86,7 +86,7 @@ export default function TodayFocusHero({
       task.draftingStatus === "Delivered" ||
       (task.completionPercentage || 0) >= 100;
 
-    const dueDate = task.dueDateByClient || task.dueDate;
+    const dueDate = task.revisedDueDate || task.dueDateByClient || task.dueDate;
 
     let daysLeft = null;
     if (dueDate) {

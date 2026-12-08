@@ -51,4 +51,23 @@ router.delete(
     deleteITProjectController
 );
 
+// Version timeline + history of a System Admin project (Super Admin/Developer only)
+router.get(
+    '/:id/timeline',
+    authMiddleware,
+    async (req: express.Request, res: express.Response) => {
+        const user = (req as any).user;
+        if (!['Super', 'Super Developer'].includes(user?.userRole)) {
+            res.status(403).json({ message: 'Access Denied' });
+            return;
+        }
+        try {
+            const { projectTimeline } = await import('../services/it/systemAdminService');
+            res.json(await projectTimeline(String(req.params.id)));
+        } catch (e: any) {
+            res.status(e?.status || 500).json({ message: e?.status ? e.message : 'Could not load the project timeline' });
+        }
+    }
+);
+
 export default router;

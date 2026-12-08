@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useCallback, useEffect } from "react";
+import PersonAvatar from "@/app/components/people/PersonAvatar";
 import { useSelector } from "react-redux";
 import {
   Sheet,
@@ -33,6 +34,8 @@ import { PostCall, GetCall, PatchCall, toastApiError } from "@/app/assets/apical
 import { addToast } from "@heroui/toast";
 import { Tooltip } from "@heroui/react";
 import TaskComments from "@/app/components/TaskComments";
+import QuickBasePanel, { showQuickBasePanel } from "@/app/components/quickbase/QuickBasePanel";
+import { subTaskProgress } from "./it/ITTaskFields";
 import EmployeeTaskAcknowledgment from "@/app/employee/components/EmployeeTaskAcknowledgment";
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -321,6 +324,17 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
     return () => window.removeEventListener('task-live-update', handleLiveUpdate);
   }, [initialTask?._id, currentUser?._id]);
 
+  // A Super user opening a task auto-added from QuickBase clears its "NEW · QB" highlight for everyone.
+  const qbRid = task?.qb?.rid;
+  const qbUnseen = !!task?.qb && task.qb.source === "auto" && !task.qb.seenAt;
+  useEffect(() => {
+    if (!isOpen || !qbUnseen || !task?._id || !currentUser?.token) return;
+    if (!["Super", "Super Developer"].includes(currentUser?.userRole)) return;
+    PostCall(`quickbase/link/${task._id}/seen`, {}, currentUser.token, { suppressErrorToast: true })
+      .then(() => setTask((prev) => (prev ? { ...prev, qb: { ...prev.qb, seenAt: new Date().toISOString() } } : prev)))
+      .catch(() => undefined);
+  }, [isOpen, qbUnseen, task?._id, currentUser?.token, currentUser?.userRole]);
+
   if (!task) return null;
 
   const project = task.project || {};
@@ -335,11 +349,11 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
   const pColor = priorityColor[task.priority] || priorityColor.Normal;
   const sColor = statusColor[task.draftingStatus] || statusColor["Not Started"];
 
-  // IT tasks have no lifecycle timeline or comments endpoints
-  const isITTask = task.isITTask === true
+  // System Admin (IT) tasks live in the IT task list: no lifecycle timeline or comments endpoints.
+  const isITTask = task.domain !== "it" && (task.isITTask === true
     || task.project?.projectType === "it"
     || task.projectType === "it"
-    || String(task.project?.projectNumber || "").startsWith("IT-");
+    || String(task.project?.projectNumber || "").startsWith("IT-"));
 
   const difficultyColor = { Easy: "success", Moderate: "warning", Complex: "danger" };
   const qualityColor = { Excellent: "success", Good: "primary", Fair: "warning", Poor: "danger" };
@@ -363,6 +377,64 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
               <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
                 {project.projectNumber}{project.clientName ? ` • ${project.clientName}` : ""}
               </p>
+              {isITTask && (
+                <div className="mt-1.5 space-y-1">
+                  {task.taskName && <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{task.taskName}</p>}
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                      System Admin{task.category ? ` · ${task.category}` : ""}
+                    </span>
+                    {task.subCategory && (
+                      <span className="inline-flex items-center rounded-full border border-gray-200 bg-white px-2 py-0.5 text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">{task.subCategory}</span>
+                    )}
+                    <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-blue-700 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300" title="Who this work is for">
+                      For: {task.itFor || "Office"}
+                    </span>
+                    {task.version ? (
+                      <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 font-semibold text-violet-700 dark:border-violet-800 dark:bg-violet-950/50 dark:text-violet-300" title="Version of a tracked Feedback & Ideas post">
+                        v{task.version}
+                      </span>
+                    ) : null}
+                    {(() => {
+                      const { done, total, pct } = subTaskProgress(task.subTasks);
+                      return total ? (
+                        <span className="inline-flex items-center gap-1.5 text-gray-500" title="Sub-tasks done">
+                          <span className="h-1.5 w-16 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden inline-block">
+                            <span className="block h-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                          </span>
+                          {done}/{total}
+                        </span>
+                      ) : null;
+                    })()}
+                  </div>
+                </div>
+              )}
+              {qbRid ? (
+                <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-xs">
+                  <a
+                    href={`https://smarthub.quickbase.com/db/bhu4x55h6?a=dr&rid=${qbRid}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300"
+                    title="Open this task in QuickBase (needs a QuickBase login)"
+                  >
+                    QuickBase #{qbRid}{task.qb.cycle ? ` · round ${task.qb.cycle + 1}` : ""} <ExternalLink className="h-3 w-3" />
+                  </a>
+                  {task.qb.coordinator && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300" title="Thermal coordinator (from QuickBase)">
+                      <User className="h-3 w-3" />{task.qb.coordinator}
+                    </span>
+                  )}
+                  {task.qb.status && (
+                    <span className="inline-flex items-center rounded-full border border-gray-200 bg-white px-2 py-0.5 text-gray-500 dark:border-gray-700 dark:bg-gray-900" title="Status in QuickBase">
+                      QB: {task.qb.status}
+                    </span>
+                  )}
+                  {task.qb.source === "auto" && !task.qb.seenAt && (
+                    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black tracking-wide text-white", task.qb.cycle > 0 ? "bg-amber-500" : "bg-blue-600")}>{task.qb.cycle > 0 ? "REV · QB" : "NEW · QB"}</span>
+                  )}
+                </div>
+              ) : null}
               <div className="flex flex-wrap items-center gap-2 mt-2">
                 <span className={cn("px-2.5 py-0.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1", pColor)}>
                   <Flag className="h-3 w-3" />{task.priority || "Normal"} Priority
@@ -391,6 +463,16 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
 
         {/* ── Scrollable Body ── */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+
+          {/* QuickBase mini view (Thermal / linked tasks) — collapsed; summary, history and comments load on open */}
+          {showQuickBasePanel(task) && (
+            <QuickBasePanel
+              task={task}
+              token={currentUser?.token}
+              userRole={currentUser?.userRole}
+              onLinked={(t) => setTask((prev) => (prev ? { ...prev, qb: t?.qb } : prev))}
+            />
+          )}
 
           {/* 1. Progress Overview */}
           <Section title="Progress Overview" icon={BarChart3}>
@@ -448,10 +530,7 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
                         <div className="flex items-center justify-between p-3 group">
                           <div className="flex items-center gap-3">
                              <div className="relative">
-                                <div className="h-10 w-10 rounded-full flex items-center justify-center font-bold text-sm shadow-inner"
-                                  style={{ backgroundColor: (emp.color || '#3b82f6') + '20', color: emp.color || '#3b82f6' }}>
-                                  {emp.initial || emp.name?.substring(0, 2).toUpperCase()}
-                                </div>
+                                <PersonAvatar person={emp} size={40} className="shadow-sm" />
                                 {errors.length > 0 && (
                                   <div className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center border-2 border-white dark:border-gray-950">
                                     {errors.length}
@@ -708,6 +787,29 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
                 </div>
               )}
             </Section>
+          )}
+
+          {/* System Admin sub-tasks (read-only here; edit them in the task editor) */}
+          {isITTask && task.description && (
+            <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-3">
+              <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Description</p>
+              <p className="whitespace-pre-wrap break-words text-xs text-gray-600 dark:text-gray-300">{task.description}</p>
+            </div>
+          )}
+
+          {isITTask && Array.isArray(task.subTasks) && task.subTasks.length > 0 && (
+            <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-3 space-y-1.5">
+              <p className="text-xs font-semibold text-gray-700 dark:text-gray-300">Sub-tasks</p>
+              {task.subTasks.map((st, i) => (
+                <div key={st._id || i} className="flex items-center gap-2 text-xs">
+                  <span className={`h-2 w-2 rounded-full shrink-0 ${st.status === "Done" ? "bg-emerald-500" : st.status === "In Progress" ? "bg-blue-500" : "bg-gray-300"}`} />
+                  <span className={`flex-1 truncate ${st.status === "Done" ? "line-through text-gray-400" : "text-gray-700 dark:text-gray-300"}`} title={st.title}>{st.title}</span>
+                  {st.subCategory && <span className="text-gray-400">{st.subCategory}</span>}
+                  {st.assigneeName && <span className="text-gray-500">{st.assigneeName}</span>}
+                  {st.due && <span className="text-gray-400">{String(st.due).slice(0, 10)}</span>}
+                </div>
+              ))}
+            </div>
           )}
 
           {/* 8. Comments — only for standard tasks */}

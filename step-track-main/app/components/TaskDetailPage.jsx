@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import PersonAvatar from "@/app/components/people/PersonAvatar";
 import { useSelector } from "react-redux";
+import QuickBasePanel, { showQuickBasePanel } from "@/app/components/quickbase/QuickBasePanel";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { 
@@ -435,6 +437,16 @@ export default function TaskDetailPage({ taskId, isAdmin }) {
         
         {/* Left Column: Stats & Details (2/3) */}
         <div className="lg:col-span-2 space-y-8">
+
+          {/* QuickBase mini view (Thermal / linked tasks) — collapsed by default */}
+          {showQuickBasePanel(task) && (
+            <QuickBasePanel
+              task={task}
+              token={token}
+              userRole={currentUser?.userRole}
+              onLinked={(t) => setTask((prev) => (prev ? { ...prev, qb: t?.qb } : prev))}
+            />
+          )}
           
           {/* Progress Card */}
           <Section title="Progress & Vital Metrics" icon={BarChart3} accent>
@@ -555,15 +567,7 @@ export default function TaskDetailPage({ taskId, isAdmin }) {
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 group">
                             <div className="flex items-center gap-4">
                               <div className="relative">
-                                <Avatar className="h-12 w-12 border-2 border-white dark:border-gray-900 shadow-sm transition-transform group-hover:scale-105">
-                                  <AvatarImage src={emp.profileImage} />
-                                  <AvatarFallback 
-                                    className="font-bold" 
-                                    style={{ backgroundColor: (emp.color || '#3b82f6') + '20', color: emp.color || '#3b82f6' }}
-                                  >
-                                    {emp.initial || emp.name?.substring(0, 2).toUpperCase()}
-                                  </AvatarFallback>
-                                </Avatar>
+                                <PersonAvatar person={emp} size={48} ring className="shadow-sm transition-transform group-hover:scale-105" />
                                 {errors.length > 0 && (
                                   <div className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center border-2 border-white dark:border-gray-900">
                                     {errors.length}

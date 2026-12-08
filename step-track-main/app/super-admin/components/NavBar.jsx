@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useState, useCallback } from "react";
+import PersonAvatar from "@/app/components/people/PersonAvatar";
 import { useRouter } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
 import ThemeSelector from "@/app/components/ThemeSelector";
@@ -495,12 +496,7 @@ function NavBar({ setHandelSideBar, navbarData, refreshNavbarData }) {
                       {user?.userRole || "User"}
                     </Badge>
                   </div>
-                  <Avatar className="h-9 w-9 border-2 border-white dark:border-gray-700 bg-gradient-to-br from-blue-500 to-purple-600">
-                    <AvatarImage src={user?.avatarUrl} alt={user?.firstName} />
-                    <AvatarFallback className="text-white bg-transparent font-bold">
-                      {initials}
-                    </AvatarFallback>
-                  </Avatar>
+                  <PersonAvatar person={user} size={36} className="border-2 border-white dark:border-gray-700 shadow-sm" />
                   <ChevronDown className="h-4 w-4 text-gray-400 ml-1" />
                 </button>
               </DropdownMenuTrigger>

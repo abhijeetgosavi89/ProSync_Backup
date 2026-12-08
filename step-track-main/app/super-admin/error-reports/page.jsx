@@ -180,7 +180,7 @@ function ErrorReportsPage() {
             const [activeTasks, completedTasks, categoriesRes, employeesRes, clientsRes] = await Promise.all([
                 fetchAllPages("task/all"),
                 fetchAllPages("completed-live-task"),
-                GetCall("error-category", null, user.token),
+                GetCall("error-category?includeInactive=true", null, user.token),
                 GetCall("user/all/0", null, user.token),
                 GetCall("client/all", null, user.token),
             ]);

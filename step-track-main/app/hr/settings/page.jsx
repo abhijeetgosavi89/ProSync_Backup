@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, TextInput, TextArea, ChipGroup, Grid } from "@/app/onboarding/components/ui";
 import HrShell, { useAccentColors } from "../components/HrShell";
 import { DOCUMENT_CATEGORIES } from "../components/hrUtils";
+import TeamsSection from "./TeamsSection";
 
 /** HR-wide settings: onboarding grace period, probation, letterhead, required documents. */
 export default function HrSettingsPage() {
@@ -54,7 +55,7 @@ export default function HrSettingsPage() {
                             <Field label="Onboarding grace period (days)" hint="How long someone can “Save & finish later” before the wizard is required again.">
                                 <TextInput type="number" min={0} max={90} value={s.onboardingGraceDays ?? 7} onChange={(e) => set("onboardingGraceDays", e.target.value)} />
                             </Field>
-                            <Field label="Default probation (months)" hint="Used when an employee has no probation end date.">
+                            <Field label="Default probation (months)" hint="Every new joiner is on probation this long from their joining date (unless HR sets an end date).">
                                 <TextInput type="number" min={0} max={24} value={s.probationDefaultMonths ?? 6} onChange={(e) => set("probationDefaultMonths", e.target.value)} />
                             </Field>
                         </Grid>
@@ -63,6 +64,8 @@ export default function HrSettingsPage() {
                     <Section icon={FileCheck2} title="Required documents" subtitle="Everyone should have these in their vault; missing ones show on the HR Documents page.">
                         <ChipGroup multiple value={s.requiredDocuments || []} onChange={(v) => set("requiredDocuments", v)} options={DOCUMENT_CATEGORIES.map((c) => ({ value: c.value, label: c.label.split(" (")[0] }))} />
                     </Section>
+
+                    <TeamsSection token={user?.token} teams={s.teams || {}} onChange={(v) => set("teams", v)} accent={accent} />
 
                     <Section icon={Building2} title="Company letterhead" subtitle="Printed on generated letters (experience, relieving, address proof…)." className="lg:col-span-2">
                         <Grid>

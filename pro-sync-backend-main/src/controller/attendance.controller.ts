@@ -7,6 +7,7 @@ import * as regularisationService from '../services/regularisationService';
 import { aggregateWorkLogsInDateRange } from '../services/taskWorkLogInRange';
 import { logOperationTiming } from '../utils/operationTiming';
 import { getOrSetCache } from '../models/cacheModel/cache.model';
+import { getReportDays, generateMonthlyReport, ReportInputError } from '../services/attendance/monthlyReport';
 
 /**
  * 📊 Attendance Controller
@@ -537,5 +538,35 @@ export const applyHolidays = async (req: Request, res: Response) => {
         res.status(200).json({ success: true, message: `Holidays applied to ${result.dates.length} date(s)`, ...result });
     } catch (error: any) {
         res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// ========== MONTHLY BIOMETRIC REPORT (HR template) ==========
+
+const deptList = (v: any): string[] => (Array.isArray(v) ? v : typeof v === 'string' && v ? v.split(',') : []).map((x: any) => String(x).trim()).filter(Boolean);
+
+/** GET /api/attendance/monthly-report/days?from&to&departments — suggested day columns */
+export const getMonthlyReportDays = async (req: Request, res: Response) => {
+    try {
+        const data = await getReportDays(String(req.query.from || ''), String(req.query.to || ''), deptList(req.query.departments));
+        res.status(200).json({ success: true, data });
+    } catch (error: any) {
+        res.status(error instanceof ReportInputError ? 400 : 500).json({ success: false, message: error.message });
+    }
+};
+
+/** POST /api/attendance/monthly-report { from, to, departments, days } — .xlsx download */
+export const downloadMonthlyReport = async (req: Request, res: Response) => {
+    try {
+        const { from, to, days } = req.body || {};
+        const out = await generateMonthlyReport({ from: String(from || ''), to: String(to || ''), departments: deptList(req.body?.departments), days: Array.isArray(days) ? days : undefined });
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${out.fileName.replace(/[^\w .()-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(out.fileName)}`);
+        res.setHeader('X-Report-People', String(out.people));
+        res.setHeader('X-Report-Days', String(out.days.length));
+        res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Report-People, X-Report-Days');
+        res.status(200).send(out.buffer);
+    } catch (error: any) {
+        res.status(error instanceof ReportInputError ? 400 : 500).json({ success: false, message: error.message });
     }
 };

@@ -2,7 +2,8 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { useSelector } from "react-redux";
 import { GetCall, PostCall } from "@/app/assets/apicall";
-import { Loader2, Search, Check, GraduationCap, Building2, Settings, FolderKanban } from "lucide-react";
+import { Loader2, Search, Check, GraduationCap, Building2, Settings, FolderKanban, Plus } from "lucide-react";
+import QuickProjectForm from "./QuickProjectForm";
 
 // Shadcn UI Components
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export default function SelectProjectModal({
   const [selectedKey, setSelectedKey] = useState(null);
   const [searchProject, setSearchProject] = useState("");
   const [activeTab, setActiveTab] = useState("all"); // "all", "live", "training", "management"
+  const [creating, setCreating] = useState(false); // inline "New project" form
 
   useEffect(() => {
     if (isOpen) {
@@ -44,8 +46,18 @@ export default function SelectProjectModal({
       setSelectedKey(null);
       setSearchProject("");
       setActiveTab("all");
+      setCreating(false);
     }
   }, [isOpen]);
+
+  // A project created (or picked as an existing duplicate) inside the form goes straight to the task.
+  const pickProject = (project) => {
+    setAllProjects((prev) => (prev.some((p) => p._id === project._id) ? prev : [project, ...prev]));
+    setSelectedProject(project);
+    setCreating(false);
+    onClose();
+  };
+  const isSuperUser = user?.userRole === "Super" || user?.userRole === "Super Developer";
 
   useEffect(() => {
     // Filter projects based on search term and active tab
@@ -190,7 +202,7 @@ export default function SelectProjectModal({
       <DialogContent className="sm:max-w-[650px] h-[85vh] flex flex-col p-0 gap-0">
         <DialogHeader className="px-6 py-4 border-b shrink-0">
           <DialogTitle className="flex items-center gap-2">
-            Select Project
+            {creating ? "Add Task — New Project" : "Select Project"}
             {from !== "training" && (trainingCount > 0 || managementCount > 0) && (
               <Badge variant="secondary" className="bg-blue-100 text-blue-700 border-blue-300">
                 {allProjects.length} Total
@@ -199,6 +211,20 @@ export default function SelectProjectModal({
           </DialogTitle>
         </DialogHeader>
 
+        {creating ? (
+          <div className="flex-1 min-h-0 overflow-hidden">
+            <QuickProjectForm
+              user={user}
+              defaultKind={from === "training" ? "training" : ["live", "training", "management", "it"].includes(activeTab) ? activeTab : "live"}
+              trainingOnly={from === "training"}
+              allowIT={isSuperUser}
+              initialText={searchProject}
+              onCreated={pickProject}
+              onUseExisting={pickProject}
+              onCancel={() => setCreating(false)}
+            />
+          </div>
+        ) : (<>
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Top Bar: Tabs, Search & Selected Project */}
           <div className="p-4 space-y-3 border-b bg-muted/30">
@@ -261,20 +287,25 @@ export default function SelectProjectModal({
                     )}
                   >
                     <FolderKanban className="w-3.5 h-3.5 mr-1.5" />
-                    IT ({itCount})
+                    System Admin ({itCount})
                   </Button>
                 )}
               </div>
             )}
 
-            <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search by project name, number, or client..."
-                className="pl-9 bg-background"
-                value={searchProject}
-                onChange={(e) => setSearchProject(e.target.value)}
-              />
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search by project name, number, or client..."
+                  className="pl-9 bg-background"
+                  value={searchProject}
+                  onChange={(e) => setSearchProject(e.target.value)}
+                />
+              </div>
+              <Button type="button" variant="outline" className="gap-1.5 shrink-0 border-dashed border-blue-400 text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40" onClick={() => setCreating(true)}>
+                <Plus className="h-4 w-4" /> New project
+              </Button>
             </div>
 
             {selectedKey && (
@@ -377,7 +408,7 @@ export default function SelectProjectModal({
                           )}
                           {isIT && (
                             <Badge className="bg-red-100 text-red-700 border-red-300 text-[10px] h-5 px-1.5">
-                              IT
+                              System Admin
                             </Badge>
                           )}
                         </div>
@@ -390,8 +421,11 @@ export default function SelectProjectModal({
                   );
                 })}
                 {filteredProjects.length === 0 && (
-                  <div className="text-center py-8 text-muted-foreground text-sm">
-                    No projects found matching "{searchProject}"
+                  <div className="text-center py-8 text-muted-foreground text-sm space-y-3">
+                    <p>No projects found{searchProject ? <> matching "{searchProject}"</> : null}</p>
+                    <Button type="button" size="sm" className="gap-1.5" onClick={() => setCreating(true)}>
+                      <Plus className="h-4 w-4" /> {searchProject ? `Create “${searchProject}”` : "Create a new project"}
+                    </Button>
                   </div>
                 )}
               </div>
@@ -418,6 +452,7 @@ export default function SelectProjectModal({
             Select Project
           </Button>
         </DialogFooter>
+        </>)}
       </DialogContent>
     </Dialog>
   );

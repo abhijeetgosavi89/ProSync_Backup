@@ -9,6 +9,10 @@ import {
     X, Send, Paperclip, Pin, CheckCircle2, Trash2, EyeOff, Eye,
     Pencil, Loader2, FileText, Download, MessageSquare, Image as ImageIcon
 } from "lucide-react";
+import Link from "next/link";
+import { Link2, Briefcase, Hourglass } from "lucide-react";
+import { StatusPill, statusOf, isManager, typeLabel, topicOf, subTopicOf, needsResponse } from "../feedbackConstants";
+import { FeedbackSummary, FeedbackManageBar } from "./FeedbackPanels";
 
 const CATEGORY_COLORS = {
     Feedback: "text-purple-600 bg-purple-50 dark:bg-purple-900/20",
@@ -16,6 +20,7 @@ const CATEGORY_COLORS = {
     "Bug Report": "text-red-600 bg-red-50 dark:bg-red-900/20",
     Question: "text-amber-600 bg-amber-50 dark:bg-amber-900/20",
     General: "text-gray-600 bg-gray-50 dark:bg-gray-800",
+    Kudos: "text-pink-600 bg-pink-50 dark:bg-pink-900/20",
 };
 
 const EMOJIS = ["👍", "❤️", "🎉", "💡"];
@@ -62,7 +67,8 @@ function AttachmentPreview({ attachment, baseUrl }) {
 export default function ForumPostDetail({
     post, replies, loading, onClose, onReply, onReaction,
     onDelete, onPin, onResolve, onHide, onEdit,
-    userId, userRole, isSuper, isAdmin
+    userId, userRole, isSuper, isAdmin,
+    onVote, onFollow, onStatus, onOwner, onResponse, onMerge, onTrack, onOpenPost, fullPage = false,
 }) {
     const [replyContent, setReplyContent] = useState("");
     const [replyFiles, setReplyFiles] = useState([]);
@@ -83,7 +89,8 @@ export default function ForumPostDetail({
         );
     }
 
-    const isAuthor = String(post.authorId) === String(userId);
+    // anonymous posts hide authorId, so the server tells us whether it's ours
+    const isAuthor = post.isMine === true || (!!post.authorId && String(post.authorId) === String(userId));
 
     const handleSubmitReply = async () => {
         if (!replyContent.trim() && replyFiles.length === 0) return;
@@ -115,16 +122,21 @@ export default function ForumPostDetail({
     };
 
     return (
-        <div className="flex-1 hidden lg:flex flex-col rounded-2xl border bg-card overflow-hidden shadow-sm">
+        <div className={`flex-1 ${fullPage ? "flex" : "hidden lg:flex"} flex-col rounded-2xl border bg-card overflow-hidden shadow-sm`}>
             {/* Header */}
             <div className="p-5 border-b bg-muted/20 shrink-0">
                 <div className="flex items-start justify-between gap-3">
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-2 flex-wrap">
-                            <Badge variant="outline" className={`text-xs ${CATEGORY_COLORS[post.category] || ""}`}>{post.category}</Badge>
+                            <Badge variant="outline" className={`text-xs ${CATEGORY_COLORS[post.category] || ""}`}>{typeLabel(post.category)}</Badge>
                             {post.postNumber && <Badge variant="secondary" className="text-[10px] font-mono">{post.postNumber}</Badge>}
                             {post.isPinned && <Badge className="bg-amber-100 text-amber-700 text-[10px] gap-1"><Pin className="w-3 h-3" />Pinned</Badge>}
-                            {post.isResolved && <Badge className="bg-green-100 text-green-700 text-[10px] gap-1"><CheckCircle2 className="w-3 h-3" />Resolved</Badge>}
+                            <StatusPill status={statusOf(post)} />
+                            <Badge variant="secondary" className="text-[10px]">{topicOf(post)}{subTopicOf(post) ? ` · ${subTopicOf(post)}` : ""}</Badge>
+                            {post.clientName && <Badge variant="outline" className="text-[10px] gap-1 text-amber-700 border-amber-300"><Briefcase className="w-3 h-3" />{post.clientName}</Badge>}
+                            {isManager(userRole) && needsResponse(post) && <Badge className="text-[10px] gap-1 bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-100"><Hourglass className="w-3 h-3" />Needs response</Badge>}
+                            {post.impact && <Badge variant="outline" className="text-[10px]">{post.impact} impact</Badge>}
+                            {post.isAnonymous && <Badge variant="outline" className="text-[10px]">Anonymous{post.isMine ? " (you)" : ""}</Badge>}
                             {post.isHidden && <Badge variant="destructive" className="text-[10px] gap-1"><EyeOff className="w-3 h-3" />Hidden</Badge>}
                         </div>
 
@@ -136,7 +148,7 @@ export default function ForumPostDetail({
                         )}
 
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <div className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center text-white text-[10px] font-bold">
+                            <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-[10px] font-bold">
                                 {post.authorInitial || "?"}
                             </div>
                             <span className="font-medium text-foreground">{post.authorName}</span>
@@ -155,7 +167,12 @@ export default function ForumPostDetail({
                         {isAdmin && <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onResolve(post._id)}><CheckCircle2 className={`w-4 h-4 ${post.isResolved ? "text-green-500" : ""}`} /></Button>}
                         {isAdmin && <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onHide(post._id)}><EyeOff className={`w-4 h-4 ${post.isHidden ? "text-red-500" : ""}`} /></Button>}
                         {(isAuthor || isSuper) && <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-600" onClick={() => { if (confirm("Delete this post?")) onDelete(post._id); }}><Trash2 className="w-4 h-4" /></Button>}
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onClose}><X className="w-4 h-4" /></Button>
+                        {!fullPage && (
+                            <Button variant="ghost" size="icon" className="h-8 w-8" asChild title="Open as a page (shareable link)">
+                                <Link href={`/super-admin/forum/${post._id}`}><Link2 className="w-4 h-4" /></Link>
+                            </Button>
+                        )}
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onClose} title={fullPage ? "Back to all posts" : "Close"}><X className="w-4 h-4" /></Button>
                     </div>
                 </div>
             </div>
@@ -163,9 +180,25 @@ export default function ForumPostDetail({
             {/* Content + Replies */}
             <ScrollArea className="flex-1 px-5 py-4">
                 {loading ? (
-                    <div className="flex items-center justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-violet-500" /></div>
+                    <div className="flex items-center justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
                 ) : (
                     <div className="space-y-5">
+                        {/* Votes, follow, owner, IT task, official response, timeline */}
+                        {onVote && (
+                            <FeedbackSummary post={post} onVote={onVote} onFollow={onFollow} onOpenPost={onOpenPost} />
+                        )}
+                        {onStatus && isManager(userRole) && (
+                            <FeedbackManageBar
+                                post={post}
+                                userRole={userRole}
+                                onStatus={onStatus}
+                                onOwner={onOwner}
+                                onResponse={onResponse}
+                                onMerge={onMerge}
+                                onTrack={onTrack}
+                            />
+                        )}
+
                         {/* Post Content */}
                         {editing ? (
                             <div className="space-y-2">
@@ -198,7 +231,7 @@ export default function ForumPostDetail({
                                 const has = (post.reactions || []).some(r => r.emoji === emoji && r.userId === userId);
                                 return (
                                     <button key={emoji} onClick={() => onReaction(post._id, emoji)}
-                                        className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border transition-all ${has ? "bg-violet-100 border-violet-300 dark:bg-violet-900/30" : "bg-muted/30 border-transparent hover:border-muted-foreground/20"}`}>
+                                        className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border transition-all ${has ? "bg-primary/10 border-primary/40" : "bg-muted/30 border-transparent hover:border-muted-foreground/20"}`}>
                                         <span>{emoji}</span>
                                         {count > 0 && <span className="font-medium">{count}</span>}
                                     </button>
@@ -211,13 +244,13 @@ export default function ForumPostDetail({
                             <div className="space-y-3 pt-3 border-t">
                                 <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Replies ({replies.length})</p>
                                 {replies.map(reply => {
-                                    const isOwn = String(reply.authorId) === String(userId);
+                                    const isOwn = reply.isMine === true || (!!reply.authorId && String(reply.authorId) === String(userId));
                                     return (
                                         <div key={reply._id} className={`flex ${isOwn ? "justify-end" : "justify-start"}`}>
-                                            <div className={`max-w-[80%] rounded-2xl p-3 ${isOwn ? "bg-violet-500 text-white rounded-br-md" : "bg-muted rounded-bl-md"}`}>
+                                            <div className={`max-w-[80%] rounded-2xl p-3 ${isOwn ? "bg-primary text-primary-foreground rounded-br-md" : "bg-muted rounded-bl-md"}`}>
                                                 {!isOwn && (
                                                     <div className="flex items-center gap-2 mb-1.5">
-                                                        <div className="w-5 h-5 rounded-full bg-gradient-to-br from-violet-400 to-purple-500 flex items-center justify-center text-white text-[8px] font-bold">{reply.authorInitial}</div>
+                                                        <div className="w-5 h-5 rounded-full bg-primary/80 flex items-center justify-center text-primary-foreground text-[8px] font-bold">{reply.authorInitial}</div>
                                                         <span className="text-[11px] font-semibold">{reply.authorName}</span>
                                                     </div>
                                                 )}
@@ -227,7 +260,7 @@ export default function ForumPostDetail({
                                                         {reply.attachments.map((a, i) => <AttachmentPreview key={i} attachment={a} baseUrl={baseUrl} />)}
                                                     </div>
                                                 )}
-                                                <div className={`flex items-center justify-between mt-2 ${isOwn ? "text-violet-200" : "text-muted-foreground"}`}>
+                                                <div className={`flex items-center justify-between mt-2 ${isOwn ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
                                                     <span className="text-[10px]">{timeAgo(reply.createdAt)}</span>
                                                     <div className="flex items-center gap-1">
                                                         {EMOJIS.map(emoji => {
@@ -278,7 +311,7 @@ export default function ForumPostDetail({
                         className="min-h-[40px] max-h-[120px] resize-none text-sm"
                         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSubmitReply(); } }}
                     />
-                    <Button size="icon" className="h-9 w-9 shrink-0 bg-violet-600 hover:bg-violet-700" onClick={handleSubmitReply} disabled={replying || (!replyContent.trim() && replyFiles.length === 0)}>
+                    <Button size="icon" className="h-9 w-9 shrink-0" onClick={handleSubmitReply} disabled={replying || (!replyContent.trim() && replyFiles.length === 0)}>
                         {replying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     </Button>
                 </div>

@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from "mongoose";
+import { applyDomainScope } from "../../utils/reportScope";
 
 interface IProject extends Document {
     _id: mongoose.Types.ObjectId;
@@ -148,6 +149,8 @@ interface ITask extends Document {
     draftingStatus: string;
     qCStatus: string;
     dueDateByClient: Date;
+    revisedDueDate?: Date | null;
+    dueDateHistory?: any[];
     taskDeliveryDate: Date;
     isTaskDelivered: boolean;
     queryRfi: boolean;
@@ -181,6 +184,14 @@ interface ITask extends Document {
     stageHistory?: IStageHistory[];
     actualHourLogs?: IActualHourLog[];
     estimatedTotalHours?: number;  // Sum from orderType.taskCategories[].defaultHours
+    qb?: any;  // QuickBase link — see qbLinkSchema
+    taskNo?: number | null;  // QuickBase task number (Record ID#) for Thermal tasks; optional
+    domain?: 'design' | 'it';
+    title?: string;
+    itCategory?: string;
+    itSubCategory?: string;
+    subTasks?: any[];
+    migratedFrom?: string;
 }
 
 const projectSchema = new Schema<IProject>({
@@ -194,6 +205,44 @@ const projectSchema = new Schema<IProject>({
     projectType: { type: String, default: 'General' },
     taskOwnerName: { type: String, default: '' }
 });
+
+/** Link from a ProSync task to the QuickBase task it came from (see services/quickbase/automation.ts). */
+const qbLinkSchema = new Schema({
+    rid: { type: Number, required: true },          // QuickBase Record ID#
+    cycle: { type: Number, default: 0 },            // 0 = original request, 1+ = corrections round
+    cycleKey: { type: String, default: '' },        // what started this round (idempotency for auto revisions)
+    source: { type: String, enum: ['auto', 'backfill', 'manual'], default: 'manual' },
+    jobName: String,
+    billingNumber: String,
+    taskType: String,
+    scope: String,
+    status: String,                                 // last QuickBase status seen
+    due: { type: Date, default: null },             // last QuickBase due date applied
+    estHours: { type: Number, default: null },
+    coordinator: String,                            // Thermal coordinator (client side)
+    coordinator2: String,
+    branch: String,                                 // QuickBase "Coordinator - Department" code
+    resource: String,                               // QuickBase "Assigned BIM Resource" (suggestion only)
+    teamLead: String,
+    linkedAt: { type: Date, default: Date.now },
+    lastSyncedAt: Date,
+    seenAt: { type: Date, default: null },          // first opened by a Super user (clears the NEW highlight)
+    lastCommentAt: { type: Date, default: null },
+    remindedAt: { type: Date, default: null },      // "still unassigned" reminder sent
+}, { _id: false });
+
+/** IT sub-task (IT tasks only): a checklist item with its own person, status and due date. */
+const subTaskSchema = new Schema({
+    title: { type: String, required: true, trim: true, maxlength: 300 },
+    category: { type: String, default: '' },
+    subCategory: { type: String, default: '' },
+    assigneeId: { type: Schema.Types.ObjectId, ref: 'employees', default: null },
+    assigneeName: { type: String, default: '' },
+    status: { type: String, enum: ['Open', 'In Progress', 'Done'], default: 'Open' },
+    due: { type: Date, default: null },
+    hours: { type: Number, default: 0, min: 0 },
+    doneAt: { type: Date, default: null },
+}, { _id: true });
 
 // Enhanced error schema with rectification tracking
 const errorSchema = new Schema<IError>({
@@ -335,6 +384,21 @@ const taskSchema = new Schema<ITask>({
     draftingStatus: { type: String, required: true },
     qCStatus: { type: String, required: true },
     dueDateByClient: { type: Date, required: false, default: null },
+    // Original deadline stays in dueDateByClient; later changes go here (see services/task/revisedDue.ts).
+    revisedDueDate: { type: Date, required: false, default: null },
+    dueDateHistory: {
+        type: [{
+            _id: false,
+            from: { type: Date, default: null },
+            to: { type: Date, default: null },
+            by: { type: Schema.Types.ObjectId, ref: 'employees', default: null },
+            byName: { type: String, default: '' },
+            at: { type: Date, default: Date.now },
+            reason: { type: String, default: '' },
+            kind: { type: String, default: 'revision' },
+        }],
+        default: [],
+    },
     taskDeliveryDate: { type: Date, required: false, default: null },
     completedAt: { type: Date, required: false, default: null },
     isTaskDelivered: { type: Boolean, required: false, default: false },
@@ -371,6 +435,19 @@ const taskSchema = new Schema<ITask>({
     stageHistory: { type: [stageHistorySchema], default: [] },
     actualHourLogs: { type: [actualHourLogSchema], default: [] },
     estimatedTotalHours: { type: Number, default: 0 },
+    // QuickBase link (Thermal Systems BIM Manager). Optional — absent on every task not linked to QuickBase.
+    // Written only by services/quickbase/automation.ts and the link endpoints; see that file for the rules.
+    qb: { type: qbLinkSchema, required: false, default: undefined },
+    // Thermal Systems: the QuickBase task number. Optional (older tasks have none); revisions share their original's number.
+    taskNo: { type: Number, required: false, default: undefined, index: true, sparse: true },
+    // Which team's work this is. "it" = IT department task (same engine as design; reports leave it out
+    // unless "Include IT work" is on — see utils/reportScope.ts). Absent on all older tasks = design.
+    domain: { type: String, enum: ['design', 'it'], required: false, default: undefined },
+    title: { type: String, required: false, trim: true, maxlength: 300 },   // IT: the task name
+    itCategory: { type: String, required: false },                          // IT: category (also orderType[0])
+    itSubCategory: { type: String, required: false },
+    subTasks: { type: [subTaskSchema], default: undefined },
+    migratedFrom: { type: String, required: false },                        // "it_tasks:<id>" after the IT move
     createdAt: {
         type: Date,
         default: Date.now,
@@ -401,6 +478,10 @@ const taskSchema = new Schema<ITask>({
 
 // Index for date-based filtering
 taskSchema.index({ assignedDate: -1 });
+taskSchema.index({ 'qb.rid': 1 }, { sparse: true });
+taskSchema.index({ domain: 1, draftingStatus: 1 }, { sparse: true });
+// Reports leave IT tasks out unless includeIT is asked for (read queries inside report requests only).
+applyDomainScope(taskSchema);
 
 // Index for status filtering + sort (getAllTasks / getCompletedTask hot paths)
 taskSchema.index({ draftingStatus: 1, createdAt: -1 });

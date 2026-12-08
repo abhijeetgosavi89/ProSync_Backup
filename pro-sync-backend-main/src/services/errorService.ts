@@ -1,4 +1,39 @@
 import Error from "../models/errorModel/errorModel"
+import ErrorCategory from "../models/errorCategoryModel/errorCategory.model"
+
+/**
+ * What a picker for NEW errors may offer: not deleted, not disabled, and not in a disabled category.
+ * Errors already recorded on tasks are never filtered by this (reports and stats read them by code).
+ */
+export async function selectableErrorCondition() {
+  const off: any[] = await ErrorCategory.find({ isActive: false }, { _id: 1 }).lean();
+  return {
+    isDeleted: { $ne: true },
+    isActive: { $ne: false },
+    ...(off.length ? { category: { $nin: off.map((c) => c._id) } } : {}),
+  } as any;
+}
+
+/** Of these error codes, the ones that exist in the catalog but are disabled (or in a disabled category) right now. */
+export async function disabledErrorCodes(codes: string[]): Promise<string[]> {
+  const uniq = [...new Set(codes.map((c) => String(c || "").trim().toUpperCase()).filter(Boolean))];
+  if (!uniq.length) return [];
+  const ok: any[] = await Error.find({ errorTypeId: { $in: uniq }, ...(await selectableErrorCondition()) }, { errorTypeId: 1 }).lean();
+  const okSet = new Set(ok.map((e) => String(e.errorTypeId).toUpperCase()));
+  const known: any[] = await Error.find({ errorTypeId: { $in: uniq }, isDeleted: { $ne: true } }, { errorTypeId: 1 }).lean();
+  // unknown codes (older free-typed ones) are left alone; only known-but-not-selectable codes are refused
+  return known.map((e) => String(e.errorTypeId).toUpperCase()).filter((c) => !okSet.has(c));
+}
+
+/** Disable / enable one catalog error. Nothing recorded on tasks changes. */
+export async function setErrorActive(errorId: string, on: boolean, by?: string) {
+  if (!errorId || errorId.length !== 24) return null;
+  return Error.findByIdAndUpdate(
+    errorId,
+    on ? { isActive: true, disabledAt: null, disabledBy: null, updatedAt: new Date() } : { isActive: false, disabledAt: new Date(), disabledBy: by || null, updatedAt: new Date() },
+    { new: true }
+  );
+}
 
 
 const getColor = (type: string) => {
@@ -126,6 +161,10 @@ export const getAllErrors_V2 = async (
       case 'deleted':
         matchCondition.isDeleted = true;
         break;
+      case 'selectable':
+        // for adding errors to tasks: hides disabled errors and errors of disabled categories
+        Object.assign(matchCondition, await selectableErrorCondition());
+        break;
       case 'all':
       default:
         // No additional filter for 'all'
@@ -242,7 +281,7 @@ export const getAllErrors_V2 = async (
       const totalCount = await Error.countDocuments(matchCondition);
 
       const errors = await Error.find(matchCondition)
-        .populate('category', 'name code color')
+        .populate('category', 'name code color isActive')
         .sort({ errorTypeId: 1 })
         .skip(skip)
         .limit(limit)
@@ -290,7 +329,7 @@ export const getErrorById = async (errorId: string) => {
 export const getAllErrorsByCategory = async () => {
   try {
     const groupedData = await Error.aggregate([
-      { $match: { isDeleted: { $ne: true } } },
+      { $match: await selectableErrorCondition() },
       {
         $lookup: {
           from: 'errorcategories',

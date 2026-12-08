@@ -364,6 +364,12 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
             { id: "celebrations", name: "Celebrations", href: "celebrations", permissionKey: "celebrations.view" },
             // Material Library management (categories, fields, items, files, tags) — Super roles only.
             ...(isSuper ? [{ id: "settings-materials", name: "Material Library", href: "/super-admin/settings/materials" }] : []),
+            // QuickBase (Thermal Systems) integration: sync health, automations, mapping — Super roles only.
+            ...(isSuper ? [{ id: "settings-quickbase", name: "QuickBase", href: "/super-admin/settings/quickbase" }] : []),
+            // System Admin (IT) task categories / sub-categories — Super roles only.
+            ...(isSuper ? [{ id: "settings-it-categories", name: "System Admin Categories", href: "/super-admin/settings/it-categories" }] : []),
+            // Feedback & Ideas topics (what posts can be about) — Admin / Super.
+            ...(isAdmin ? [{ id: "settings-feedback-topics", name: "Feedback Topics", href: "/super-admin/settings/feedback-topics" }] : []),
             // Subscriptions expose company financials (vendor contracts, spend,
             // renewal terms), so this is Super Admin only. The backend enforces
             // the same restriction independently — this only hides the link.

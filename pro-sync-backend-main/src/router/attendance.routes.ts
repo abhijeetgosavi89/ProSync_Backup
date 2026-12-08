@@ -142,6 +142,18 @@ router.get('/export',
     AttendanceController.exportAttendance as RequestHandler
 );
 
+router.get('/monthly-report/days',
+    authMiddleware as RequestHandler,
+    rolesOrHr('admin', 'Super', 'Super Developer') as RequestHandler,
+    AttendanceController.getMonthlyReportDays as RequestHandler
+);
+
+router.post('/monthly-report',
+    authMiddleware as RequestHandler,
+    rolesOrHr('admin', 'Super', 'Super Developer') as RequestHandler,
+    AttendanceController.downloadMonthlyReport as RequestHandler
+);
+
 router.post('/holidays/apply',
     authMiddleware as RequestHandler,
     rolesOrHr('Super', 'Super Developer') as RequestHandler,

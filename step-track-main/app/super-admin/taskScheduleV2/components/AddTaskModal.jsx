@@ -41,6 +41,7 @@ import LiveEmpHours from "./LiveEmpHours";
 import WorkLogs from "./WorkLogs";
 import { getPermissions } from "@/app/utilities/permissions";
 import debounce from "./debounce";
+import { isErrorSelectable } from "./errorSelectable";
 import TaskReviewFormDialog from "@/app/components/taskReview/TaskReviewFormDialog";
 
 const PRIORITY = ["High", "Normal", "Low"];
@@ -1902,7 +1903,7 @@ const AddTaskModal = ({
                                   isDisabled={!taskPermissions.canEdit}
                                   classNames={{ value: "text-xs" }}
                                 >
-                                  {errorList?.map((errItem) => (
+                                  {errorList?.filter((errItem) => isErrorSelectable(errItem) || item?.errorListKeys?.includes(errItem._id))?.map((errItem) => (
                                     <SelectItem
                                       key={errItem._id}
                                       textValue={errItem.errorTypeId}

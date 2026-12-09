@@ -52,6 +52,19 @@ export const orderTypesOf = (t) => {
 export const isRevision = (t) => t?.taskType === "Revision" || (Number(t?.revisionNumber) > 0);
 export const typeLabel = (t) => (isRevision(t) ? `Rev${t.revisionNumber || 1}` : "New");
 export const taskHours = (t) => Math.round(((parseFloat(t?.draftingHours) || 0) + (parseFloat(t?.qcHours) || 0)) * 10) / 10;
+const personName = (c) => (c?.fullName || [c?.firstName, c?.lastName].filter(Boolean).join(" ") || c?.name || "").trim();
+/** Coordinator 1 only (one coordinator per task in the grid). Coordinator 2 has its own optional column. */
+export const coordinator1Of = (t) => {
+    const n = String(t?.coordinatorName || (t?.coordinatorId && typeof t.coordinatorId === "object" ? personName(t.coordinatorId) : "") || "").trim();
+    if (n) return [n];
+    // older rows with only the combined list and no coordinator 2: the single name is coordinator 1
+    const list = Array.isArray(t?.coordinatorsList) ? t.coordinatorsList.filter(Boolean).map(String) : [];
+    return list.length === 1 && !t?.coordinator2Name && !t?.coordinator2Id ? [list[0]] : [];
+};
+export const coordinator2Of = (t) => {
+    const n = String(t?.coordinator2Name || (t?.coordinator2Id && typeof t.coordinator2Id === "object" ? personName(t.coordinator2Id) : "") || "").trim();
+    return n ? [n] : [];
+};
 export const coordinatorsOf = (t) => {
     if (Array.isArray(t?.coordinatorsList) && t.coordinatorsList.length) return t.coordinatorsList.filter(Boolean).map(String);
     const names = [];
@@ -112,7 +125,8 @@ export const GANTT_COLUMNS = [
     { id: "dueDate", label: "Due Date", width: 88, min: 80, max: 180, filter: "date", align: "center", get: originalDue },
     { id: "revisedDueDate", label: "Revised Due Date", width: 126, min: 122, max: 180, filter: "date", align: "center", get: (t) => toDate(t.revisedDueDate) },
     { id: "leadTime", label: "Lead Time", width: 86, min: 80, max: 140, filter: "number", align: "center", get: leadTimeDays },
-    { id: "coordinator", label: "Coordinator", width: 140, min: 100, max: 320, filter: "values", multi: true, get: coordinatorsOf },
+    { id: "coordinator", label: "Coordinator 1", width: 140, min: 100, max: 320, filter: "values", multi: true, get: coordinator1Of },
+    { id: "coordinator2", label: "Coordinator 2", width: 140, min: 100, max: 320, filter: "values", multi: true, get: coordinator2Of, defaultHidden: true },
     { id: "hours", label: "Hours", width: 68, min: 60, max: 140, filter: "number", align: "center", get: taskHours },
     { id: "employee", label: "Employee", width: 170, min: 100, max: 360, filter: "values", multi: true, perPerson: true, get: (t) => (t.employee || []).map((e) => e?.name).filter(Boolean) },
     { id: "taskRole", label: "Task Role", width: 100, min: 90, max: 240, filter: "values", multi: true, perPerson: true, get: (t) => (t.employee || []).map((e) => e?.workType).filter(Boolean) },

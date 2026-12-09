@@ -24,7 +24,7 @@ import ColumnMenu from "./gantt/ColumnMenu";
 import {
     COLUMN_BY_ID, DEFAULT_HIDDEN, DEFAULT_PINNED, GANTT_PREF_DEFAULTS,
     applyFilters, buildHoursIndex, buildSections, clientOf, colWidth, compareTasks,
-    coordinatorsOf, dayCellPaint, dayKey, describeFilter, effectiveDue, empColor, empKeyOf, ganttToneKey, hasPersonFilter,
+    coordinator1Of, coordinator2Of, coordinatorsOf, dayCellPaint, dayKey, describeFilter, effectiveDue, empColor, empKeyOf, ganttToneKey, hasPersonFilter,
     isFilterActive, isOpenTask, isTaskIT, isTaskManagement, isTaskTraining, isWeekend, leadTimeDays, matchesTeams, mergeTasksById,
     moveColumn, nextSorts, normalizeOrder, NO_TEAM, orderTypesOf, originalDue, personMatches, roleAbbr, round1,
     taskHours, teamIdsOf, toDate, typeLabel, visibleDayIndexes,
@@ -66,8 +66,8 @@ export const GANTT_TONES = {
 export const ganttTone = ganttToneKey;
 
 const TEXT = "text-gray-900 dark:text-gray-100";
-const fmtDay = (d) => (d ? format(d, "dd MMM") : "");
-const fmtFull = (d) => (d ? format(d, "dd MMM yyyy") : "");
+const fmtDay = (d) => (d ? format(d, "MM/dd/yy") : "");
+const fmtFull = (d) => (d ? format(d, "MM/dd/yyyy") : "");
 
 const TaskGanttView = ({
     tasks = [],
@@ -100,7 +100,7 @@ const TaskGanttView = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }), [!!onDelete, !!onQuickClone, !!onViewHistory, !!onRowClick, canEditAll, canDeleteAll, canEditCompleted]);
     // ─── Per-user layout (saved on the account) ────────────────────────────────
-    const [prefs, setPrefs, { reset: resetPrefs, setAll: setAllPrefs }] = useUiPrefs("taskGantt", GANTT_PREF_DEFAULTS);
+    const [prefs, setPrefs, { reset: resetPrefs, setAll: setAllPrefs, loaded: loadedPrefs }] = useUiPrefs("taskGantt", GANTT_PREF_DEFAULTS);
     const period = ["day", "week", "month"].includes(prefs.period) ? prefs.period : "week";
     const density = prefs.density === "comfortable" ? "comfortable" : "compact";
     const rowH = ROW_H[density];
@@ -131,6 +131,12 @@ const TaskGanttView = ({
 
     const order = useMemo(() => normalizeOrder(prefs.order), [prefs.order]);
     const hidden = useMemo(() => new Set(prefs.hidden || []), [prefs.hidden]);
+    // Coordinator 2 is new and optional: hide it once for users with a saved layout (they can switch it on in Columns)
+    useEffect(() => {
+        if (!loadedPrefs || (prefs.seenCols || []).includes("coordinator2")) return;
+        setPrefs((p) => ({ ...p, hidden: [...new Set([...(p.hidden || []), "coordinator2"])], seenCols: [...(p.seenCols || []), "coordinator2"] }));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [loadedPrefs, prefs.seenCols]);
     const visibleIds = useMemo(() => order.filter((id) => !hidden.has(id)), [order, hidden]);
     const pinnedCount = Math.max(0, Math.min(Number.isFinite(prefs.pinned) ? prefs.pinned : DEFAULT_PINNED, visibleIds.length));
 
@@ -1077,7 +1083,11 @@ const GanttRow = React.memo(function GanttRow({ row, cols, days, dayKeys, rowH, 
                         if (v > 0) parts.push({ name: e?.name, color: empColor(e), value: v });
                     });
                 }
-                const paint = total > 0 ? (parts.length ? dayCellPaint(parts) : { kind: "multi", count: 0 }) : { kind: "empty" };
+                // Task lines always show the combined hours in a neutral box (no colour, even with one person);
+                // only the expanded person lines are filled with the employee's colour.
+                const paint = total > 0
+                    ? (isPerson && parts.length ? dayCellPaint(parts) : { kind: "multi", count: parts.length })
+                    : { kind: "empty" };
                 const filled = paint.kind === "single";
                 const over = total > 8 && (isPerson || filled);
                 const tip = [
@@ -1198,7 +1208,7 @@ function TaskCell({ id, task, onOpen, width = 170, photos = false }) {
     switch (id) {
         case "createdAt": {
             const d = toDate(task.createdAt);
-            return d ? <span className="tabular-nums" title={format(d, "dd MMM yyyy, HH:mm")}>{fmtDay(d)}</span> : <Dash />;
+            return d ? <span className="tabular-nums" title={format(d, "MM/dd/yyyy, HH:mm")}>{fmtDay(d)}</span> : <Dash />;
         }
         case "projectNumber": {
             const no = task.project?.projectNumber;
@@ -1262,7 +1272,7 @@ function TaskCell({ id, task, onOpen, width = 170, photos = false }) {
             if (!d) return <Dash />;
             const hist = Array.isArray(task.dueDateHistory) ? task.dueDateHistory : [];
             const title = hist.length
-                ? hist.map((h) => `${fmtDay(toDate(h.from)) || "—"} → ${fmtDay(toDate(h.to)) || "—"} · ${h.byName || ""}${h.at ? ` · ${format(new Date(h.at), "dd MMM")}` : ""}${h.reason ? ` · ${h.reason}` : ""}`).join("\n")
+                ? hist.map((h) => `${fmtDay(toDate(h.from)) || "—"} → ${fmtDay(toDate(h.to)) || "—"} · ${h.byName || ""}${h.at ? ` · ${format(new Date(h.at), "MM/dd/yy")}` : ""}${h.reason ? ` · ${h.reason}` : ""}`).join("\n")
                 : `Revised due ${fmtFull(d)}`;
             return <span className="tabular-nums" title={title}>{fmtDay(d)}</span>;
         }
@@ -1270,8 +1280,9 @@ function TaskCell({ id, task, onOpen, width = 170, photos = false }) {
             const n = leadTimeDays(task);
             return n === null ? <Dash /> : <span className="tabular-nums" title="Working days (Mon–Sat) from assigned date to the current due date">{n}d</span>;
         }
-        case "coordinator": {
-            const c = coordinatorsOf(task);
+        case "coordinator":
+        case "coordinator2": {
+            const c = id === "coordinator" ? coordinator1Of(task) : coordinator2Of(task);
             return c.length ? <span title={c.join(", ")}>{c.join(", ")}</span> : <Dash />;
         }
         case "hours":

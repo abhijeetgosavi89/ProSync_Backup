@@ -128,6 +128,7 @@ export const TASK_FIELD_LABELS: Record<string, string> = {
     draftingStatus: 'Status',
     priority: 'Priority',
     dueDateByClient: 'Client Due Date',
+    revisedDueDate: 'Revised Due Date',
     taskDeliveryDate: 'Delivery Date',
     difficultyLevel: 'Difficulty',
     qCStatus: 'QC Status',

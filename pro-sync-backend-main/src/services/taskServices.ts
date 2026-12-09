@@ -1,4 +1,4 @@
-import { applyDueDateRevision, effectiveDue } from "./task/revisedDue";
+import { applyDueDateEdit, effectiveDue } from "./task/revisedDue";
 import mongoose, { type PipelineStage } from "mongoose";
 import { errorPeriodDate, employeeErrorsInRange, errorPeriodTaskFilter } from "./quality/errorPeriod";
 import Employee from "../models/employeeModel/employee.model";
@@ -494,8 +494,8 @@ export const editTask = async (taskId: string, taskData: any, user?: any) => {
       modifiedAt: new Date(),
     };
 
-    // Deadline changes after creation are kept as a revision; the original due date never moves.
-    applyDueDateRevision(previousTask, updates, user);
+    // Due Date is freely editable (history only); Revised Due Date changes only when asked or when QuickBase moves it.
+    applyDueDateEdit(previousTask, updates, user);
 
     // If marked as completed/delivered and doesn't explicitly have a delivery date, lock it in so subsequent edits don't bump it!
     const isNowCompleted = updates.draftingStatus === "Completed" || updates.draftingStatus === "Delivered" || updates.isTaskDelivered === true;

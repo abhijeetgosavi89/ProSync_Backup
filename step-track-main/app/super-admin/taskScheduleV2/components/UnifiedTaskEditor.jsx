@@ -190,8 +190,7 @@ export default function UnifiedTaskEditor({
         revisedDueDate: null,
         dueDateHistory: [],
         dueReason: "",
-        dueCorrection: false,
-        dueReset: false,
+        revisedEdited: false, // true once the user touches Revised Due Date (only then is it sent)
         deliveryDate: null,
         completedAt: null,
         orderType: new Set([]),
@@ -791,8 +790,8 @@ export default function UnifiedTaskEditor({
                 }
             }
 
-            // Show the CURRENT deadline (revised if any); the original is kept separately.
-            const dueDateValue = data.revisedDueDate || data.dueDateByClient || data.dueDate;
+            // Due Date is the task's own due date. Revised Due Date is separate (set by QuickBase or by a user).
+            const dueDateValue = data.dueDateByClient || data.dueDate;
             const deliveryDateValue = data.taskDeliveryDate || data.deliveryDate;
 
             const initialState = {
@@ -807,8 +806,7 @@ export default function UnifiedTaskEditor({
                 revisedDueDate: isClone ? null : (data.revisedDueDate ? new Date(data.revisedDueDate) : null),
                 dueDateHistory: isClone ? [] : (Array.isArray(data.dueDateHistory) ? data.dueDateHistory : []),
                 dueReason: "",
-                dueCorrection: false,
-                dueReset: false,
+                revisedEdited: false,
                 deliveryDate: isClone ? null : (deliveryDateValue ? new Date(deliveryDateValue) : null),
                 completedAt: isClone ? null : (data.completedAt ? new Date(data.completedAt) : null),
 
@@ -1510,8 +1508,11 @@ export default function UnifiedTaskEditor({
                 // Revision metadata - only meaningful when editing an existing task.
                 ...(For === "edit" && !isClonedMode ? {
                     ...(taskData.dueReason?.trim() ? { dueDateRevisionReason: taskData.dueReason.trim() } : {}),
-                    ...(taskData.dueCorrection ? { dueDateCorrection: true } : {}),
-                    ...(taskData.dueReset ? { dueDateReset: true } : {}),
+                    // Revised Due Date is only sent when the user changed it here (an untouched value can never overwrite QuickBase's)
+                    ...(taskData.revisedEdited ? {
+                        revisedDueDateEdit: true,
+                        revisedDueDate: taskData.revisedDueDate ? format(taskData.revisedDueDate, "yyyy-MM-dd") : null,
+                    } : {}),
                 } : {}),
                 taskDeliveryDate: taskData.deliveryDate
                     ? format(taskData.deliveryDate, "yyyy-MM-dd")
@@ -2121,14 +2122,14 @@ export default function UnifiedTaskEditor({
                                                             mode="single"
                                                             selected={taskData.dueDate}
                                                             onSelect={(date) => {
-                                                                setTaskData(prev => ({ ...prev, dueDate: date, dueReset: false }));
+                                                                setTaskData(prev => ({ ...prev, dueDate: date }));
                                                                 setHasUnsavedChanges(true);
                                                             }}
                                                             initialFocus
                                                         />
                                                     </PopoverContent>
                                                 </Popover>
-                                                {For === "edit" && !isClonedMode && taskData.originalDueDate && (
+                                                {For === "edit" && !isClonedMode && (
                                                     <DueRevisionNote taskData={taskData} setTaskData={setTaskData} onChange={() => setHasUnsavedChanges(true)} />
                                                 )}
                                             </div>
@@ -3378,56 +3379,65 @@ export default function UnifiedTaskEditor({
 }
 
 
-/** Under the Due Date picker when editing: original date, revised badge, reset, reason, correction. */
+/**
+ * Under the Due Date picker when editing. Due Date is edited above like any field (changes are only logged in the task history).
+ * Revised Due Date is separate and optional: set by QuickBase, or here by a user. When set, it is the date used for
+ * overdue / lead-time logic; the Due Date itself is never touched by it.
+ */
 function DueRevisionNote({ taskData, setTaskData, onChange }) {
     const day = (d) => (d ? format(new Date(d), "yyyy-MM-dd") : "");
-    const current = taskData.revisedDueDate || taskData.originalDueDate;
-    const changed = !!taskData.dueDate && day(taskData.dueDate) !== day(current) && day(taskData.dueDate) !== day(taskData.originalDueDate);
-    const lastChange = (taskData.dueDateHistory || []).slice(-1)[0];
-    const showRevised = taskData.revisedDueDate && !taskData.dueReset;
+    const history = (taskData.dueDateHistory || []).slice(-3).reverse();
+    const kindLabel = { edit: "Due date changed", revision: "Revised date set", reset: "Revised date cleared", correction: "Due date corrected" };
+    const dueChanged = !!taskData.dueDate && !!taskData.originalDueDate && day(taskData.dueDate) !== day(taskData.originalDueDate);
+    const showReason = dueChanged || taskData.revisedEdited;
     return (
         <div className="space-y-1.5 text-[11px]">
-            <div className="flex items-center gap-1.5 flex-wrap text-muted-foreground">
-                <span>Original: <strong className="text-foreground">{format(new Date(taskData.originalDueDate), "dd MMM yyyy")}</strong></span>
-                {showRevised && (
-                    <span
-                        className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-semibold"
-                        title={lastChange ? `Last change by ${lastChange.byName || "-"}${lastChange.reason ? ` - ${lastChange.reason}` : ""}` : undefined}
-                    >
-                        Revised {format(new Date(taskData.revisedDueDate), "dd MMM")}
-                    </span>
-                )}
-                {showRevised && (
-                    <button
-                        type="button"
-                        className="text-blue-600 hover:underline font-medium"
-                        onClick={() => {
-                            setTaskData((prev) => ({ ...prev, dueDate: new Date(prev.originalDueDate), dueReset: true, dueCorrection: false }));
-                            onChange();
-                        }}
-                    >
-                        Reset to original
+            <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-muted-foreground">Revised Due Date <span className="font-normal">(optional)</span></span>
+                <Popover>
+                    <PopoverTrigger asChild>
+                        <button type="button" className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-1 font-semibold", taskData.revisedDueDate ? "border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300" : "border-input text-muted-foreground hover:bg-muted")}>
+                            <CalendarIcon className="h-3 w-3" />
+                            {taskData.revisedDueDate ? format(new Date(taskData.revisedDueDate), "dd MMM yyyy") : "Not set"}
+                        </button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                            mode="single"
+                            selected={taskData.revisedDueDate ? new Date(taskData.revisedDueDate) : undefined}
+                            onSelect={(date) => {
+                                if (!date) return;
+                                setTaskData((prev) => ({ ...prev, revisedDueDate: date, revisedEdited: true }));
+                                onChange();
+                            }}
+                            initialFocus
+                        />
+                    </PopoverContent>
+                </Popover>
+                {taskData.revisedDueDate && (
+                    <button type="button" className="text-blue-600 hover:underline font-medium"
+                        onClick={() => { setTaskData((prev) => ({ ...prev, revisedDueDate: null, revisedEdited: true })); onChange(); }}>
+                        Clear
                     </button>
                 )}
-                {taskData.dueReset && <span className="text-blue-600 font-medium">Will reset to original on save</span>}
+                {taskData.revisedDueDate && <span className="text-muted-foreground">used for overdue and lead time</span>}
             </div>
-            {changed && (
-                <div className="space-y-1.5 rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/20 p-2">
-                    <input
-                        value={taskData.dueReason}
-                        onChange={(e) => { const v = e.target.value; setTaskData((prev) => ({ ...prev, dueReason: v })); onChange(); }}
-                        placeholder="Reason for revision (optional)"
-                        className="w-full h-8 px-2 rounded-md border border-input bg-background text-xs"
-                        maxLength={300}
-                    />
-                    <label className="flex items-center gap-1.5 cursor-pointer select-none text-muted-foreground">
-                        <input
-                            type="checkbox"
-                            checked={taskData.dueCorrection}
-                            onChange={(e) => { const v = e.target.checked; setTaskData((prev) => ({ ...prev, dueCorrection: v })); onChange(); }}
-                        />
-                        Correct the original date instead (typo, not a revision)
-                    </label>
+            {showReason && (
+                <input
+                    value={taskData.dueReason}
+                    onChange={(e) => { const v = e.target.value; setTaskData((prev) => ({ ...prev, dueReason: v })); onChange(); }}
+                    placeholder="Reason for the date change (optional, kept in the task history)"
+                    className="w-full h-8 px-2 rounded-md border border-input bg-background text-xs"
+                    maxLength={300}
+                />
+            )}
+            {history.length > 0 && (
+                <div className="text-muted-foreground">
+                    {history.map((h, i) => (
+                        <div key={i} className="truncate" title={h.reason || ""}>
+                            {kindLabel[h.kind] || "Date changed"}: {h.from ? format(new Date(h.from), "dd MMM") : "-"} → {h.to ? format(new Date(h.to), "dd MMM yyyy") : "-"} · {h.byName || "-"} · {h.at ? format(new Date(h.at), "dd MMM") : ""}
+                        </div>
+                    ))}
                 </div>
             )}
         </div>

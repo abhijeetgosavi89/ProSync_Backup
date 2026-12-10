@@ -9,7 +9,7 @@ import { personName, usePhotoOf } from "@/app/hooks/usePeoplePhotos";
  * transparent background), or their initials when there is no photo.
  *
  *   <PersonAvatar person={emp} size={24} ring />
- *   <PersonChip person={emp} />          // avatar + name on the person's colour
+ *   <PersonChip person={emp} />          // coloured avatar circle + name on a neutral surface
  */
 const PALETTE = ["#2563EB", "#059669", "#D97706", "#DC2626", "#7C3AED", "#0891B2", "#DB2777", "#65A30D", "#EA580C", "#4F46E5"];
 
@@ -64,16 +64,20 @@ export default function PersonAvatar({ person, size = 24, ring = false, classNam
     );
 }
 
-/** Avatar + full name on the person's colour (used on per-person rows). */
+/** Coloured avatar circle + full name on a clean neutral surface (light & dark theme). */
 export function PersonChip({ person, size = 20, className, maxWidth = 160, photo = true }) {
-    const bg = personColor(person);
     return (
         <span
-            className={cn("inline-flex items-center gap-1.5 rounded-full pr-2 text-[11.5px] font-semibold min-w-0 align-middle", className)}
-            style={{ background: bg, color: textOnColor(bg), height: size + 2, maxWidth, paddingLeft: 1 }}
+            className={cn(
+                "inline-flex items-center gap-1.5 rounded-full pr-2.5 text-[11.5px] font-medium min-w-0 align-middle",
+                "bg-white/90 text-slate-800 border border-slate-200/90 shadow-2xs",
+                "dark:bg-gray-800/90 dark:text-slate-100 dark:border-gray-700/90",
+                className
+            )}
+            style={{ height: size + 4, maxWidth, paddingLeft: 2 }}
             title={personName(person)}
         >
-            <PersonAvatar person={person} size={size} title="" photo={photo} className="ring-1 ring-white/60" />
+            <PersonAvatar person={person} size={size} title="" photo={photo} className="ring-1 ring-black/5 dark:ring-white/10" />
             <span className="truncate">{personName(person) || "Employee"}</span>
         </span>
     );

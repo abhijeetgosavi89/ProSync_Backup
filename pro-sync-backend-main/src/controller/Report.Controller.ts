@@ -1735,7 +1735,7 @@ class ReportController {
                           {
                             $and: [
                               { $eq: ["$isTaskDelivered", false] },
-                              { $lt: ["$dueDateByClient", new Date()] },
+                              { $lt: [{ $ifNull: ["$revisedDueDate", "$dueDateByClient"] }, new Date()] },
                             ],
                           },
                           1,

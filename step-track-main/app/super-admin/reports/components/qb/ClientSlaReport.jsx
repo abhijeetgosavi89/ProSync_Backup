@@ -23,7 +23,7 @@ const groupColumns = (label) => [
     { key: "key", label },
     { key: "completed", label: "Done", align: "right" },
     { key: "onTimePct", label: "On time", align: "right", render: (g) => pct(g.onTimePct) },
-    { key: "onTimeRevisedPct", label: "On time (revised)", align: "right", render: (g) => pct(g.onTimeRevisedPct) },
+    { key: "onTimeRevisedPct", label: "On time (vs End Date)", align: "right", render: (g) => pct(g.onTimeRevisedPct) },
     { key: "medianTurnaround", label: "Median days", align: "right", render: (g) => g.medianTurnaround ?? "—" },
     { key: "p90Turnaround", label: "P90 days", align: "right", render: (g) => g.p90Turnaround ?? "—" },
     { key: "correctionsRate", label: "Corrections / task", align: "right", render: (g) => g.correctionsRate ?? "—" },
@@ -64,11 +64,11 @@ export default function ClientSlaReport() {
         const s = data.summary;
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{
             From: data.range.from, To: data.range.to, Completed: s.completed, Originals: s.originals, Revisions: s.revisions,
-            "On time %": s.onTimePct, "On time (revised) %": s.onTimeRevisedPct, "Median turnaround days": s.medianTurnaround,
+            "On time %": s.onTimePct, "On time (vs End Date) %": s.onTimeRevisedPct, "Median turnaround days": s.medianTurnaround,
             "P90 turnaround days": s.p90Turnaround, "Corrections per task": s.correctionsRate, "First time right %": s.firstTimeRightPct,
         }]), "Summary");
         const g = (list, label) => (list || []).map((x) => ({
-            [label]: x.key, Done: x.completed, "On time %": x.onTimePct, "On time (revised) %": x.onTimeRevisedPct,
+            [label]: x.key, Done: x.completed, "On time %": x.onTimePct, "On time (vs End Date) %": x.onTimeRevisedPct,
             "Median days": x.medianTurnaround, "P90 days": x.p90Turnaround, "Corrections per task": x.correctionsRate, "First time right %": x.firstTimeRightPct,
         }));
         for (const [k, label] of GROUPS) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(g(data[k], label)), label);
@@ -79,7 +79,7 @@ export default function ClientSlaReport() {
             "QB created": r.qbCreated ? String(r.qbCreated).slice(0, 10) : "", Completed: r.completedAt ? String(r.completedAt).slice(0, 10) : "",
             "Due (original)": r.originalDue ? String(r.originalDue).slice(0, 10) : "", "Due (current)": r.effectiveDue ? String(r.effectiveDue).slice(0, 10) : "",
             "On time": r.onTimeOriginal === null ? "" : r.onTimeOriginal ? "Yes" : "No",
-            "On time (revised)": r.onTimeRevised === null ? "" : r.onTimeRevised ? "Yes" : "No",
+            "On time (vs End Date)": r.onTimeRevised === null ? "" : r.onTimeRevised ? "Yes" : "No",
             "Days late": r.lateDays ?? "", "Turnaround days": r.turnaroundDays ?? "",
         }))), "Tasks");
         XLSX.writeFile(wb, `Client_SLA_${data.range.from}_${data.range.to}.xlsx`);
@@ -91,7 +91,7 @@ export default function ClientSlaReport() {
             <div>
                 <h2 className="text-lg font-bold">Client SLA (Thermal)</h2>
                 <p className="text-sm text-gray-500">
-                    Completed tasks linked to QuickBase: delivered on or before the due date (original and revised), turnaround from
+                    Completed tasks linked to QuickBase: delivered on or before the due date (client Due Date, and the ProSync End Date where set), turnaround from
                     QuickBase request to completion, corrections per task and first-time-right. Days are IST calendar days.
                 </p>
             </div>
@@ -102,7 +102,7 @@ export default function ClientSlaReport() {
                 <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
                     <Stat label="Completed" value={s.completed} sub={`${s.originals} new · ${s.revisions} revisions`} />
                     <Stat label="On time (original due)" value={pct(s.onTimePct)} tone={tone(s.onTimePct)} sub={`${s.withDue} with a due date`} />
-                    <Stat label="On time (revised due)" value={pct(s.onTimeRevisedPct)} tone={tone(s.onTimeRevisedPct)} />
+                    <Stat label="On time (vs ProSync End Date)" value={pct(s.onTimeRevisedPct)} tone={tone(s.onTimeRevisedPct)} />
                     <Stat label="Turnaround" value={s.medianTurnaround !== null ? `${s.medianTurnaround} d` : "—"} sub={`90% within ${s.p90Turnaround ?? "—"} d`} tone="blue" />
                     <Stat label="Corrections per task" value={s.correctionsRate ?? "—"} tone={s.correctionsRate > 0.3 ? "red" : "green"} />
                     <Stat label="First time right" value={pct(s.firstTimeRightPct)} tone={tone(s.firstTimeRightPct, 85, 70)} />

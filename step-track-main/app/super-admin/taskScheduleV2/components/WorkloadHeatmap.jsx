@@ -101,17 +101,17 @@ export default function WorkloadHeatmap({ tasks = [], dateRange = 7 }) {
             });
         });
 
-        return { employees, dates, maxHours: Math.max(maxHours, 8) }; // Minimum scale of 8h
+        return { employees, dates, maxHours: Math.max(maxHours, 9) }; // Minimum scale of 9h
     }, [tasks, dateRange]);
 
     // Color Scale Function
     const getCellColor = (hours) => {
         if (hours === 0) return "bg-secondary/30"; // Empty
         if (hours <= 2) return "bg-emerald-200 dark:bg-emerald-900/60";
-        if (hours <= 4) return "bg-emerald-300 dark:bg-emerald-800/80";
-        if (hours <= 6) return "bg-emerald-400 dark:bg-emerald-600";
-        if (hours <= 8) return "bg-emerald-500 dark:bg-emerald-500"; // Optimal
-        if (hours <= 10) return "bg-yellow-400 dark:bg-yellow-500"; // Warning
+        if (hours <= 4.5) return "bg-emerald-300 dark:bg-emerald-800/80";
+        if (hours <= 7) return "bg-emerald-400 dark:bg-emerald-600";
+        if (hours <= 9) return "bg-emerald-500 dark:bg-emerald-500"; // Optimal (9h workday)
+        if (hours <= 11) return "bg-yellow-400 dark:bg-yellow-500"; // Warning
         return "bg-red-500 dark:bg-red-600"; // Overload
     };
 
@@ -151,10 +151,10 @@ export default function WorkloadHeatmap({ tasks = [], dateRange = 7 }) {
                     {/* Legend */}
                     <div className="flex items-center gap-2 text-[10px] bg-background/50 p-1.5 rounded-md border border-border/50">
                         <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-[2px] bg-secondary/30"></div><span className="text-muted-foreground">0h</span></div>
-                        <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-[2px] bg-emerald-300"></div><span className="text-muted-foreground">1-4h</span></div>
-                        <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-[2px] bg-emerald-500"></div><span className="text-muted-foreground">4-8h</span></div>
-                        <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-[2px] bg-yellow-400"></div><span className="text-muted-foreground">8-10h</span></div>
-                        <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-[2px] bg-red-500"></div><span className="text-muted-foreground">&gt;10h</span></div>
+                        <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-[2px] bg-emerald-300"></div><span className="text-muted-foreground">1-4.5h</span></div>
+                        <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-[2px] bg-emerald-500"></div><span className="text-muted-foreground">4.5-9h</span></div>
+                        <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-[2px] bg-yellow-400"></div><span className="text-muted-foreground">9-11h</span></div>
+                        <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-[2px] bg-red-500"></div><span className="text-muted-foreground">&gt;11h</span></div>
                     </div>
                 </div>
             </CardHeader>
@@ -222,7 +222,7 @@ export default function WorkloadHeatmap({ tasks = [], dateRange = 7 }) {
                                                             <div className="mt-1 pt-1 border-t border-border flex items-center gap-2">
                                                                 <span className={cn(
                                                                     "w-1.5 h-1.5 rounded-full",
-                                                                    hours > 8 ? "bg-red-500" : "bg-emerald-500"
+                                                                    hours > 9 ? "bg-red-500" : "bg-emerald-500"
                                                                 )}></span>
                                                                 <span className="font-bold">{hours.toFixed(1)} Hours</span>
                                                             </div>

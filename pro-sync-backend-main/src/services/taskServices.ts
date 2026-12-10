@@ -36,7 +36,7 @@ export const createTask = async (taskData: any, createdByUser?: any) => {
     if (taskData?.draftingStatus === "Completed") {
       const { clientReviewFlag } = await import("./taskReview/taskReviewService");
       const flag = await clientReviewFlag(taskData);
-      // Only mandatory clients restrict completion (form + QC / Task Leader / Super Admin); optional/off don't.
+      // Only mandatory clients restrict completion (form + QC / Task Leader / Admin / Super Admin); optional/off don't.
       if (flag.mode === "mandatory") {
         return `${flag.clientName || "This client"} requires the Task Review Form. Create the task first, then mark it Completed from Edit Task.`;
       }
@@ -420,7 +420,7 @@ export const editTask = async (taskId: string, taskData: any, user?: any) => {
       console.log(`🔓 [editTask] Authorized user editing completed task ${taskId}`);
     }
 
-    // 📋 Task Review Form gate — only QC / Task Leader (or Super Admin) may mark a task
+    // 📋 Task Review Form gate — only QC / Task Leader, Admin, or Super Admin may mark a task
     // Completed, and for clients with the form enabled it must be submitted with the request.
     // Validated BEFORE any write (work logs included) so a rejected completion changes nothing.
     const reviewInput = taskData.reviewForm;
@@ -899,11 +899,29 @@ export const getAllTasks = async (page: number = 1, limit: number = 100, search:
             $cond: {
               if: { $ifNull: ["$coordinatorDetails", false] },
               then: {
-                $concat: [
-                  { $ifNull: ["$coordinatorDetails.firstName", ""] },
-                  " ",
-                  { $ifNull: ["$coordinatorDetails.lastName", ""] },
-                ],
+                $let: {
+                  vars: {
+                    fn: { $trim: { input: { $ifNull: ["$coordinatorDetails.fullName", ""] } } },
+                    fl: {
+                      $trim: {
+                        input: {
+                          $concat: [
+                            { $ifNull: ["$coordinatorDetails.firstName", ""] },
+                            " ",
+                            { $ifNull: ["$coordinatorDetails.lastName", ""] },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                  in: {
+                    $cond: [
+                      { $ne: ["$$fn", ""] },
+                      "$$fn",
+                      { $cond: [{ $ne: ["$$fl", ""] }, "$$fl", null] },
+                    ],
+                  },
+                },
               },
               else: null,
             },
@@ -912,11 +930,29 @@ export const getAllTasks = async (page: number = 1, limit: number = 100, search:
             $cond: {
               if: { $ifNull: ["$coordinator2Details", false] },
               then: {
-                $concat: [
-                  { $ifNull: ["$coordinator2Details.firstName", ""] },
-                  " ",
-                  { $ifNull: ["$coordinator2Details.lastName", ""] },
-                ],
+                $let: {
+                  vars: {
+                    fn: { $trim: { input: { $ifNull: ["$coordinator2Details.fullName", ""] } } },
+                    fl: {
+                      $trim: {
+                        input: {
+                          $concat: [
+                            { $ifNull: ["$coordinator2Details.firstName", ""] },
+                            " ",
+                            { $ifNull: ["$coordinator2Details.lastName", ""] },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                  in: {
+                    $cond: [
+                      { $ne: ["$$fn", ""] },
+                      "$$fn",
+                      { $cond: [{ $ne: ["$$fl", ""] }, "$$fl", null] },
+                    ],
+                  },
+                },
               },
               else: null,
             },
@@ -1417,17 +1453,17 @@ export const getCompletedTask = async (
       const coordinator = task.coordinatorId;
       const coordinator2 = task.coordinator2Id;
 
-      const coordinatorName = coordinator
-        ? `${coordinator.firstName || ""} ${coordinator.lastName || ""}`.trim()
-        : null;
-      const coordinator2Name = coordinator2
-        ? `${coordinator2.firstName || ""} ${coordinator2.lastName || ""}`.trim()
-        : null;
+      const coordNameOf = (c: any) => {
+        if (!c) return null;
+        const fn = String(c.fullName || "").trim();
+        if (fn) return fn;
+        const fl = `${c.firstName || ""} ${c.lastName || ""}`.trim();
+        return fl || null;
+      };
+      const coordinatorName = coordNameOf(coordinator);
+      const coordinator2Name = coordNameOf(coordinator2);
 
-      const coordinatorsList = [
-        coordinator?.fullName || coordinator?.firstName,
-        coordinator2?.fullName || coordinator2?.firstName,
-      ].filter(Boolean);
+      const coordinatorsList = [coordinatorName, coordinator2Name].filter(Boolean);
 
       return {
         ...task,
@@ -2360,10 +2396,10 @@ export const getUserRecentTasks = async (userId: string, limit: number = 5) => {
         // Resolve Coordinator details
         const coordinator1 = task.coordinatorId as any;
         const coordinator2 = task.coordinator2Id as any;
-        const coordinator1Name = coordinator1 ? (coordinator1.fullName || `${coordinator1.firstName || ''} ${coordinator1.lastName || ''}`.trim()) : null;
-        const coordinator2Name = coordinator2 ? (coordinator2.fullName || `${coordinator2.firstName || ''} ${coordinator2.lastName || ''}`.trim()) : null;
+        const coordinator1Name = coordinator1 ? (String(coordinator1.fullName || '').trim() || `${coordinator1.firstName || ''} ${coordinator1.lastName || ''}`.trim() || null) : null;
+        const coordinator2Name = coordinator2 ? (String(coordinator2.fullName || '').trim() || `${coordinator2.firstName || ''} ${coordinator2.lastName || ''}`.trim() || null) : null;
         const coordinatorsList = [coordinator1Name, coordinator2Name].filter(Boolean);
-        const coordinatorName = coordinator1Name || coordinator2Name || null;
+        const coordinatorName = coordinator1Name || null;
 
         return {
           _id: task._id,

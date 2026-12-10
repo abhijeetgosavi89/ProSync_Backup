@@ -36,10 +36,19 @@ export const editCoordinator = async (req: Request, res: Response) => {
     const { id } = req.params;
     const { fullName, client, updatedBy } = req.body;
 
+    const nameUpdate: Record<string, any> = {};
+    if (fullName && String(fullName).trim()) {
+      const clean = String(fullName).trim();
+      const parts = clean.split(/\s+/);
+      nameUpdate.fullName = clean;
+      nameUpdate.firstName = parts[0] || clean;
+      nameUpdate.lastName = parts.slice(1).join(" ");
+    }
+
     const coordinator = await Coordinator.findByIdAndUpdate(
       id,
       {
-        ...(fullName && { fullName }),
+        ...nameUpdate,
         ...(client && { client }),
         updatedBy: updatedBy,
         updatedAt: Date.now(),

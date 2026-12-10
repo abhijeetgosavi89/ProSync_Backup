@@ -1,3 +1,5 @@
+import { coordinatorDisplayName } from "../quickbase/plan";
+
 /**
  * QuickBase reports — pure calculations (unit tested in scripts/tests/qbReports.test.ts).
  *
@@ -110,7 +112,7 @@ export function estimateRow(t: any): EstimateRow {
         scope: String(t?.qb?.scope || ""),
         scopeKey: scopeKeyword(t?.qb?.scope),
         orderType: String((t?.orderType || [])[0] || "Not set"),
-        coordinator: String(t?.qb?.coordinator || "Not set"),
+        coordinator: coordinatorDisplayName(t?.qb?.coordinator) || "Not set",
         branch: String(t?.qb?.branch || "Not set"),
         status: String(t?.draftingStatus || ""),
         completedAt: t?.completedAt || null,
@@ -236,7 +238,7 @@ export function slaRow(t: any, qbCreated?: any): SlaRow {
         projectNumber: String(t?.project?.projectNumber || ""),
         projectName: String(t?.project?.projectName || ""),
         taskType: String(t?.qb?.taskType || "Not set"),
-        coordinator: String(t?.qb?.coordinator || "Not set"),
+        coordinator: coordinatorDisplayName(t?.qb?.coordinator) || "Not set",
         branch: String(t?.qb?.branch || "Not set"),
         qbCreated: qbCreated || null,
         assignedDate: t?.assignedDate || null,

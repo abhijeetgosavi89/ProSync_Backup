@@ -19,7 +19,7 @@ import { validateReviewForm, toPayload, emptyForm, fromSaved, draftKey, scrollTo
  *   optional:  the same tab, but saving without it is allowed (the user is asked once;
  *              a form that IS submitted must still be complete).
  *   off:       no tab (status "not-required").
- *   Only QC / Task Leader / Super Admin can fill the form. For an optional client,
+ *   Only QC / Task Leader / Admin / Super Admin can fill the form. For an optional client,
  *   anyone else completes without it ("not-required"); for a mandatory one they can't complete ("forbidden").
  * view mode (task already Completed): the submitted form, read-only.
  * The server enforces the same rules (PUT /task).
@@ -220,7 +220,7 @@ export function ReviewPanel({ review, onBack }) {
         return (
             <Notice
                 icon={ShieldCheck}
-                title="Only QC / Task Leader or a Super Admin can complete this task"
+                title="Only QC / Task Leader, an Admin, or a Super Admin can complete this task"
                 text="Your role on this task doesn't allow marking it Completed. Ask the task's QC member or Task Leader (including QC + Record Owner / Record Owner + Task Leader profiles) to complete it."
             />
         );
@@ -357,7 +357,7 @@ export function ReviewStatusBanner({ review }) {
                             : "Task Review Form required"}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                        {review.status === "forbidden" ? "Only QC / Task Leader or a Super Admin can mark it Completed."
+                        {review.status === "forbidden" ? "Only QC / Task Leader, an Admin, or a Super Admin can mark it Completed."
                             : review.status === "loading" ? "Loading…"
                             : done ? "Next: make sure errors are verified, then save."
                             : optional ? "Fill it in if you can, or skip it when you save."

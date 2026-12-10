@@ -58,6 +58,7 @@ import {
 } from "@/components/ui/popover";
 import { useTeams } from "@/hooks/useTeams";
 import { useLinkedProjects } from "@/app/hooks/useLinkedProjects";
+import { coordinatorSlotInfo, materialsOf } from "./gantt/ganttTable";
 
 import {
     ChevronDown,
@@ -84,6 +85,7 @@ import {
     MessageCircle,
     Copy,
     Tag,
+    AlertTriangle,
 } from "lucide-react";
 import { format, differenceInCalendarDays, startOfDay, parseISO, isAfter, isValid } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -293,7 +295,7 @@ const TaskDataTable = ({
             // Quick filter from parent (card clicks)
             // Backend now handles all quickFilter queries for active tasks when apiPagination is enabled.
             if (!apiPagination && quickFilter !== "all") {
-                const dueDate = task.dueDateByClient || task.dueDate;
+                const dueDate = (task.revisedDueDate || task.dueDateByClient) || task.dueDate;
                 const daysLeft = dueDate ? differenceInCalendarDays(new Date(dueDate), now) : null;
 
                 switch (quickFilter) {
@@ -608,8 +610,8 @@ const TaskDataTable = ({
                 ),
                 sortingFn: (rowA, rowB) => {
                     // Sort by Due Date, then Assigned Date
-                    const dateA = rowA.original.dueDateByClient || rowA.original.dueDate || rowA.original.assignedDate || 0;
-                    const dateB = rowB.original.dueDateByClient || rowB.original.dueDate || rowB.original.assignedDate || 0;
+                    const dateA = (rowA.original.revisedDueDate || rowA.original.dueDateByClient) || rowA.original.dueDate || rowA.original.assignedDate || 0;
+                    const dateB = (rowB.original.revisedDueDate || rowB.original.dueDateByClient) || rowB.original.dueDate || rowB.original.assignedDate || 0;
                     return new Date(dateA) - new Date(dateB);
                 },
                 cell: ({ row }) => {
@@ -619,7 +621,7 @@ const TaskDataTable = ({
                     // If no client due date, use this as the effective due date for display
                     const isCompleted = status === "Completed" || status === "Delivered";
 
-                    let effectiveDueDate = row.original.dueDateByClient ? new Date(row.original.dueDateByClient) : row.original.dueDate ? new Date(row.original.dueDate) : null;
+                    let effectiveDueDate = (row.original.revisedDueDate || row.original.dueDateByClient) ? new Date((row.original.revisedDueDate || row.original.dueDateByClient)) : row.original.dueDate ? new Date(row.original.dueDate) : null;
                     if (effectiveDueDate && !isValid(effectiveDueDate)) effectiveDueDate = null;
 
                     const completedDateRaw = row.original.completedAt || row.original.updatedAt;
@@ -902,20 +904,70 @@ const TaskDataTable = ({
                     </Button>
                 ),
                 sortingFn: (rowA, rowB) => {
-                    const nameA = (rowA.original.coordinatorsList?.[0] || "").toLowerCase();
-                    const nameB = (rowB.original.coordinatorsList?.[0] || "").toLowerCase();
+                    const nameA = (coordinatorSlotInfo(rowA.original, 1).name || coordinatorSlotInfo(rowA.original, 2).name || "").toLowerCase();
+                    const nameB = (coordinatorSlotInfo(rowB.original, 1).name || coordinatorSlotInfo(rowB.original, 2).name || "").toLowerCase();
                     return nameA.localeCompare(nameB);
                 },
                 cell: ({ row }) => {
-                    const coordinators = row.original.coordinatorsList || [];
-                    if (coordinators.length === 0) return <span className="text-xs text-muted-foreground">-</span>;
+                    const c1 = coordinatorSlotInfo(row.original, 1);
+                    const c2 = coordinatorSlotInfo(row.original, 2);
+                    const items = [c1, c2].filter((c) => c.name);
+                    if (items.length === 0) return <span className="text-xs text-muted-foreground">-</span>;
                     return (
-                        <div className="flex flex-col gap-1 text-xs">
-                            {coordinators.map((name, i) => (
-                                <span key={i} className="text-gray-700 dark:text-gray-300 font-medium">
-                                    {name}
+                        <div className="flex flex-col gap-1 text-xs items-center">
+                            {items.map((c, i) => (
+                                <span
+                                    key={i}
+                                    className={cn(
+                                        "inline-flex items-center gap-1 font-medium",
+                                        c.missing ? "text-amber-700 dark:text-amber-300" : "text-gray-700 dark:text-gray-300"
+                                    )}
+                                    title={c.missing ? `${c.name} is not added in ProSync yet — please add this coordinator in Client → Coordinator` : c.name}
+                                >
+                                    {c.missing && <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />}
+                                    <span>{c.name}</span>
                                 </span>
                             ))}
+                        </div>
+                    );
+                },
+            },
+            {
+                accessorKey: "materials",
+                header: ({ column }) => (
+                    <Button
+                        variant="ghost"
+                        className="h-8 text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-700"
+                        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+                    >
+                        Materials
+                        <ArrowUpDown className="ml-2 h-3 w-3 opacity-50" />
+                    </Button>
+                ),
+                sortingFn: (rowA, rowB) => {
+                    const a = materialsOf(rowA.original).join(", ").toLowerCase();
+                    const b = materialsOf(rowB.original).join(", ").toLowerCase();
+                    return a.localeCompare(b);
+                },
+                cell: ({ row }) => {
+                    const mats = materialsOf(row.original);
+                    if (!mats.length) return <span className="text-xs text-muted-foreground">-</span>;
+                    const shown = mats.slice(0, 2);
+                    const more = mats.length - shown.length;
+                    return (
+                        <div className="flex flex-wrap items-center justify-center gap-1 max-w-[180px]" title={mats.map((m) => `@material ${m}`).join("\n")}>
+                            {shown.map((mat, idx) => (
+                                <span
+                                    key={idx}
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
+                                >
+                                    <Tag className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                    <span className="uppercase">{mat}</span>
+                                </span>
+                            ))}
+                            {more > 0 && (
+                                <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">+{more}</span>
+                            )}
                         </div>
                     );
                 },
@@ -1301,7 +1353,7 @@ const TaskDataTable = ({
 
             if (task.priority === "High" || task.priority === "Urgent") s.highPriority++;
 
-            const dueDate = task.dueDateByClient || task.dueDate;
+            const dueDate = (task.revisedDueDate || task.dueDateByClient) || task.dueDate;
             if (dueDate) {
                 const daysLeft = differenceInCalendarDays(new Date(dueDate), now);
                 if (daysLeft === 0) s.dueToday++;

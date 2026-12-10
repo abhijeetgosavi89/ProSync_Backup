@@ -18,16 +18,46 @@ export function isOpenQbStatus(status: unknown): boolean {
 export const qbPriority = (p: unknown): "High" | "Normal" => (/high|urgent|rush|asap|critical|hot/i.test(String(p ?? "")) ? "High" : "Normal");
 
 /**
- * QB coordinator (an email like "nsood@thermalsystems.ca" or a name) → ProSync coordinator id.
- * Coordinators in ProSync only have a full name, so emails are compared as first-initial+last-name,
- * first+last, first.last or first name alone. Returns null when nothing (or more than one) matches.
+ * Turn a raw coordinator string (which from QuickBase may be an email like "nsood@thermalsystems.ca",
+ * "first.last@domain.com", or "Name <email@domain>") into a clean display name WITHOUT any email address.
  */
-export function matchCoordinator(qbValue: unknown, coordinators: { _id: any; fullName?: string }[]): string | null {
+export function coordinatorDisplayName(raw: unknown): string {
+    const v = String(raw ?? "").trim();
+    if (!v) return "";
+    // "Display Name <email@domain>" → "Display Name"
+    const angle = v.match(/^([^<]+?)\s*<[^>]*@[^>]*>$/);
+    if (angle && angle[1].trim()) return angle[1].trim();
+    if (!v.includes("@")) return v.replace(/\s+/g, " ");
+    // "first.last@domain" / "first_last@domain" / "nsood@domain" → "First Last" / "Nsood"
+    const local = v.split("@")[0].replace(/[._-]+/g, " ").replace(/[^a-zA-Z\s]/g, " ").trim();
+    if (!local) return "";
+    return local
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+        .join(" ");
+}
+
+/**
+ * QB coordinator (an email like "nsood@thermalsystems.ca" or a name) → ProSync coordinator id.
+ * Coordinators in ProSync may have a fullName (and optionally an email), so emails are matched
+ * by exact email first, else first-initial+last-name, first+last, first.last or first name alone.
+ * Returns null when nothing (or more than one) matches.
+ */
+export function matchCoordinator(qbValue: unknown, coordinators: { _id: any; fullName?: string; email?: string }[]): string | null {
     const v = String(qbValue ?? "").trim();
     if (!v) return null;
     const hits = new Set<string>();
-    if (v.includes("@")) {
-        const local = v.split("@")[0].toLowerCase().replace(/[^a-z.]/g, "");
+    const emailMatch = v.match(/([^\s<>]+@[^\s<>]+)/);
+    if (emailMatch) {
+        const lowerEmail = emailMatch[1].toLowerCase();
+        for (const c of coordinators) {
+            if (c.email && String(c.email).trim().toLowerCase() === lowerEmail) hits.add(String(c._id));
+        }
+        if (hits.size === 1) return [...hits][0];
+        hits.clear();
+
+        const local = lowerEmail.split("@")[0].toLowerCase().replace(/[^a-z.]/g, "");
         const flat = local.replace(/\./g, "");
         for (const c of coordinators) {
             const parts = normName(c.fullName).split(" ").filter(Boolean);
@@ -37,11 +67,35 @@ export function matchCoordinator(qbValue: unknown, coordinators: { _id: any; ful
             const forms = new Set([first[0] + last, first + last, `${first}.${last}`, parts.length === 1 ? first : ""]);
             if (forms.has(local) || forms.has(flat)) hits.add(String(c._id));
         }
+        // Also try matching the display name if wrapped as "Name <email>"
+        const stripped = coordinatorDisplayName(v);
+        if (hits.size === 0 && stripped && !v.startsWith(emailMatch[1])) {
+            const n = normName(stripped);
+            for (const c of coordinators) if (normName(c.fullName) === n) hits.add(String(c._id));
+        }
     } else {
         const n = normName(v);
         for (const c of coordinators) if (normName(c.fullName) === n) hits.add(String(c._id));
     }
     return hits.size === 1 ? [...hits][0] : null;
+}
+
+/**
+ * Resolve a raw QuickBase coordinator value against ProSync coordinators.
+ * Never returns an email address — always a clean display name, plus whether they exist in ProSync.
+ */
+export function resolveCoordinator(
+    qbValue: unknown,
+    coordinators: { _id: any; fullName?: string; email?: string }[]
+): { name: string; inProsync: boolean; coordinatorId: string | null } {
+    const raw = String(qbValue ?? "").trim();
+    if (!raw) return { name: "", inProsync: true, coordinatorId: null };
+    const id = matchCoordinator(raw, coordinators);
+    if (id) {
+        const found = coordinators.find((c) => String(c._id) === id);
+        return { name: String(found?.fullName || coordinatorDisplayName(raw)).trim(), inProsync: true, coordinatorId: id };
+    }
+    return { name: coordinatorDisplayName(raw), inProsync: false, coordinatorId: null };
 }
 
 const asDate = (v: any): Date | null => {
@@ -75,7 +129,7 @@ export function intakeComment(rid: number, t: QbNamedTask): string {
         `Added automatically from QuickBase task #${rid}.`,
         t.taskType ? `Type: ${t.taskType}` : "",
         t.scope ? `Scope: ${String(t.scope).trim()}` : "",
-        t.coordinator ? `Thermal coordinator: ${t.coordinator}` : "",
+        t.coordinator ? `Thermal coordinator: ${coordinatorDisplayName(t.coordinator)}` : "",
         t.assignedResource ? `QuickBase resource: ${t.assignedResource}` : "",
         t.taskTeamLead ? `QuickBase team lead: ${t.taskTeamLead}` : "",
     ].filter(Boolean);
@@ -90,6 +144,7 @@ export function buildAutoTaskData(a: {
     rule: QbMappingRule;
     teamId: string | null;
     coordinatorId: string | null;
+    coordinator2Id?: string | null;
     actorId: string;
     now?: Date;
 }) {
@@ -124,6 +179,7 @@ export function buildAutoTaskData(a: {
         totalErrorCount: 0,
         qcHours: 0,
         ...(a.coordinatorId ? { coordinatorId: a.coordinatorId } : {}),
+        ...(a.coordinator2Id ? { coordinator2Id: a.coordinator2Id } : {}),
         teams: a.teamId ? [a.teamId] : [],
         estimatedTotalHours: Number.isFinite(est) && est > 0 ? est : 0,
         logSheetLink: '|||DATA|||{"breakdown":{},"classification":"paid"}',
@@ -173,13 +229,13 @@ export function revisionDecision(
 /**
  * What to do with a QuickBase due date on a linked open task:
  *  - "none":   no QB date, or already applied;
- *  - "record": QB date equals the task's current deadline — just remember it (no history entry);
- *  - "revise": QB date differs — set Revised Due Date + history "Changed in QuickBase".
+ *  - "record": QB date equals the task's Due Date — just remember it (no history entry);
+ *  - "revise": QB date differs — overwrite the Due Date + history "Changed in QuickBase" (the ProSync End Date is untouched).
  */
 export function dueDecision(task: { dueDateByClient?: any; revisedDueDate?: any; qb?: { due?: any } }, qbDue: any): "none" | "record" | "revise" {
     const q = istDay(qbDue);
     if (!q) return "none";
     if (istDay(task.qb?.due) === q) return "none";
-    const current = istDay(task.revisedDueDate || task.dueDateByClient);
+    const current = istDay(task.dueDateByClient);
     return current === q ? "record" : "revise";
 }

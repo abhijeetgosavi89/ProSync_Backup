@@ -85,7 +85,7 @@ export default function TaskInsightsHeader({
             });
 
             // Due date analysis
-            const dueDate = task.dueDateByClient || task.dueDate;
+            const dueDate = (task.revisedDueDate || task.dueDateByClient) || task.dueDate;
             if (dueDate) {
                 const days = differenceInCalendarDays(new Date(dueDate), startOfDay(new Date()));
                 if (days < 0) overdueCount++;

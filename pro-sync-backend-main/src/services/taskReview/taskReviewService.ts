@@ -13,7 +13,7 @@ import { reviewerRole, headerFor, validateReview, ReviewInput } from "./rules";
  *  - Client mode "mandatory" → the form is REQUIRED to set draftingStatus "Completed".
  *  - "optional" (default)     → shown; can be skipped, but a submitted form must be complete.
  *  - "off"                    → not shown.
- *  - Only QC / Task Leader on the task, or a Super Admin, may fill it.
+ *  - Only QC / Task Leader on the task, an Admin, or a Super Admin may fill it.
  *  - After completion the form is read-only; only the completed-task override
  *    accounts may edit it, and every edit is kept in `revisions` + the audit log.
  */
@@ -63,7 +63,7 @@ export async function clientReviewFlag(task: any): Promise<{ mode: ReviewMode; e
 /** Build a validated form document for this task and user (does not save). */
 async function buildForm(task: any, user: any, input: ReviewInput, required: boolean) {
     const who = reviewerRole(user, task);
-    if (!who.ok) throw new ReviewError("TASK_REVIEW_FORBIDDEN", "Only the task's QC / Task Leader or a Super Admin can fill the review form and mark this task Completed.", 403);
+    if (!who.ok) throw new ReviewError("TASK_REVIEW_FORBIDDEN", "Only the task's QC / Task Leader, an Admin, or a Super Admin can fill the review form and mark this task Completed.", 403);
     const v = validateReview(input);
     if (!v.ok) throw new ReviewError("TASK_REVIEW_INVALID", "Please complete the review form.", 400, v.errors);
     const flag = await clientReviewFlag(task);
@@ -106,14 +106,14 @@ export async function prepareCompletion(task: any, user: any, input: ReviewInput
     // off → no form; anyone who may edit the task can complete it (any form sent is ignored).
     if (flag.mode === "off") return { required: false, doc: null };
     const who = reviewerRole(user, task);
-    // mandatory → only the task's QC / Task Leader or a Super Admin can complete, and the form must come with it.
+    // mandatory → only the task's QC / Task Leader, an Admin, or a Super Admin can complete, and the form must come with it.
     if (flag.mode === "mandatory") {
-        if (!who.ok) throw new ReviewError("TASK_REVIEW_FORBIDDEN", "Only the task's QC / Task Leader or a Super Admin can mark this task Completed.", 403);
+        if (!who.ok) throw new ReviewError("TASK_REVIEW_FORBIDDEN", "Only the task's QC / Task Leader, an Admin, or a Super Admin can mark this task Completed.", 403);
         if (!input) throw new ReviewError("TASK_REVIEW_REQUIRED", `Fill in the Task Review Form before completing tasks for ${flag.clientName || "this client"}.`, 409);
     }
-    // optional → the form may be skipped by anyone; if one IS sent, only QC / TL / Super Admin may submit it, and it must be complete.
+    // optional → the form may be skipped by anyone; if one IS sent, only QC / TL / Admin / Super Admin may submit it, and it must be complete.
     if (!input) return { required: false, doc: null };
-    if (!who.ok) throw new ReviewError("TASK_REVIEW_FORBIDDEN", "Only the task's QC / Task Leader or a Super Admin can submit the Task Review Form.", 403);
+    if (!who.ok) throw new ReviewError("TASK_REVIEW_FORBIDDEN", "Only the task's QC / Task Leader, an Admin, or a Super Admin can submit the Task Review Form.", 403);
     const doc = await buildForm(task, user, input, flag.mode === "mandatory");
     return { required: flag.mode === "mandatory", doc };
 }

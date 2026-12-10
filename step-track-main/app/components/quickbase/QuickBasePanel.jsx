@@ -3,8 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ChevronDown, Database, ExternalLink, Loader2, MessageSquareText, History, LayoutList, Link2, Unlink, Search,
-    CircleDot, CalendarClock, PlusCircle, Trash2, RefreshCw, Paperclip, Download, Timer, CheckCircle2,
+    CircleDot, CalendarClock, PlusCircle, Trash2, RefreshCw, Paperclip, Download, Timer, CheckCircle2, AlertTriangle,
 } from "lucide-react";
+import { stripCoordinatorEmail } from "@/app/utilities/coordinatorDisplay";
 import { toast } from "sonner";
 import { useSelector } from "react-redux";
 import { canManageRestricted } from "@/app/utilities/restrictedAdmins";
@@ -317,21 +318,42 @@ function SummaryTab({ s }) {
     const est = Number(s.estHours);
     const booked = Number(s.bookedHours);
     const pct = est > 0 && Number.isFinite(booked) ? Math.round((booked / est) * 100) : null;
+    const coordNames = [s.coordinator, s.coordinator2].map((v) => stripCoordinatorEmail(v)).filter(Boolean);
+    const missingCoords = Array.isArray(s.missingCoordinators)
+        ? s.missingCoordinators.map((v) => stripCoordinatorEmail(v)).filter(Boolean)
+        : [];
     const rows = [
         ["Task type", [s.taskType, s.newRevised].filter(Boolean).join(" · ")],
         ["Priority", s.priority],
         ["Scope", s.scope],
-        ["Coordinator", [s.coordinator, s.coordinator2].filter(Boolean).join(", ")],
+        ["Coordinator", coordNames.join(", ")],
         ["Branch", s.branch],
         ["BIM resource", s.resource],
         ["Team lead", s.teamLead],
         ["Start", day(s.startDate)],
         ["QuickBase due", day(s.dueDate)],
-        ["ProSync due", s.revisedDue ? `${day(s.originalDue)} → ${day(s.revisedDue)}` : day(s.originalDue)],
+        ["Due Date", day(s.originalDue)], ["ProSync End Date", s.revisedDue ? day(s.revisedDue) : "-"],
         ["Created in QB", day(s.dateCreated)],
     ];
     return (
         <div className="space-y-3">
+            {missingCoords.length > 0 && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                    <div className="min-w-0 flex-1">
+                        <span className="font-semibold">{missingCoords.join(", ")}</span>{" "}
+                        {missingCoords.length > 1 ? "are" : "is"} not added as a Coordinator in ProSync yet.{" "}
+                        <a
+                            href="/super-admin/coordinator"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold underline hover:text-amber-700 dark:hover:text-amber-100"
+                        >
+                            Add Coordinator
+                        </a>
+                    </div>
+                </div>
+            )}
             {est > 0 && (
                 <div className="rounded-lg border border-gray-100 dark:border-gray-800 p-2">
                     <div className="flex items-baseline justify-between text-[11px]">

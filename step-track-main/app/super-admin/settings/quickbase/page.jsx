@@ -21,7 +21,7 @@ import { useTeams } from "@/hooks/useTeams";
 const AUTOMATIONS = [
     { k: "autoAdd", title: "Add new QuickBase tasks", text: "New Thermal tasks appear in Task Schedule automatically, highlighted NEW · QB, and Super users are alerted. A task already typed in by hand is linked instead of duplicated." },
     { k: "revisions", title: "Corrections → revision task", text: "When Thermal sets a task to Corrections Required, a revision task is created exactly like Clone (same project, teams and order type; next revision number)." },
-    { k: "dueDates", title: "Due date changes", text: "A due date changed in QuickBase becomes the task's Revised Due Date (the original is kept) and the people on the task are told." },
+    { k: "dueDates", title: "Due date changes", text: "A due date changed in QuickBase is applied to the task's Due Date (kept in its history; the ProSync End Date is never changed) and the people on the task are told." },
     { k: "comments", title: "Thermal comments", text: "New QuickBase comments notify the task's people (at most one alert per task every 15 minutes)." },
 ];
 

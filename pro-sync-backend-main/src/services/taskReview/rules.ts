@@ -5,7 +5,8 @@ import { VERIFICATION_POINTS, REWORK_CAUSES } from "./template";
  * submission is valid. Unit-testable; used by the service and the edit gate.
  */
 
-const SUPER_ADMIN_ROLES = ["super", "super developer"];
+const SUPER_ADMIN_ROLES = ["super", "super developer", "super admin"];
+const ADMIN_ROLES = ["admin"];
 const REVIEWER_PARTS = new Set(["qc", "qc member", "task leader", "task leading", "task lead"]);
 const WORKER_PARTS = new Set(["designer", "record owner"]);
 
@@ -20,11 +21,14 @@ export const isReviewerWorkType = (workType: unknown) => workTypeParts(workType)
 export const isQcWorkType = (workType: unknown) => workTypeParts(workType).some((p) => p === "qc" || p === "qc member");
 export const isWorkerWorkType = (workType: unknown) => workTypeParts(workType).some((p) => WORKER_PARTS.has(p));
 
-export const isSuperAdmin = (user: any) => SUPER_ADMIN_ROLES.includes(String(user?.userRole || "").toLowerCase());
+const roleOf = (user: any) => String(user?.userRole || user?.role || "").trim().toLowerCase();
+export const isSuperAdmin = (user: any) => SUPER_ADMIN_ROLES.includes(roleOf(user));
+export const isAdmin = (user: any) => ADMIN_ROLES.includes(roleOf(user));
 
 /**
  * May this user fill the form / mark the task Completed?
- * QC or Task Leader on THIS task (any combination), or a Super Admin role.
+ * QC or Task Leader on THIS task (any combination), an Admin, or a Super Admin role.
+ * Admin access applies across all client tasks regardless of assignedClients or task workType.
  */
 export function reviewerRole(user: any, task: any): { ok: boolean; role: string | null } {
     if (!user) return { ok: false, role: null };
@@ -32,6 +36,7 @@ export function reviewerRole(user: any, task: any): { ok: boolean; role: string 
     const entry = (task?.employee || []).find((e: any) => String(e?._id) === uid);
     if (entry && isReviewerWorkType(entry.workType)) return { ok: true, role: String(entry.workType) };
     if (isSuperAdmin(user)) return { ok: true, role: "Super Admin" };
+    if (isAdmin(user)) return { ok: true, role: "Admin" };
     return { ok: false, role: null };
 }
 

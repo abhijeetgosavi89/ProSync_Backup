@@ -1,11 +1,12 @@
 /**
- * Original vs revised due date.
+ * Due Date vs ProSync End Date.
  *
- *  - dueDateByClient  = the ORIGINAL deadline agreed when the task was created (kept as-is).
- *  - revisedDueDate   = the current deadline when it was moved later/earlier after creation.
- *  - dueDateHistory   = every change (from → to, who, when, reason).
+ *  - dueDateByClient  = the "Due Date": the client's deadline. Taken from QuickBase and updated when QuickBase changes it,
+ *                       or when anyone edits it by hand.
+ *  - revisedDueDate   = the "ProSync End Date": our own planned finish. Shown to everybody as THE due date when set.
+ *  - dueDateHistory   = every change (from → to, who, when, reason, kind: edit | qb | revision | reset).
  *
- * "Is it late?" logic must use effectiveDue() = revisedDueDate ?? dueDateByClient.
+ * Anything that shows or judges the deadline to people must use effectiveDue() = revisedDueDate ?? dueDateByClient.
  */
 
 export const effectiveDue = (task: any): Date | null => {
@@ -24,76 +25,19 @@ const istDay = (d: any): string | null => {
 };
 
 /**
- * Mutates `updates` (the $set payload of a task edit) so a changed deadline is stored as a revision.
- *
- * Payload flags (removed from `updates`):
- *  - dueDateRevisionReason: optional text kept in the history
- *  - dueDateCorrection: true → the user is fixing a typo in the ORIGINAL date (overwrite, no revision)
- *  - dueDateReset: true → go back to the original date (clears the revision)
- *
- * Many screens save the whole task object back ({...task, employee}), which echoes the ORIGINAL
- * dueDateByClient. That echo must never clear a revision, so the original date counts as
- * "no change" unless dueDateReset is sent.
- *
- * Returns the history entry that was added (or null).
+ * QuickBase moved the client's Due Date. The Due Date field (dueDateByClient) simply takes the new value; the change is
+ * written to dueDateHistory (kind "qb"). The ProSync End Date (revisedDueDate) is NOT touched.
+ * Returns null when the day is unchanged, otherwise { set, push } to merge into the Mongo update.
  */
-export function applyDueDateRevision(previous: any, updates: any, user?: any) {
-    const reason = typeof updates.dueDateRevisionReason === "string" ? updates.dueDateRevisionReason.trim().slice(0, 300) : "";
-    const correction = updates.dueDateCorrection === true;
-    const reset = updates.dueDateReset === true;
-    delete updates.dueDateRevisionReason;
-    delete updates.dueDateCorrection;
-    delete updates.dueDateReset;
-    // Clients must never set these directly.
-    delete updates.revisedDueDate;
-    delete updates.dueDateHistory;
-
-    if (!previous || !Object.prototype.hasOwnProperty.call(updates, "dueDateByClient")) return null;
-
-    const original = previous.dueDateByClient || null;
-    const current = effectiveDue(previous);
-    const incoming = updates.dueDateByClient || null;
-
-    // No original deadline yet, or an explicit correction → plain overwrite of the original.
-    if (!original || correction) {
-        if (correction && original && istDay(incoming) !== istDay(original)) {
-            const entry = historyEntry(original, incoming, user, reason || "Original date corrected", "correction");
-            updates.$push = { ...(updates.$push || {}), dueDateHistory: entry };
-            return entry;
-        }
-        return null;
-    }
-
-    // Explicit "Reset to original".
-    if (reset) {
-        delete updates.dueDateByClient;
-        if (previous.revisedDueDate) {
-            updates.revisedDueDate = null;
-            const entry = historyEntry(current, original, user, reason || "Reset to original", "reset");
-            updates.$push = { ...(updates.$push || {}), dueDateHistory: entry };
-            return entry;
-        }
-        return null;
-    }
-
-    // Deadline removed: keep the original and any revision (clearing needs dueDateReset).
-    if (!incoming) {
-        delete updates.dueDateByClient;
-        return null;
-    }
-    // Unchanged deadline → nothing to do (and never touch the original).
-    if (istDay(incoming) === istDay(current)) {
-        delete updates.dueDateByClient;
-        return null;
-    }
-
-    delete updates.dueDateByClient; // original stays
-    // Echo of the original date (stale full-task saves) → no change.
-    if (istDay(incoming) === istDay(original)) return null;
-    updates.revisedDueDate = new Date(incoming);
-    const entry = historyEntry(current, incoming, user, reason, "revision");
-    updates.$push = { ...(updates.$push || {}), dueDateHistory: entry };
-    return entry;
+export function qbDueChange(previous: any, qbDue: any, user?: any) {
+    const to = qbDue ? new Date(qbDue) : null;
+    if (!to || isNaN(to.getTime())) return null;
+    const before = previous?.dueDateByClient || null;
+    if (before && istDay(before) === istDay(to)) return null;
+    return {
+        set: { dueDateByClient: to },
+        push: { dueDateHistory: historyEntry(before, to, user, "Changed in QuickBase", "qb") },
+    };
 }
 
 function historyEntry(from: any, to: any, user: any, reason: string, kind: string) {
@@ -113,17 +57,19 @@ function historyEntry(from: any, to: any, user: any, reason: string, kind: strin
  *
  *  - Due Date (`dueDateByClient`) is an ordinary field: the user can change it freely. It is NOT turned into a revision;
  *    the change is only recorded in `dueDateHistory` (kind "edit") and in the normal task audit log.
- *  - Revised Due Date (`revisedDueDate`) is separate. It changes only when the request says so explicitly
- *    (`revisedDueDateEdit: true` plus `revisedDueDate`, a date or null to clear), or when QuickBase moves the deadline
- *    (applyDueDateRevision above). A screen that merely echoes the task back can never set or clear it.
+ *  - ProSync End Date (`revisedDueDate`) is separate. It changes only when the request says so explicitly
+ *    (`revisedDueDateEdit: true` plus `revisedDueDate`, a date or null to clear). QuickBase never touches it (qbDueChange above). A screen that merely echoes the task back can never set or clear it.
  *
- * Flags removed from `updates`: dueDateRevisionReason, dueDateCorrection (legacy), dueDateReset (legacy = clear revised),
+ * `dueDateClear: true` sets the Due Date to N/A (none); an empty value alone never clears it.
+ * Flags removed from `updates`: dueDateClear, dueDateRevisionReason, dueDateCorrection (legacy), dueDateReset (legacy = clear revised),
  * revisedDueDateEdit. Returns the history entries added.
  */
 export function applyDueDateEdit(previous: any, updates: any, user?: any) {
     const reason = typeof updates.dueDateRevisionReason === "string" ? updates.dueDateRevisionReason.trim().slice(0, 300) : "";
     const reviseEdit = updates.revisedDueDateEdit === true;
     const legacyReset = updates.dueDateReset === true;
+    const clearDue = updates.dueDateClear === true; // explicit "N/A": the task has no client due date
+    delete updates.dueDateClear;
     const requestedRevised = updates.revisedDueDate;
     delete updates.dueDateRevisionReason;
     delete updates.dueDateCorrection;
@@ -141,7 +87,13 @@ export function applyDueDateEdit(previous: any, updates: any, user?: any) {
 
     // 1) Due Date: a plain edit. Empty never clears an existing date.
     const originalBefore = previous.dueDateByClient || null;
-    if (Object.prototype.hasOwnProperty.call(updates, "dueDateByClient")) {
+    if (clearDue) {
+        delete updates.dueDateByClient;
+        if (originalBefore) {
+            updates.dueDateByClient = null;
+            push(historyEntry(originalBefore, null, user, reason || "Due Date set to N/A", "edit"));
+        }
+    } else if (Object.prototype.hasOwnProperty.call(updates, "dueDateByClient")) {
         const incoming = updates.dueDateByClient || null;
         if (!incoming || !originalBefore) {
             if (!incoming) delete updates.dueDateByClient;
@@ -151,7 +103,7 @@ export function applyDueDateEdit(previous: any, updates: any, user?: any) {
             push(historyEntry(originalBefore, incoming, user, reason || "Due date changed", "edit"));
         }
     }
-    const originalAfter = updates.dueDateByClient || originalBefore;
+    const originalAfter = clearDue ? null : (updates.dueDateByClient || originalBefore);
 
     // 2) Revised Due Date: only on an explicit request.
     if (reviseEdit || legacyReset) {
@@ -160,7 +112,7 @@ export function applyDueDateEdit(previous: any, updates: any, user?: any) {
         if (wantClear) {
             if (before) {
                 updates.revisedDueDate = null;
-                push(historyEntry(before, originalAfter, user, reason || "Revised date cleared", "reset"));
+                push(historyEntry(before, originalAfter, user, reason || "ProSync End Date cleared", "reset"));
             }
         } else {
             const d = new Date(requestedRevised);

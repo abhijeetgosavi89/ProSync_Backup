@@ -610,7 +610,7 @@ export default function EnhancedModernTaskView({
                 // This implies: "Of the tasks assigned in the last 7 days, how many are overdue?"
                 // This seems strict but accurate to the request.
 
-                const dueDate = task.dueDateByClient || task.dueDate;
+                const dueDate = (task.revisedDueDate || task.dueDateByClient) || task.dueDate;
                 if (dueDate) {
                     const daysLeft = differenceInCalendarDays(new Date(dueDate), now);
                     if (daysLeft === 0) dueToday++;

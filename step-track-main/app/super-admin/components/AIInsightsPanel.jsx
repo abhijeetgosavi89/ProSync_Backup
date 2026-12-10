@@ -76,12 +76,12 @@ export default function AIInsightsPanel({
         const inProgress = activeTasks.filter(t => t.draftingStatus === "In Progress").length;
         const pending = activeTasks.filter(t => t.draftingStatus === "Pending" || t.draftingStatus === "Not Started").length;
         const overdue = activeTasks.filter(t => {
-            if (!t.dueDateByClient) return false;
-            return moment(t.dueDateByClient).isBefore(now, "day");
+            if (!(t.revisedDueDate || t.dueDateByClient)) return false;
+            return moment((t.revisedDueDate || t.dueDateByClient)).isBefore(now, "day");
         }).length;
         const dueSoon = activeTasks.filter(t => {
-            if (!t.dueDateByClient) return false;
-            const daysLeft = moment(t.dueDateByClient).diff(now, "days");
+            if (!(t.revisedDueDate || t.dueDateByClient)) return false;
+            const daysLeft = moment((t.revisedDueDate || t.dueDateByClient)).diff(now, "days");
             return daysLeft >= 0 && daysLeft <= 3;
         }).length;
 

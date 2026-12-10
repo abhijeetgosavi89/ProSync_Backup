@@ -95,7 +95,7 @@ export default function TaskKPIDashboard({
             }
 
             // Overdue check
-            const dueDateStr = task.dueDateByClient || task.dueDate;
+            const dueDateStr = (task.revisedDueDate || task.dueDateByClient) || task.dueDate;
             if (dueDateStr) {
                 const dueDate = new Date(dueDateStr);
                 const daysUntil = differenceInDays(dueDate, today);

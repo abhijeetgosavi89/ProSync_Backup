@@ -703,7 +703,7 @@ function TaskHistory() {
                                                     <div>
                                                         <p className="text-xs text-gray-500">Due Date</p>
                                                         <p className={`font-medium ${selectedTask.isOverdue ? 'text-red-600' : ''}`}>
-                                                            {formatDate(selectedTask.dueDateByClient)}
+                                                            {formatDate((selectedTask.revisedDueDate || selectedTask.dueDateByClient))}
                                                             {selectedTask.isOverdue && ' (Overdue)'}
                                                         </p>
                                                     </div>

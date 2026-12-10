@@ -825,7 +825,7 @@ const AddTaskModal = ({
       const info = res?.data || {};
       if (!info.canFill) {
         addToast({
-          title: "Only QC / Task Leader or a Super Admin can complete this task",
+          title: "Only QC / Task Leader, an Admin, or a Super Admin can complete this task",
           description: "Ask the task's QC member or Task Leader to mark it Completed.",
           color: "warning",
           timeout: 8000,

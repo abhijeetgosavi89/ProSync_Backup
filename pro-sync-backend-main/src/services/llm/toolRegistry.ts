@@ -171,13 +171,13 @@ const TOOLS: ToolDefinition[] = [
       const empId = asObjectId(args?.employeeId);
       if (empId) query["employee._id"] = empId;
       if (args?.overdue) {
-        query.dueDateByClient = { $lt: new Date() };
+        query.$expr = { $lt: [{ $ifNull: ["$revisedDueDate", "$dueDateByClient"] }, new Date()] };
         query.draftingStatus = { $ne: "Completed" };
       }
 
       const limit = clampLimit(args?.limit);
       const rows = await Task.find(query)
-        .select("project.projectName project.projectNumber project.clientName draftingStatus priority assignedDate dueDateByClient draftingHours qcHours employee.name")
+        .select("project.projectName project.projectNumber project.clientName draftingStatus priority assignedDate dueDateByClient revisedDueDate draftingHours qcHours employee.name")
         .limit(limit)
         .lean();
 

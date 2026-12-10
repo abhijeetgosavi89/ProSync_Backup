@@ -65,7 +65,7 @@ const taskReviewFormSchema = new Schema(
         required: { type: Boolean, default: false },
         submittedBy: { type: Schema.Types.ObjectId, ref: "employees", required: true },
         submittedByName: String,
-        /** The qualifying role — the task work type (e.g. "QC+Record Owner") or "Super Admin". */
+        /** The qualifying role — the task work type (e.g. "QC+Record Owner"), "Admin", or "Super Admin". */
         submittedByRole: String,
         submittedAt: { type: Date, default: Date.now },
         status: { type: String, enum: ["active", "superseded"], default: "active" },

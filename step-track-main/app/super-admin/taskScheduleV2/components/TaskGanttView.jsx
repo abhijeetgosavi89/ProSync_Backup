@@ -24,16 +24,16 @@ import ColumnMenu from "./gantt/ColumnMenu";
 import {
     COLUMN_BY_ID, DEFAULT_HIDDEN, DEFAULT_PINNED, GANTT_PREF_DEFAULTS,
     applyFilters, buildHoursIndex, buildSections, clientOf, colWidth, compareTasks,
-    coordinator1Of, coordinator2Of, coordinatorsOf, dayCellPaint, dayKey, describeFilter, effectiveDue, empColor, empKeyOf, ganttToneKey, hasPersonFilter,
-    isFilterActive, isOpenTask, isTaskIT, isTaskManagement, isTaskTraining, isWeekend, leadTimeDays, matchesTeams, mergeTasksById,
+    coordinator1Of, coordinator2Of, coordinatorSlotInfo, coordinatorsOf, dayCellPaint, dayKey, describeFilter, effectiveDue, empColor, empKeyOf, ganttToneKey, hasPersonFilter,
+    isFilterActive, isOpenTask, isTaskIT, isTaskManagement, isTaskTraining, isWeekend, leadTimeDays, matchesTeams, materialsOf, mergeTasksById,
     moveColumn, nextSorts, normalizeOrder, NO_TEAM, orderTypesOf, originalDue, personMatches, roleAbbr, round1,
     taskHours, teamIdsOf, toDate, typeLabel, visibleDayIndexes,
     isQbNew, isQbRevNew, isQbHighlight,
 } from "./gantt/ganttTable";
 import {
-    ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Building2, Calendar, Check, CalendarDays, CalendarRange, ChevronDown,
+    AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Building2, Calendar, Check, CalendarDays, CalendarRange, ChevronDown,
     ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, Download, Eye, EyeOff, GripVertical, Keyboard,
-    Loader2, Maximize2, Minimize2, Pencil, Pin, RotateCcw, Search, SlidersHorizontal, Trash2, Users, X, MoreVertical, History, Copy, PanelRightOpen,
+    Loader2, Maximize2, Minimize2, Pencil, Pin, RotateCcw, Search, SlidersHorizontal, Tag, Trash2, Users, X, MoreVertical, History, Copy, PanelRightOpen,
 } from "lucide-react";
 
 // ─── Layout constants ──────────────────────────────────────────────────────────
@@ -131,10 +131,13 @@ const TaskGanttView = ({
 
     const order = useMemo(() => normalizeOrder(prefs.order), [prefs.order]);
     const hidden = useMemo(() => new Set(prefs.hidden || []), [prefs.hidden]);
-    // Coordinator 2 is new and optional: hide it once for users with a saved layout (they can switch it on in Columns)
+    // New optional columns are hidden once for users with a saved layout (they can switch them on in Columns)
     useEffect(() => {
-        if (!loadedPrefs || (prefs.seenCols || []).includes("coordinator2")) return;
-        setPrefs((p) => ({ ...p, hidden: [...new Set([...(p.hidden || []), "coordinator2"])], seenCols: [...(p.seenCols || []), "coordinator2"] }));
+        if (!loadedPrefs) return;
+        const seen = prefs.seenCols || [];
+        const fresh = ["coordinator2", "clientDueDate"].filter((id) => !seen.includes(id));
+        if (!fresh.length) return;
+        setPrefs((p) => ({ ...p, hidden: [...new Set([...(p.hidden || []), ...fresh])], seenCols: [...new Set([...(p.seenCols || []), ...fresh])] }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [loadedPrefs, prefs.seenCols]);
     const visibleIds = useMemo(() => order.filter((id) => !hidden.has(id)), [order, hidden]);
@@ -159,6 +162,7 @@ const TaskGanttView = ({
     // ─── Filters / sorts (sorts always saved; filters saved unless switched off) ──
     const [sessionFilters, setSessionFilters] = useState({});
     const rememberFilters = prefs.rememberFilters !== false;
+    const wrapHeaders = prefs.wrapHeaders !== false;
     const filters = rememberFilters ? prefs.filters || {} : sessionFilters;
     const sorts = Array.isArray(prefs.sorts) ? prefs.sorts.filter((s) => COLUMN_BY_ID[s.id]) : [];
     const setFilter = useCallback((id, f) => {
@@ -172,7 +176,7 @@ const TaskGanttView = ({
     const [currentDate, setCurrentDate] = useState(new Date());
     const dateRange = useMemo(() => {
         if (period === "day") { const s = startOfDay(currentDate); return { start: s, end: endOfDay(currentDate), days: [s] }; }
-        if (period === "week") { const s = startOfWeek(currentDate, { weekStartsOn: 0 }); const e = endOfWeek(currentDate, { weekStartsOn: 0 }); return { start: s, end: e, days: eachDayOfInterval({ start: s, end: e }) }; }
+        if (period === "week") { const s = startOfWeek(currentDate, { weekStartsOn: 1 }); const e = endOfWeek(currentDate, { weekStartsOn: 1 }); return { start: s, end: e, days: eachDayOfInterval({ start: s, end: e }) }; }
         const s = startOfMonth(currentDate); const e = endOfMonth(currentDate);
         return { start: s, end: e, days: eachDayOfInterval({ start: s, end: e }) };
     }, [currentDate, period]);
@@ -192,7 +196,7 @@ const TaskGanttView = ({
         const shift = (dir) => {
             const d = period === "day" ? (dir > 0 ? addDays(currentDate, 1) : subDays(currentDate, 1)) : period === "week" ? (dir > 0 ? addWeeks(currentDate, 1) : subWeeks(currentDate, 1)) : (dir > 0 ? addMonths(currentDate, 1) : subMonths(currentDate, 1));
             if (period === "day") return span(startOfDay(d), d);
-            if (period === "week") return span(startOfWeek(d, { weekStartsOn: 0 }), endOfWeek(d, { weekStartsOn: 0 }));
+            if (period === "week") return span(startOfWeek(d, { weekStartsOn: 1 }), endOfWeek(d, { weekStartsOn: 1 }));
             return span(startOfMonth(d), endOfMonth(d));
         };
         return { from: dayKey(dateRange.start), to: dayKey(dateRange.end), neighbours: [shift(-1), shift(1)] };
@@ -288,9 +292,11 @@ const TaskGanttView = ({
                 }
             }
             if (q) {
+                const cleanQ = q.replace(/^@material\s*/i, "").trim() || q;
+                const mats = materialsOf(task);
                 const hay = [task.project?.projectName, task.taskName, task.category, task.itFor, task.project?.projectNumber, clientOf(task), orderTypesOf(task).join(" "),
-                    (task.employee || []).map((e) => e?.name).join(" "), coordinatorsOf(task).join(" ")].join(" ").toLowerCase();
-                if (!hay.includes(q)) return false;
+                    (task.employee || []).map((e) => e?.name).join(" "), coordinatorsOf(task).join(" "), mats.join(" "), mats.map((m) => `@material ${m}`).join(" ")].join(" ").toLowerCase();
+                if (!hay.includes(q) && !hay.includes(cleanQ)) return false;
             }
             return true;
         });
@@ -664,6 +670,8 @@ const TaskGanttView = ({
                         onRememberFilters={(v) => { if (!v) setSessionFilters(prefs.filters || {}); setPrefs({ rememberFilters: v, ...(v ? { filters: sessionFilters } : {}) }); }}
                         photos={!!prefs.employeePhotos}
                         onPhotos={(v) => setPrefs({ employeePhotos: v })}
+                        wrapHeaders={wrapHeaders}
+                        onWrapHeaders={(v) => setPrefs({ wrapHeaders: v })}
                     />
 
                     <Button variant="ghost" size="icon" onClick={exportExcel} className="h-8 w-8" title="Export this view to Excel">
@@ -755,7 +763,7 @@ const TaskGanttView = ({
                                             }}
                                             style={{ left: c.left }}
                                             className={cn(
-                                                "group/th sticky top-0 h-10 px-2 border-b border-r select-none cursor-pointer", HEAD,
+                                                "group/th sticky top-0 h-10 px-1.5 py-0.5 border-b border-r select-none cursor-pointer", HEAD,
                                                 "hover:bg-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400",
                                                 c.pinned ? "z-40" : "z-30",
                                                 frozenEdge(c),
@@ -765,7 +773,15 @@ const TaskGanttView = ({
                                         >
                                             {hint && <span className={cn("absolute top-1 bottom-1 w-[3px] rounded-full bg-blue-500 shadow-[0_0_6px_rgba(59,130,246,0.8)] z-10", hint === "before" ? "-left-[2px]" : "-right-[2px]")} />}
                                             <div className={cn("flex items-center gap-1 min-w-0", !LEFT_COLS.has(c.id) && "justify-center")}>
-                                                <span className={cn("text-[11.5px] font-bold truncate", s ? "text-sky-300" : "text-white")}>
+                                                <span
+                                                    className={cn(
+                                                        "font-bold",
+                                                        wrapHeaders
+                                                            ? cn("text-[11px] leading-[1.15] whitespace-normal break-words line-clamp-2", LEFT_COLS.has(c.id) ? "text-left" : "text-center")
+                                                            : "text-[11.5px] truncate whitespace-nowrap",
+                                                        s ? "text-sky-300" : "text-white"
+                                                    )}
+                                                >
                                                     {c.col.label}
                                                 </span>
                                                 {s && (
@@ -801,8 +817,13 @@ const TaskGanttView = ({
                                                 onMouseDown={(e) => startResize(e, c.id)}
                                                 onClick={(e) => e.stopPropagation()}
                                                 onDoubleClick={(e) => { e.stopPropagation(); resetWidth(c.id); }}
-                                                className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-sky-400/60 active:bg-sky-500 z-10"
-                                                title="Drag to resize · double-click to reset"
+                                                className={cn(
+                                                    "absolute right-0 top-0 h-full w-1.5 cursor-col-resize z-10 transition-colors",
+                                                    liveWidth?.id === c.id && liveWidth.w <= c.col.min
+                                                        ? "bg-amber-400/90"
+                                                        : "hover:bg-sky-400/60 active:bg-sky-500"
+                                                )}
+                                                title={`Drag to resize (min ${c.col.min}px) · double-click to reset`}
                                             />
                                         </th>
                                     );
@@ -1000,7 +1021,7 @@ const GanttRow = React.memo(function GanttRow({ row, cols, days, dayKeys, rowH, 
     const oKey = revised && orig ? dayKey(orig) : null;
     const dayMap = isPerson ? hours?.byEmp.get(row.empKey) : hours?.total;
     const dueLate = !!due && isOpenTask(task) && startOfDay(due) < todayIST;
-    const dueTip = due ? `Due ${fmtFull(due)}${revised ? " (revised)" : ""}${dueLate ? " — overdue" : ""}` : "";
+    const dueTip = due ? `${revised ? "ProSync End Date" : "Due"} ${fmtFull(due)}${dueLate ? " — overdue" : ""}` : "";
 
     return (
         <tr
@@ -1089,13 +1110,13 @@ const GanttRow = React.memo(function GanttRow({ row, cols, days, dayKeys, rowH, 
                     ? (isPerson && parts.length ? dayCellPaint(parts) : { kind: "multi", count: parts.length })
                     : { kind: "empty" };
                 const filled = paint.kind === "single";
-                const over = total > 8 && (isPerson || filled);
+                const over = total > 9 && (isPerson || filled);
                 const tip = [
                     total > 0 && `${format(day, "EEE d MMM")} · ${isPerson
                         ? `${emp?.name || "Employee"}: drafting ${round1(c.h)}h${c.qc ? ` · QC ${round1(c.qc)}h` : ""}`
-                        : (parts.length ? parts.map((p) => `${p.name} ${p.value}h`).join(" · ") : `${total}h booked`)}${over ? " · over 8h" : ""}`,
+                        : (parts.length ? parts.map((p) => `${p.name} ${p.value}h`).join(" · ") : `${total}h booked`)}${over ? " · over 9h" : ""}`,
                     isDue && dueTip,
-                    isOrigDue && `Original due ${fmtFull(orig)} (revised)`,
+                    isOrigDue && `Client Due Date ${fmtFull(orig)} (the ProSync End Date is the deadline)`,
                 ].filter(Boolean).join("\n") || undefined;
                 return (
                     <td
@@ -1264,26 +1285,73 @@ function TaskCell({ id, task, onOpen, width = 170, photos = false }) {
             return d ? <span className="tabular-nums" title={fmtFull(d)}>{fmtDay(d)}</span> : <Dash />;
         }
         case "dueDate": {
-            const d = originalDue(task);
-            return d ? <span className="tabular-nums" title={`Original due ${fmtFull(d)}${task.revisedDueDate ? " — revised since" : ""}`}>{fmtDay(d)}</span> : <Dash />;
-        }
-        case "revisedDueDate": {
-            const d = toDate(task.revisedDueDate);
-            if (!d) return <Dash />;
+            const d = effectiveDue(task);
+            if (!d) return <span className="text-[11px] text-muted-foreground" title="No due date">N/A</span>;
+            const o = originalDue(task);
+            const ended = !!toDate(task.revisedDueDate);
             const hist = Array.isArray(task.dueDateHistory) ? task.dueDateHistory : [];
-            const title = hist.length
-                ? hist.map((h) => `${fmtDay(toDate(h.from)) || "—"} → ${fmtDay(toDate(h.to)) || "—"} · ${h.byName || ""}${h.at ? ` · ${format(new Date(h.at), "MM/dd/yy")}` : ""}${h.reason ? ` · ${h.reason}` : ""}`).join("\n")
-                : `Revised due ${fmtFull(d)}`;
-            return <span className="tabular-nums" title={title}>{fmtDay(d)}</span>;
+            const lines = [ended ? `ProSync End Date ${fmtFull(d)}` : `Due ${fmtFull(d)}`];
+            if (ended && o) lines.push(`Client Due Date ${fmtFull(o)}`);
+            hist.slice(-5).forEach((h) => lines.push(`${fmtDay(toDate(h.from)) || "—"} → ${fmtDay(toDate(h.to)) || "—"} · ${h.byName || ""}${h.at ? ` · ${format(new Date(h.at), "MM/dd/yy")}` : ""}${h.reason ? ` · ${h.reason}` : ""}`));
+            return <span className="tabular-nums" title={lines.join("\n")}>{fmtDay(d)}</span>;
+        }
+        case "clientDueDate": {
+            const d = originalDue(task);
+            return d ? <span className="tabular-nums" title={`Client Due Date ${fmtFull(d)}`}>{fmtDay(d)}</span> : <span className="text-[11px] text-muted-foreground" title="No client due date">N/A</span>;
         }
         case "leadTime": {
             const n = leadTimeDays(task);
-            return n === null ? <Dash /> : <span className="tabular-nums" title="Working days (Mon–Sat) from assigned date to the current due date">{n}d</span>;
+            return n === null ? (
+                <Dash />
+            ) : (
+                <span className="tabular-nums" title="Inclusive working days (Mon–Sat) from assigned date to the current due date">
+                    {n} {Math.abs(n) === 1 ? "day" : "days"}
+                </span>
+            );
         }
         case "coordinator":
         case "coordinator2": {
-            const c = id === "coordinator" ? coordinator1Of(task) : coordinator2Of(task);
-            return c.length ? <span title={c.join(", ")}>{c.join(", ")}</span> : <Dash />;
+            const info = coordinatorSlotInfo(task, id === "coordinator" ? 1 : 2);
+            if (!info.name) return <Dash />;
+            if (info.missing) {
+                return (
+                    <span
+                        className="inline-flex items-center gap-1 max-w-full text-amber-700 dark:text-amber-300 font-medium"
+                        title={`${info.name} is not added in ProSync yet — please add this coordinator in Client → Coordinator`}
+                    >
+                        <AlertTriangle className="w-3 h-3 shrink-0 text-amber-500" />
+                        <span className="truncate">{info.name}</span>
+                    </span>
+                );
+            }
+            return <span title={info.name}>{info.name}</span>;
+        }
+        case "materials": {
+            const mats = materialsOf(task);
+            if (!mats.length) return <Dash />;
+            const shown = mats.slice(0, 2);
+            const more = mats.length - shown.length;
+            return (
+                <span
+                    className="inline-flex items-center gap-1 max-w-full overflow-hidden align-middle"
+                    title={mats.map((m) => `@material ${m}`).join("\n")}
+                >
+                    {shown.map((m, idx) => (
+                        <span
+                            key={idx}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/70 truncate max-w-[96px]"
+                        >
+                            <Tag className="w-2.5 h-2.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                            <span className="truncate uppercase">{m}</span>
+                        </span>
+                    ))}
+                    {more > 0 && (
+                        <span className="shrink-0 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            +{more}
+                        </span>
+                    )}
+                </span>
+            );
         }
         case "hours":
             return <span className="tabular-nums font-bold" title={`Drafting ${task.draftingHours || 0}h · QC ${task.qcHours || 0}h`}>{taskHours(task)}h</span>;
@@ -1500,14 +1568,14 @@ function GanttStatusBar({ taskCount, assignmentCount, totalInView, hiddenWeekend
                             <LegendItem tip="Hours booked by several people on the task line: a white box (hover for each person's hours)">
                                 <span className="w-6 h-4 rounded-[3px] bg-white border border-slate-300 text-slate-900 text-[9px] font-extrabold inline-flex items-center justify-center">6</span>Several people
                             </LegendItem>
-                            <LegendItem tip="More than 8 hours booked by one person on that day">
-                                <span className="w-4 h-4 rounded-[3px] bg-white shadow-[inset_0_0_0_2px_#DC2626]" />Over 8h
+                            <LegendItem tip="More than 9 hours booked by one person on that day">
+                                <span className="w-4 h-4 rounded-[3px] bg-white shadow-[inset_0_0_0_2px_#DC2626]" />Over 9h
                             </LegendItem>
                             <LegendItem tip="The task's due date (revised date if it was changed)">
                                 <span className="text-[15px] font-black leading-none text-red-600">X</span>Due
                             </LegendItem>
                             <LegendItem tip="The original due date, when the due date was revised">
-                                <span className="text-[12px] font-bold leading-none text-gray-400 line-through">x</span>Original due
+                                <span className="text-[12px] font-bold leading-none text-gray-400 line-through">x</span>Client due date
                             </LegendItem>
                         </LegendGroup>
                         <LegendDivider />
@@ -1552,7 +1620,7 @@ function Chip({ children, tone, onRemove }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 /** Show/hide, drag-to-reorder, freeze and reset — saved per user. */
-function ColumnsMenu({ order, hidden, pinnedCount, visibleIds, rememberFilters, onToggle, onMove, onShowAll, onReset, onPinned, onRememberFilters, photos, onPhotos }) {
+function ColumnsMenu({ order, hidden, pinnedCount, visibleIds, rememberFilters, onToggle, onMove, onShowAll, onReset, onPinned, onRememberFilters, photos, onPhotos, wrapHeaders, onWrapHeaders }) {
     const [dragId, setDragId] = useState(null);
     const [overId, setOverId] = useState(null);
     const lastPinnedId = visibleIds[pinnedCount - 1];
@@ -1623,6 +1691,13 @@ function ColumnsMenu({ order, hidden, pinnedCount, visibleIds, rememberFilters, 
                     <label className="flex items-center justify-between text-xs cursor-pointer">
                         <span className="font-semibold">Remember my filters</span>
                         <Switch checked={rememberFilters} onCheckedChange={onRememberFilters} />
+                    </label>
+                    <label className="flex items-center justify-between gap-3 text-xs cursor-pointer" title="Wrap column header titles onto a second compact line when columns are narrowed">
+                        <span>
+                            <span className="font-semibold block">Wrap column headers</span>
+                            <span className="text-[10px] text-muted-foreground">Auto 2-line fit when narrow</span>
+                        </span>
+                        <Switch checked={wrapHeaders} onCheckedChange={onWrapHeaders} />
                     </label>
                     <label className="flex items-center justify-between gap-3 text-xs cursor-pointer" title="Employee column: profile photos instead of coloured initials">
                         <span>

@@ -1821,7 +1821,7 @@ export const getEmployeeAvailabilityStats = async (dateStr?: string, daysToCheck
 
                   // Handle potential invalid dates for end date
                   let endYMD = "";
-                  const endDateSrc = t.isTaskDelivered ? t.taskDeliveryDate : t.dueDateByClient;
+                  const endDateSrc = t.isTaskDelivered ? t.taskDeliveryDate : (t.revisedDueDate || t.dueDateByClient);
                   if (endDateSrc && !isNaN(new Date(endDateSrc).getTime())) {
                     endYMD = moment(endDateSrc).tz("Asia/Kolkata").format("YYYY-MM-DD");
                   }

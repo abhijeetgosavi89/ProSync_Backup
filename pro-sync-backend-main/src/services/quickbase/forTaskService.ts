@@ -7,9 +7,11 @@
 import mongoose from "mongoose";
 import Task from "../../models/taskModel/task.model";
 import Project from "../../models/projectModel/project.model";
+import Coordinator from "../../models/coordinatorModel/coordinator.model";
 import { QbChange, QbComment, QbRecord } from "../../models/quickbaseModel/quickbase.model";
 import { pickProject, THERMAL_CLIENT_RX, ProjectLite } from "./match";
 import { buildQbLink } from "./link";
+import { coordinatorDisplayName, resolveCoordinator } from "./plan";
 import { QbUnlink } from "../../models/quickbaseModel/qbAutomation.model";
 import { getAutomationSettings, mapQbTask, orderFamily } from "./mapping";
 import { tasksDbid } from "./queryService";
@@ -25,12 +27,21 @@ export async function qbTaskUrl(rid: number) {
 
 /** Header + Summary tab for one QuickBase task, compared with the ProSync task when given. */
 async function summaryFor(rid: number, task?: any) {
-    const [rec, count, last] = await Promise.all([
+    const [rec, count, last, coordinators] = await Promise.all([
         QbRecord.findOne({ table: "tasks", rid }, { task: 1, dateCreated: 1, dateModified: 1, syncedAt: 1, deletedAt: 1 }).lean() as Promise<any>,
         QbComment.countDocuments({ table: "tasks", rid, deletedAt: null }),
         QbComment.findOne({ table: "tasks", rid, deletedAt: null }, { at: 1, author: 1 }).sort({ at: -1 }).lean() as Promise<any>,
+        Coordinator.find({ isDeleted: { $ne: true } }, { fullName: 1, email: 1 }).lean() as Promise<any[]>,
     ]);
     const t = rec?.task || {};
+    const rawC1 = t.coordinator || task?.qb?.coordinator || "";
+    const rawC2 = t.coordinator2 || task?.qb?.coordinator2 || "";
+    const c1 = resolveCoordinator(rawC1, coordinators);
+    const c2 = resolveCoordinator(rawC2, coordinators);
+    const missingCoordinators = [
+        rawC1 && !c1.inProsync ? c1.name : null,
+        rawC2 && !c2.inProsync ? c2.name : null,
+    ].filter(Boolean) as string[];
     return {
         rid,
         url: await qbTaskUrl(rid),
@@ -44,8 +55,11 @@ async function summaryFor(rid: number, task?: any) {
         status: t.status || task?.qb?.status || "",
         priority: t.priority || "",
         newRevised: t.newRevised || "",
-        coordinator: t.coordinator || task?.qb?.coordinator || "",
-        coordinator2: t.coordinator2 || "",
+        coordinator: c1.name,
+        coordinator2: c2.name,
+        coordinatorInProsync: !rawC1 || c1.inProsync,
+        coordinator2InProsync: !rawC2 || c2.inProsync,
+        missingCoordinators,
         branch: t.coordinatorDepartment ?? task?.qb?.branch ?? "",
         resource: t.assignedResource || "",
         teamLead: t.taskTeamLead || "",
@@ -232,7 +246,7 @@ export async function lookupTaskNo(no: number, excludeTaskId?: string) {
         found: !!rec,
         noData: !hasData,
         task: rec
-            ? { rid: no, jobName: t.jobName || "", billingNumber: t.billingNumber || "", taskType: t.taskType || "", status: t.status || "", dueDate: t.dueDate || null, coordinator: t.coordinator || "", scope: String(t.scope || "").slice(0, 200), dateCreated: rec.dateCreated || null }
+            ? { rid: no, jobName: t.jobName || "", billingNumber: t.billingNumber || "", taskType: t.taskType || "", status: t.status || "", dueDate: t.dueDate || null, coordinator: coordinatorDisplayName(t.coordinator), scope: String(t.scope || "").slice(0, 200), dateCreated: rec.dateCreated || null }
             : null,
         usedBy: used.map((u) => ({ _id: String(u._id), projectNumber: u.project?.projectNumber || "", projectName: u.project?.projectName || "", taskType: u.taskType || "", revisionNumber: u.revisionNumber ?? null, status: u.draftingStatus || "" })),
     };

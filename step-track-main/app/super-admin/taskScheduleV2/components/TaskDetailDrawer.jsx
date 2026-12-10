@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback, useEffect } from "react";
 import PersonAvatar from "@/app/components/people/PersonAvatar";
+import { stripCoordinatorEmail } from "@/app/utilities/coordinatorDisplay";
 import { useSelector } from "react-redux";
 import {
   Sheet,
@@ -341,9 +342,9 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
   const totalHours = (task.draftingHours || 0) + (task.qcHours || 0);
   const teamSize = task.employee?.length || task.totalTeamMembers || 0;
   const completion = task.completionPercentage || 0;
-  const isOverdue = task.isOverdue || (task.dueDateByClient && new Date(task.dueDateByClient) < new Date() && task.draftingStatus !== "Completed");
-  const daysLeft = task.dueDateByClient
-    ? Math.ceil((new Date(task.dueDateByClient) - new Date()) / 86400000)
+  const isOverdue = task.isOverdue || ((task.revisedDueDate || task.dueDateByClient) && new Date((task.revisedDueDate || task.dueDateByClient)) < new Date() && task.draftingStatus !== "Completed");
+  const daysLeft = (task.revisedDueDate || task.dueDateByClient)
+    ? Math.ceil((new Date((task.revisedDueDate || task.dueDateByClient)) - new Date()) / 86400000)
     : null;
 
   const pColor = priorityColor[task.priority] || priorityColor.Normal;
@@ -420,11 +421,38 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
                   >
                     QuickBase #{qbRid}{task.qb.cycle ? ` · round ${task.qb.cycle + 1}` : ""} <ExternalLink className="h-3 w-3" />
                   </a>
-                  {task.qb.coordinator && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300" title="Thermal coordinator (from QuickBase)">
-                      <User className="h-3 w-3" />{task.qb.coordinator}
-                    </span>
-                  )}
+                  {task.qb.coordinator && (() => {
+                    const cleanName = stripCoordinatorEmail(task.coordinatorName || task.qb.coordinator);
+                    const isMissing = !task.coordinatorId && !task.coordinatorName;
+                    return cleanName ? (
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5",
+                          isMissing
+                            ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+                            : "border-gray-200 bg-white text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                        )}
+                        title={
+                          isMissing
+                            ? `${cleanName} is not added in ProSync yet — please add this coordinator in Client → Coordinator`
+                            : "Coordinator"
+                        }
+                      >
+                        {isMissing ? <AlertTriangle className="h-3 w-3 text-amber-600" /> : <User className="h-3 w-3" />}
+                        {cleanName}
+                        {isMissing && (
+                          <a
+                            href="/super-admin/coordinator"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ml-1 font-semibold underline"
+                          >
+                            Add in ProSync
+                          </a>
+                        )}
+                      </span>
+                    ) : null;
+                  })()}
                   {task.qb.status && (
                     <span className="inline-flex items-center rounded-full border border-gray-200 bg-white px-2 py-0.5 text-gray-500 dark:border-gray-700 dark:bg-gray-900" title="Status in QuickBase">
                       QB: {task.qb.status}
@@ -730,7 +758,7 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
               {[
                 { label: "Assigned Date", value: fmt(task.assignedDate), icon: Calendar, accent: "blue" },
                 {
-                  label: "Due Date", value: fmt(task.dueDateByClient), icon: AlertCircle,
+                  label: "Due Date", value: fmt((task.revisedDueDate || task.dueDateByClient)), icon: AlertCircle,
                   accent: isOverdue ? "red" : daysLeft !== null && daysLeft <= 3 ? "orange" : "green",
                   sub: isOverdue ? `${Math.abs(daysLeft)} days overdue` : daysLeft !== null && daysLeft <= 3 ? "Due soon!" : null
                 },

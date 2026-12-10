@@ -1,7 +1,7 @@
 // Unit tests for services/quickbase/plan.ts — pure, no DB.
 // Run: npx ts-node --transpile-only src/scripts/tests/qbPlan.test.ts
 import assert from "assert";
-import { buildAutoTaskData, isOpenQbStatus, matchCoordinator, newProjectNumber, qbPriority } from "../../services/quickbase/plan";
+import { buildAutoTaskData, coordinatorDisplayName, isOpenQbStatus, matchCoordinator, newProjectNumber, qbPriority, resolveCoordinator } from "../../services/quickbase/plan";
 import { DEFAULT_MAPPING } from "../../models/quickbaseModel/qbAutomation.model";
 import Task from "../../models/taskModel/task.model";
 
@@ -20,6 +20,17 @@ t("coordinator by email first.last", () => assert.strictEqual(matchCoordinator("
 t("coordinator ambiguous → null", () => assert.strictEqual(matchCoordinator("jsmith@x.ca", coords), null));
 t("coordinator by name", () => assert.strictEqual(matchCoordinator("Nitin  Sood", coords), "c1"));
 t("coordinator unknown → null", () => assert.strictEqual(matchCoordinator("zz@x.ca", coords), null));
+t("coordinatorDisplayName strips email domains and keeps clean names", () => {
+    assert.strictEqual(coordinatorDisplayName("kate.pagala@thermalsystems.ca"), "Kate Pagala");
+    assert.strictEqual(coordinatorDisplayName("Kate Pagala <kpagala@thermalsystems.ca>"), "Kate Pagala");
+    assert.strictEqual(coordinatorDisplayName("nsood@thermalsystems.ca"), "Nsood");
+    assert.strictEqual(coordinatorDisplayName("James Bell"), "James Bell");
+    assert.ok(!coordinatorDisplayName("kate.pagala@thermalsystems.ca").includes("@"));
+});
+t("resolveCoordinator resolves ProSync match or flags missing without email", () => {
+    assert.deepStrictEqual(resolveCoordinator("nsood@thermalsystems.ca", coords), { name: "Nitin Sood", inProsync: true, coordinatorId: "c1" });
+    assert.deepStrictEqual(resolveCoordinator("kate.pagala@thermalsystems.ca", coords), { name: "Kate Pagala", inProsync: false, coordinatorId: null });
+});
 
 t("project number: billing number", () => assert.strictEqual(newProjectNumber(5, { billingNumber: "c27-00698" }), "C27-00698"));
 t("project number: blank → QB-rid", () => assert.strictEqual(newProjectNumber(16607, { billingNumber: "" }), "QB-16607"));
@@ -76,6 +87,7 @@ t("revision: not linked → no", () => assert.ok(!revisionDecision([], { detecte
 t("due: QB date already applied → none", () => assert.strictEqual(dueDecision({ dueDateByClient: "2026-12-07", qb: { due: "2026-12-07T00:00:00Z" } }, "2026-12-07T00:00:00Z"), "none"));
 t("due: no QB date → none", () => assert.strictEqual(dueDecision({ dueDateByClient: "2026-12-07" }, null), "none"));
 t("due: QB moved → revise", () => assert.strictEqual(dueDecision({ dueDateByClient: "2026-12-07T00:00:00Z", qb: { due: "2026-12-07T00:00:00Z" } }, "2026-12-10T00:00:00Z"), "revise"));
-t("due: QB moved to the date ProSync already has → record", () => assert.strictEqual(dueDecision({ dueDateByClient: "2026-12-07T00:00:00Z", revisedDueDate: "2026-12-10T00:00:00Z", qb: { due: "2026-12-07T00:00:00Z" } }, "2026-12-10T00:00:00Z"), "record"));
+t("due: QB moves while a ProSync End Date exists → still revise the Due Date", () => assert.strictEqual(dueDecision({ dueDateByClient: "2026-12-07T00:00:00Z", revisedDueDate: "2026-12-10T00:00:00Z", qb: { due: "2026-12-07T00:00:00Z" } }, "2026-12-10T00:00:00Z"), "revise"));
+t("due: QB date equals the stored Due Date → record", () => assert.strictEqual(dueDecision({ dueDateByClient: "2026-12-10T00:00:00Z", revisedDueDate: "2026-12-12T00:00:00Z", qb: { due: "2026-12-07T00:00:00Z" } }, "2026-12-10T00:00:00Z"), "record"));
 t("due: internal ProSync deadline differs but QB unchanged → none", () => assert.strictEqual(dueDecision({ dueDateByClient: "2026-12-05T00:00:00Z", qb: { due: "2026-12-07T00:00:00Z" } }, "2026-12-07T00:00:00Z"), "none"));
 console.log(`\n${pass} passed (incl. phase 2)${process.exitCode ? ", some FAILED" : ""}`);

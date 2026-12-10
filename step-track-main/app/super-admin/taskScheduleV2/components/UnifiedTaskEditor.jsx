@@ -12,6 +12,7 @@ import { getPermissions, hasExactPermission, canManageCompletedTasks } from "@/a
 import { useOrderTypes } from "@/hooks/useOrderTypes";
 import { useTaskTypes } from "@/hooks/useTaskTypes";
 import { useCoordinators } from "@/hooks/useCoordinators";
+import { resolveQbCoordinator, stripCoordinatorEmail } from "@/app/utilities/coordinatorDisplay";
 import { useTeams } from "@/hooks/useTeams";
 import { useWorkTypes } from "@/hooks/useWorkTypes";
 import { useEmployeeAvailability } from "@/app/hooks/useEmployeeAvailability";
@@ -512,7 +513,7 @@ export default function UnifiedTaskEditor({
         if (daysUntilDeadline !== null && daysUntilDeadline < 0) riskScore += 30;
         else if (daysUntilDeadline !== null && daysUntilDeadline <= 2) riskScore += 20;
         if (totalErrors > 0) riskScore += totalErrors * 10;
-        if (avgHours > 8) riskScore += 15;
+        if (avgHours > 9) riskScore += 15;
         if (breakdownVariance > 5) riskScore += 10; // High overtime risk
         riskScore = Math.min(riskScore, 100);
 
@@ -1274,7 +1275,7 @@ export default function UnifiedTaskEditor({
         // 📋 Task Review Form must be complete before a task can be saved as Completed.
         if (!isIT && becomingCompleted) {
             if (review.status === "forbidden") {
-                toast.error("Only QC / Task Leader or a Super Admin can mark this task Completed");
+                toast.error("Only QC / Task Leader, an Admin, or a Super Admin can mark this task Completed");
                 setSaving(false);
                 return;
             }
@@ -1507,6 +1508,7 @@ export default function UnifiedTaskEditor({
                     : null,
                 // Revision metadata - only meaningful when editing an existing task.
                 ...(For === "edit" && !isClonedMode ? {
+                    ...(!taskData.dueDate && (taskData.dueCleared || taskData.originalDueDate) ? { dueDateClear: true } : {}),
                     ...(taskData.dueReason?.trim() ? { dueDateRevisionReason: taskData.dueReason.trim() } : {}),
                     // Revised Due Date is only sent when the user changed it here (an untouched value can never overwrite QuickBase's)
                     ...(taskData.revisedEdited ? {
@@ -1858,7 +1860,7 @@ export default function UnifiedTaskEditor({
                                 draftingHours={insights.totalHours}
                                 qcHours={insights.totalQCHours}
                                 draftingStatus={taskData.draftingStatus}
-                                dueDateByClient={taskData.dueDate}
+                                dueDateByClient={taskData.revisedDueDate || taskData.dueDate}
                                 priority={taskData.priority}
                                 difficultyLevel={taskData.difficultyLevel}
                                 assignedDate={taskData.assignedDate}
@@ -2099,7 +2101,15 @@ export default function UnifiedTaskEditor({
 
                                             {/* Due Date - Half Row */}
                                             <div className="lg:col-span-2 space-y-1.5">
-                                                <label className="text-xs font-medium text-muted-foreground">Due Date</label>
+                                                <div className="flex items-center justify-between">
+                                                    <label className="text-xs font-medium text-muted-foreground">Due Date</label>
+                                                    {taskData.dueDate && (
+                                                        <button type="button" className="text-[11px] font-medium text-blue-600 hover:underline"
+                                                            onClick={() => { setTaskData(prev => ({ ...prev, dueDate: null, dueCleared: true })); setHasUnsavedChanges(true); }}>
+                                                            Set N/A
+                                                        </button>
+                                                    )}
+                                                </div>
                                                 <Popover>
                                                     <PopoverTrigger asChild>
                                                         <Button
@@ -2113,7 +2123,7 @@ export default function UnifiedTaskEditor({
                                                             {taskData.dueDate ? (
                                                                 format(taskData.dueDate, "PPP")
                                                             ) : (
-                                                                <span>Pick a date</span>
+                                                                <span>{(taskData.dueCleared || For === "edit") ? "N/A (no due date)" : "Pick a date"}</span>
                                                             )}
                                                         </Button>
                                                     </PopoverTrigger>
@@ -2122,11 +2132,17 @@ export default function UnifiedTaskEditor({
                                                             mode="single"
                                                             selected={taskData.dueDate}
                                                             onSelect={(date) => {
-                                                                setTaskData(prev => ({ ...prev, dueDate: date }));
+                                                                setTaskData(prev => ({ ...prev, dueDate: date, dueCleared: false }));
                                                                 setHasUnsavedChanges(true);
                                                             }}
                                                             initialFocus
                                                         />
+                                                        <div className="border-t p-2">
+                                                            <Button type="button" variant="ghost" size="sm" className="w-full justify-center text-xs"
+                                                                onClick={() => { setTaskData(prev => ({ ...prev, dueDate: null, dueCleared: true })); setHasUnsavedChanges(true); }}>
+                                                                N/A: no due date
+                                                            </Button>
+                                                        </div>
                                                     </PopoverContent>
                                                 </Popover>
                                                 {For === "edit" && !isClonedMode && (
@@ -2148,10 +2164,25 @@ export default function UnifiedTaskEditor({
                                                     <option value="">Select Coordinator</option>
                                                     {COORDINATORS.map((coord) => (
                                                         <option key={coord._id} value={coord._id}>
-                                                            {coord.fullName}
+                                                            {stripCoordinatorEmail(coord.fullName)}
                                                         </option>
                                                     ))}
                                                 </select>
+                                                {!taskData.coordinatorId && employee?.qb?.coordinator && (() => {
+                                                    const resolved = resolveQbCoordinator(employee.qb.coordinator, COORDINATORS);
+                                                    if (!resolved.name || resolved.inProsync) return null;
+                                                    return (
+                                                        <div className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                                                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
+                                                            <span>
+                                                                <b>{resolved.name}</b> is not added in ProSync yet.{" "}
+                                                                <a href="/super-admin/coordinator" target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+                                                                    Add Coordinator
+                                                                </a>
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })()}
                                             </div>
 
                                             {/* Coordinator 2 - Half Row */}
@@ -2168,10 +2199,25 @@ export default function UnifiedTaskEditor({
                                                     <option value="">Select Coordinator</option>
                                                     {COORDINATORS.map((coord) => (
                                                         <option key={coord._id} value={coord._id}>
-                                                            {coord.fullName}
+                                                            {stripCoordinatorEmail(coord.fullName)}
                                                         </option>
                                                     ))}
                                                 </select>
+                                                {!taskData.coordinator2Id && employee?.qb?.coordinator2 && (() => {
+                                                    const resolved = resolveQbCoordinator(employee.qb.coordinator2, COORDINATORS);
+                                                    if (!resolved.name || resolved.inProsync) return null;
+                                                    return (
+                                                        <div className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                                                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
+                                                            <span>
+                                                                <b>{resolved.name}</b> is not added in ProSync yet.{" "}
+                                                                <a href="/super-admin/coordinator" target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+                                                                    Add Coordinator
+                                                                </a>
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })()}
                                             </div>
                                             {/* Teams - Full Row */}
                                             {!isITProject && (
@@ -3380,20 +3426,21 @@ export default function UnifiedTaskEditor({
 
 
 /**
- * Under the Due Date picker when editing. Due Date is edited above like any field (changes are only logged in the task history).
- * Revised Due Date is separate and optional: set by QuickBase, or here by a user. When set, it is the date used for
- * overdue / lead-time logic; the Due Date itself is never touched by it.
+ * Under the Due Date picker when editing. Due Date is the client's deadline: it follows QuickBase and can be edited by hand
+ * (every change is logged in the task history).
+ * ProSync End Date is separate and optional. When set, it is shown as the due date to everyone (Gantt, lists, reminders,
+ * overdue and lead-time logic); when empty the Due Date is used. QuickBase never changes it.
  */
 function DueRevisionNote({ taskData, setTaskData, onChange }) {
     const day = (d) => (d ? format(new Date(d), "yyyy-MM-dd") : "");
     const history = (taskData.dueDateHistory || []).slice(-3).reverse();
-    const kindLabel = { edit: "Due date changed", revision: "Revised date set", reset: "Revised date cleared", correction: "Due date corrected" };
+    const kindLabel = { edit: "Due Date changed", qb: "Due Date changed in QuickBase", revision: "ProSync End Date set", reset: "ProSync End Date cleared", correction: "Due Date corrected" };
     const dueChanged = !!taskData.dueDate && !!taskData.originalDueDate && day(taskData.dueDate) !== day(taskData.originalDueDate);
     const showReason = dueChanged || taskData.revisedEdited;
     return (
         <div className="space-y-1.5 text-[11px]">
             <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-muted-foreground">Revised Due Date <span className="font-normal">(optional)</span></span>
+                <span className="text-muted-foreground">ProSync End Date <span className="font-normal">(optional)</span></span>
                 <Popover>
                     <PopoverTrigger asChild>
                         <button type="button" className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-1 font-semibold", taskData.revisedDueDate ? "border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300" : "border-input text-muted-foreground hover:bg-muted")}>
@@ -3420,7 +3467,7 @@ function DueRevisionNote({ taskData, setTaskData, onChange }) {
                         Clear
                     </button>
                 )}
-                {taskData.revisedDueDate && <span className="text-muted-foreground">used for overdue and lead time</span>}
+                {taskData.revisedDueDate && <span className="text-muted-foreground">shown to everyone as the due date</span>}
             </div>
             {showReason && (
                 <input

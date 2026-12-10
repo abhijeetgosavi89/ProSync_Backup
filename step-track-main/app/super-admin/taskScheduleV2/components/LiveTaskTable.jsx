@@ -197,8 +197,8 @@ const TaskDataTable = ({
               bValue = new Date(b.assignedDate || 0).getTime();
               break;
             case "dueDate":
-              aValue = new Date(a.dueDateByClient || 0).getTime();
-              bValue = new Date(b.dueDateByClient || 0).getTime();
+              aValue = new Date((a.revisedDueDate || a.dueDateByClient) || 0).getTime();
+              bValue = new Date((b.revisedDueDate || b.dueDateByClient) || 0).getTime();
               break;
             case "deliveryDate":
               aValue = new Date(a.taskDeliveryDate || 0).getTime();
@@ -557,7 +557,7 @@ const TaskDataTable = ({
                         {formatDate(task.assignedDate)}
                       </td>
                       <td className=" w-[100px]  p-1 text-sm">
-                        {formatDate(task?.dueDateByClient)}
+                        {formatDate((task?.revisedDueDate || task?.dueDateByClient))}
                       </td>
                       <td className=" w-[100px]  p-1 text-sm">
                         {formatDate(task?.taskDeliveryDate)}

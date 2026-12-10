@@ -669,32 +669,56 @@ export const getCalData = async (body: any) => {
 
     // ✅ ENHANCED: Better calendar event formatting with time-based leave support
     const calendarData = getLeave.map((leave: any) => {
-      let title = `${leave.employeeName} - ${leave.type}`;
+      const durationType =
+        leave.durationType ||
+        (/half day/i.test(leave.type || "")
+          ? "Half Day"
+          : /short leave/i.test(leave.type || "")
+            ? "Short Leave"
+            : "Full Day");
+      const isTimeBased = durationType === "Half Day" || durationType === "Short Leave";
+      const hours =
+        Number(leave.hours) > 0
+          ? Number(leave.hours)
+          : durationType === "Half Day"
+            ? 4.5
+            : durationType === "Short Leave"
+              ? 2
+              : 9;
 
-      // Add duration info for time-based leaves
-      if (leave.type === 'Half Day') {
-        title += ' (4.5h)';
-      } else if (leave.type === 'Short Leave') {
-        title += ' (1h)';
+      let title = `${leave.employeeName} - ${leave.type}`;
+      if (isTimeBased && !/\(\d/.test(title)) {
+        title += ` (${hours}h)`;
       }
 
+      const typeLower = String(leave.type || "").toLowerCase();
+      const color =
+        isTimeBased || typeLower.includes("short") || typeLower.includes("half")
+          ? "#FEF9C3" // Short Leave — Soft Yellow
+          : typeLower.includes("emergency") || typeLower.includes("sick")
+            ? "#FFEDD5" // Emergency — Soft Orange
+            : "#DCFCE7"; // Approved (pre-approved) — Soft Green
+
       return {
+        id: String(leave._id),
         title,
         start: leave.from,
         end: leave.to,
-        // ✅ NEW: Additional metadata for calendar rendering
-        allDay: !['Half Day', 'Short Leave'].includes(leave.type),
-        color: leave.type === 'Half Day' ? '#FFA500' :
-          leave.type === 'Short Leave' ? '#87CEEB' : '#32CD32',
+        allDay: !isTimeBased,
+        color,
         extendedProps: {
+          employeeId: leave.employeeId ? String(leave.employeeId) : undefined,
           employeeName: leave.employeeName,
           leaveType: leave.type,
+          durationType,
+          hours,
+          status: leave.status,
           description: leave.description,
-          isTimeBased: ['Half Day', 'Short Leave'].includes(leave.type),
+          isTimeBased,
           // ✅ FIXED: Include timezone-aware local dates
           localFromDate: leave.fromLocal,
-          localToDate: leave.toLocal
-        }
+          localToDate: leave.toLocal,
+        },
       };
     });
 

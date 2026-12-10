@@ -103,15 +103,11 @@ const AddLeaveModel = ({ isOpen, onClose, employee, reLoad }) => {
     return !holidayWarning.isAdminOverride && !userPermissions.canEdit;
   };
 
-  // Leave types
+  // Leave reasons: Approved (pre-approved), Short Leave, Emergency
   const leaveTypes = [
-    { label: "Sick leave", key: "Sick leave" },
-    { label: "Personal", key: "Personal" },
-    { label: "Paternity", key: "Paternity" },
-    { label: "Maternity", key: "Maternity" },
+    { label: "Approved", key: "Approved" },
+    { label: "Short Leave", key: "Short Leave" },
     { label: "Emergency", key: "Emergency" },
-    { label: "Casual", key: "Casual" },
-    // Half day / short leave are chosen under "Duration", not as a reason.
   ];
 
   function capitalizeFirstLetter(val) {
@@ -287,7 +283,7 @@ const AddLeaveModel = ({ isOpen, onClose, employee, reLoad }) => {
                     label="Leave Reason"
                     placeholder="Select Reason"
                     size="md"
-                    defaultSelectedKeys={userDetails.type ? [userDetails.type] : []}
+                    selectedKeys={userDetails.type ? [userDetails.type] : []}
                     onChange={(e) => setUserDetails({ ...userDetails, type: e.target.value })}
                   >
                     {leaveTypes.map((item) => <SelectItem key={item.key}>{item.label}</SelectItem>)}
@@ -298,7 +294,7 @@ const AddLeaveModel = ({ isOpen, onClose, employee, reLoad }) => {
                     label="Duration"
                     placeholder="Select Duration"
                     size="md"
-                    defaultSelectedKeys={[userDetails.durationType]}
+                    selectedKeys={userDetails.durationType ? [userDetails.durationType] : []}
                     onChange={(e) => setUserDetails({ ...userDetails, durationType: e.target.value })}
                   >
                     {durationTypes.map((item) => <SelectItem key={item.key}>{item.label}</SelectItem>)}

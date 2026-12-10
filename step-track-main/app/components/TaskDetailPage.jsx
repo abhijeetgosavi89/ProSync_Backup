@@ -362,9 +362,9 @@ export default function TaskDetailPage({ taskId, isAdmin }) {
   const teamSize = task.employee?.length || task.totalTeamMembers || 0;
   const completion = task.completionPercentage || 0;
   const today = startOfDay(new Date());
-  const isOverdue = task.isOverdue || (task.dueDateByClient && differenceInCalendarDays(new Date(task.dueDateByClient), today) < 0 && task.draftingStatus !== "Completed");
-  const daysLeft = task.dueDateByClient
-    ? differenceInCalendarDays(new Date(task.dueDateByClient), today)
+  const isOverdue = task.isOverdue || ((task.revisedDueDate || task.dueDateByClient) && differenceInCalendarDays(new Date((task.revisedDueDate || task.dueDateByClient)), today) < 0 && task.draftingStatus !== "Completed");
+  const daysLeft = (task.revisedDueDate || task.dueDateByClient)
+    ? differenceInCalendarDays(new Date((task.revisedDueDate || task.dueDateByClient)), today)
     : null;
 
   const pColor = priorityColor[task.priority] || priorityColor.Normal;
@@ -755,7 +755,7 @@ export default function TaskDetailPage({ taskId, isAdmin }) {
                      { label: "Task Assigned", value: fmt(task.assignedDate), icon: User, color: "text-blue-500", bg: "bg-blue-50 dark:bg-blue-950/20" },
                      { 
                        label: "Submission Deadline", 
-                       value: fmt(task.dueDateByClient), 
+                       value: fmt((task.revisedDueDate || task.dueDateByClient)), 
                        icon: Clock, 
                        color: isOverdue ? "text-red-500" : "text-amber-500",
                        bg: isOverdue ? "bg-red-50 dark:bg-red-950/20" : "bg-amber-50 dark:bg-amber-950/20",

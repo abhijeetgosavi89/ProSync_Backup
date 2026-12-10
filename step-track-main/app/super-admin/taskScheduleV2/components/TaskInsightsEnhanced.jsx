@@ -147,7 +147,7 @@ export default function TaskInsightsEnhanced({
         if (teamSize === 0) {
             suggestions.push({ type: "error", icon: AlertCircle, text: "No team assigned", priority: 1 });
         }
-        if (!isITProject && qcRatio < 20 && taskHours > 8) {
+        if (!isITProject && qcRatio < 20 && taskHours > 9) {
             suggestions.push({ type: "warning", icon: AlertTriangle, text: "QC coverage low - add QC review", priority: 2 });
         }
         if (deadlineStatus?.isOverdue) {

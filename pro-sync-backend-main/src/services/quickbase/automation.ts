@@ -23,9 +23,9 @@ import { QbAutomationLog, QbAutomationSettingsDoc, QbUnlink } from "../../models
 import { getAutomationSettings, mapQbTask, orderFamily } from "./mapping";
 import { loadClientProjects, pickProject, ProjectLite } from "./match";
 import { buildQbLink, pairTasks } from "./link";
-import { buildAutoTaskData, dueDecision, isOpenQbStatus, matchCoordinator, newProjectNumber, revisionDecision } from "./plan";
+import { buildAutoTaskData, coordinatorDisplayName, dueDecision, isOpenQbStatus, matchCoordinator, newProjectNumber, resolveCoordinator, revisionDecision } from "./plan";
 import { buildRevisionPayload } from "../task/clonePayload";
-import { applyDueDateRevision } from "../task/revisedDue";
+import { qbDueChange } from "../task/revisedDue";
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
@@ -154,7 +154,7 @@ async function autoAdd(s: QbAutomationSettingsDoc, out: AutomationSummary) {
 
     const clientRx = new RegExp(escapeRx(s.clientName.trim() || "Thermal System"), "i");
     const projects: ProjectLite[] = await loadClientProjects(clientRx);
-    const coordinators: any[] = await Coordinator.find({ isDeleted: { $ne: true } }, { fullName: 1 }).lean();
+    const coordinators: any[] = await Coordinator.find({ isDeleted: { $ne: true } }, { fullName: 1, email: 1 }).lean();
     const actor = await actorId();
     if (!actor) {
         out.message = "No Super account found to own automatic tasks";
@@ -216,7 +216,10 @@ async function autoAdd(s: QbAutomationSettingsDoc, out: AutomationSummary) {
                   }
                 : null;
             const teamId = rule.teamId || (await usualTeam(rule.orderType, clientRx, teamCache));
-            const coordinatorId = matchCoordinator(t.coordinator, coordinators);
+            const c1 = resolveCoordinator(t.coordinator, coordinators);
+            const c2 = resolveCoordinator(t.coordinator2, coordinators);
+            const coordinatorId = c1.coordinatorId;
+            const coordinator2Id = c2.coordinatorId;
 
             if (s.dryRun) {
                 out.wouldAdd++;
@@ -252,15 +255,18 @@ async function autoAdd(s: QbAutomationSettingsDoc, out: AutomationSummary) {
             if (await Task.exists({ "qb.rid": r.rid })) continue;
 
             const { createTask } = await import("../taskServices");
-            const data = buildAutoTaskData({ rid: r.rid, task: t, project, rule, teamId, coordinatorId, actorId: actor });
+            const data = buildAutoTaskData({ rid: r.rid, task: t, project, rule, teamId, coordinatorId, coordinator2Id, actorId: actor });
             const result: any = await createTask(data, AUTOMATION_USER);
             if (!result || typeof result === "string") throw new Error(`Task could not be created: ${result || "unknown error"}`);
             const taskId = String(result);
             out.added++;
             await log({ action: "add", rid: r.rid, dryRun: false, message: `${label}: added as ${rule.orderType} on ${project.projectNumber}`, taskId, projectId: String(project._id) });
+            const coordLine = t.coordinator
+                ? `\nCoordinator: ${c1.name || coordinatorDisplayName(t.coordinator)}${!c1.inProsync ? " (not added in ProSync — please add in Coordinators)" : ""}`
+                : "";
             await notifySupers(
                 "New Thermal task from QuickBase",
-                `${project.projectNumber} · ${project.projectName}\n${rule.orderType}${t.dueDate ? ` · due ${fmtDay(t.dueDate)}` : ""}${t.coordinator ? `\nCoordinator: ${t.coordinator}` : ""}\nNot assigned yet.`,
+                `${project.projectNumber} · ${project.projectName}\n${rule.orderType}${t.dueDate ? ` · due ${fmtDay(t.dueDate)}` : ""}${coordLine}\nNot assigned yet.`,
                 taskId,
                 { kind: "qb_new", rid: r.rid, projectNumber: project.projectNumber }
             );
@@ -383,7 +389,7 @@ async function revisions(s: QbAutomationSettingsDoc, out: AutomationSummary) {
     }
 }
 
-/** Phase 2.2 — QuickBase due date changed → Revised Due Date on the linked open task (original kept). Also keeps qb.status current. */
+/** Phase 2.2 — QuickBase due date changed → the task's Due Date follows it (history kind "qb"). The ProSync End Date is never touched. Also keeps qb.status current. */
 async function dueDates(s: QbAutomationSettingsDoc, out: AutomationSummary) {
     const open: any[] = await Task.find(
         { "qb.rid": { $exists: true }, draftingStatus: { $nin: CLOSED_PS } },
@@ -405,25 +411,24 @@ async function dueDates(s: QbAutomationSettingsDoc, out: AutomationSummary) {
             const decision = dueDecision(t, q.dueDate);
             if (decision === "record") set["qb.due"] = new Date(q.dueDate);
             if (decision === "revise") {
-                const before = t.revisedDueDate || t.dueDateByClient;
+                const before = t.dueDateByClient;
                 if (s.dryRun) {
                     if (!(await QbAutomationLog.exists({ action: "due", taskId: String(t._id), "detail.to": new Date(q.dueDate) }))) {
                         out.dueChanges++;
-                        await log({ action: "due", rid: t.qb.rid, dryRun: true, message: `${label}: would move the deadline ${fmtIst(before)} → ${fmtIst(q.dueDate)}`, taskId: String(t._id), detail: { to: new Date(q.dueDate) } });
+                        await log({ action: "due", rid: t.qb.rid, dryRun: true, message: `${label}: would move the Due Date ${fmtIst(before)} → ${fmtIst(q.dueDate)}`, taskId: String(t._id), detail: { to: new Date(q.dueDate) } });
                     }
                     continue;
                 }
-                const updates: any = { dueDateByClient: new Date(q.dueDate), dueDateRevisionReason: "Changed in QuickBase" };
-                applyDueDateRevision(t, updates, { _id: actor, firstName: "QuickBase", lastName: "" });
-                const push = updates.$push;
-                delete updates.$push;
+                const change = qbDueChange(t, q.dueDate, { _id: actor, firstName: "QuickBase", lastName: "" });
+                const updates: any = change?.set || {};
+                const push = change?.push;
                 const u = await Task.updateOne(
                     { _id: t._id },
                     { $set: { ...updates, ...set, "qb.due": new Date(q.dueDate), "qb.lastSyncedAt": new Date(), updatedAt: new Date() }, ...(push ? { $push: push } : {}) }
                 );
                 if (u.modifiedCount) {
                     out.dueChanges++;
-                    await log({ action: "due", rid: t.qb.rid, dryRun: false, message: `${label}: deadline ${fmtIst(before)} → ${fmtIst(q.dueDate)} (changed in QuickBase)`, taskId: String(t._id) });
+                    await log({ action: "due", rid: t.qb.rid, dryRun: false, message: `${label}: Due Date ${fmtIst(before)} → ${fmtIst(q.dueDate)} (changed in QuickBase)`, taskId: String(t._id) });
                     await broadcastUpdated(String(t._id));
                     const people = (t.employee || []).map((e: any) => String(e._id));
                     await notifyPeople(

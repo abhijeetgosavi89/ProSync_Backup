@@ -3,6 +3,7 @@
  * lead time, tree rows and per-day hours. Kept separate so it can be unit-tested.
  */
 import { addDays, endOfDay, endOfMonth, endOfWeek, format, startOfDay, startOfMonth, startOfWeek } from "date-fns";
+import { stripCoordinatorEmail } from "@/app/utilities/coordinatorDisplay";
 
 // ─── Field helpers ─────────────────────────────────────────────────────────────
 export const toDate = (v) => {
@@ -52,27 +53,97 @@ export const orderTypesOf = (t) => {
 export const isRevision = (t) => t?.taskType === "Revision" || (Number(t?.revisionNumber) > 0);
 export const typeLabel = (t) => (isRevision(t) ? `Rev${t.revisionNumber || 1}` : "New");
 export const taskHours = (t) => Math.round(((parseFloat(t?.draftingHours) || 0) + (parseFloat(t?.qcHours) || 0)) * 10) / 10;
-const personName = (c) => (c?.fullName || [c?.firstName, c?.lastName].filter(Boolean).join(" ") || c?.name || "").trim();
+const personName = (c) => stripCoordinatorEmail(c?.fullName || [c?.firstName, c?.lastName].filter(Boolean).join(" ") || c?.name || "");
+
+/**
+ * Returns { name, missing } for Coordinator 1 (slot 1) or Coordinator 2 (slot 2).
+ * - Never returns an email address.
+ * - `missing: true` when no ProSync coordinator is linked yet, but QuickBase carries a coordinator name/email
+ *   (so the UI shows the clean name and alerts the user to add that coordinator in ProSync).
+ */
+export const coordinatorSlotInfo = (t, slot = 1) => {
+    if (slot === 2) {
+        const linked = stripCoordinatorEmail(
+            t?.coordinator2Name || (t?.coordinator2Id && typeof t.coordinator2Id === "object" ? personName(t.coordinator2Id) : "")
+        );
+        if (linked) return { name: linked, missing: false };
+        const qbRaw = String(t?.qb?.coordinator2 || "").trim();
+        if (qbRaw) {
+            const qbName = stripCoordinatorEmail(qbRaw);
+            if (qbName) return { name: qbName, missing: true };
+        }
+        return { name: "", missing: false };
+    }
+    const linked = stripCoordinatorEmail(
+        t?.coordinatorName || (t?.coordinatorId && typeof t.coordinatorId === "object" ? personName(t.coordinatorId) : "")
+    );
+    if (linked) return { name: linked, missing: false };
+    // fallback when only coordinatorsList is populated (e.g. older/cached payloads where coordinatorName was blank)
+    const list = Array.isArray(t?.coordinatorsList)
+        ? t.coordinatorsList.filter(Boolean).map((x) => stripCoordinatorEmail(x)).filter(Boolean)
+        : [];
+    if (list.length === 1 && !t?.coordinator2Name && !t?.coordinator2Id) return { name: list[0], missing: false };
+    if (list.length >= 2) {
+        const c2 = stripCoordinatorEmail(t?.coordinator2Name || "").toLowerCase();
+        const first = c2 ? list.find((x) => x.toLowerCase() !== c2) : list[0];
+        if (first) return { name: first, missing: false };
+    }
+    const qbRaw = String(t?.qb?.coordinator || "").trim();
+    if (qbRaw) {
+        const qbName = stripCoordinatorEmail(qbRaw);
+        if (qbName) return { name: qbName, missing: true };
+    }
+    return { name: "", missing: false };
+};
+
 /** Coordinator 1 only (one coordinator per task in the grid). Coordinator 2 has its own optional column. */
 export const coordinator1Of = (t) => {
-    const n = String(t?.coordinatorName || (t?.coordinatorId && typeof t.coordinatorId === "object" ? personName(t.coordinatorId) : "") || "").trim();
-    if (n) return [n];
-    // older rows with only the combined list and no coordinator 2: the single name is coordinator 1
-    const list = Array.isArray(t?.coordinatorsList) ? t.coordinatorsList.filter(Boolean).map(String) : [];
-    return list.length === 1 && !t?.coordinator2Name && !t?.coordinator2Id ? [list[0]] : [];
+    const info = coordinatorSlotInfo(t, 1);
+    return info.name ? [info.name] : [];
 };
 export const coordinator2Of = (t) => {
-    const n = String(t?.coordinator2Name || (t?.coordinator2Id && typeof t.coordinator2Id === "object" ? personName(t.coordinator2Id) : "") || "").trim();
-    return n ? [n] : [];
+    const info = coordinatorSlotInfo(t, 2);
+    return info.name ? [info.name] : [];
 };
 export const coordinatorsOf = (t) => {
-    if (Array.isArray(t?.coordinatorsList) && t.coordinatorsList.length) return t.coordinatorsList.filter(Boolean).map(String);
-    const names = [];
-    const nm = (c) => (c?.fullName || [c?.firstName, c?.lastName].filter(Boolean).join(" ") || c?.name || "").trim();
-    if (t?.coordinatorName) names.push(t.coordinatorName);
-    else if (t?.coordinatorId && typeof t.coordinatorId === "object") names.push(nm(t.coordinatorId));
-    if (t?.coordinator2Id && typeof t.coordinator2Id === "object") names.push(nm(t.coordinator2Id));
-    return names.filter(Boolean);
+    const out = [];
+    const seen = new Set();
+    const push = (v) => {
+        const clean = stripCoordinatorEmail(v);
+        if (!clean) return;
+        const k = clean.toLowerCase();
+        if (seen.has(k)) return;
+        seen.add(k);
+        out.push(clean);
+    };
+    const c1 = coordinatorSlotInfo(t, 1);
+    const c2 = coordinatorSlotInfo(t, 2);
+    if (c1.name) push(c1.name);
+    if (c2.name) push(c2.name);
+    if (Array.isArray(t?.coordinatorsList)) t.coordinatorsList.forEach(push);
+    return out;
+};
+
+/** Unique @material tags attached to a task (from task.materials + comment tags). */
+export const materialsOf = (t) => {
+    const seen = new Map();
+    const add = (v) => {
+        const s = String(v || "").trim().replace(/^@material\s+/i, "").trim();
+        if (!s) return;
+        const k = s.toLowerCase();
+        if (!seen.has(k)) seen.set(k, s);
+    };
+    if (Array.isArray(t?.materials)) t.materials.forEach(add);
+    if (Array.isArray(t?.comments)) {
+        t.comments.forEach((c) => {
+            if (Array.isArray(c?.materials) && c.materials.length) {
+                c.materials.forEach(add);
+            } else if (typeof c?.text === "string" && c.text) {
+                for (const m of c.text.matchAll(/@material\s+([A-Za-z0-9_\-.]+)/gi)) add(m[1]);
+            }
+        });
+    }
+    return [...seen.values()];
 };
 export const isOpenTask = (t) => !["Completed", "Delivered", "Cancelled"].includes(t?.draftingStatus) && t?.isTaskDelivered !== true;
 
@@ -87,17 +158,21 @@ const ROLE_ABBR = {
 export const roleAbbr = (r) => ROLE_ABBR[r] || String(r || "").split(/\s+/).filter(Boolean).map((w) => w[0]).join("").toUpperCase();
 
 /**
- * Lead time in working days (Mon–Sat) from Assigned date to the current deadline.
- * Counts days after the assigned date up to and including the deadline; negative when the
- * deadline is before the assigned date. null when either date is missing.
+ * Lead time in working days (Mon–Sat) from Assigned date to the current deadline, inclusive:
+ * same day = 1 day, next working day = 2 days, etc. Negative when the deadline is before
+ * the assigned date; null when either date is missing.
  */
 export const leadTimeDays = (t) => {
     const a = toDate(t?.assignedDate);
     const d = effectiveDue(t);
     if (!a || !d) return null;
     const from = startOfDay(a), to = startOfDay(d);
-    const sign = to >= from ? 1 : -1;
-    let cur = from, n = 0, guard = 0;
+    if (dayKey(from) === dayKey(to)) return 1;
+    const sign = to > from ? 1 : -1;
+    let cur = from;
+    // Include the starting day when counting forward (same day = 1, next working day = 2, …)
+    let n = sign > 0 && from.getDay() !== 0 ? 1 : 0;
+    let guard = 0;
     while (dayKey(cur) !== dayKey(to) && guard++ < 3700) {
         cur = addDays(cur, sign);
         if (cur.getDay() !== 0) n += 1;
@@ -113,23 +188,25 @@ const PRIORITY_WEIGHT = { urgent: 5, high: 4, medium: 3, moderate: 3, normal: 2,
  * perPerson = the column describes the people on the task (Employee, Task Role).
  */
 export const GANTT_COLUMNS = [
-    { id: "createdAt", label: "Created Date", width: 100, min: 92, max: 180, filter: "date", align: "center", get: (t) => toDate(t.createdAt) },
-    { id: "projectNumber", label: "Project No", width: 124, min: 96, max: 280, filter: "text", get: (t) => t.project?.projectNumber || "" },
-    { id: "project", label: "Project", width: 240, min: 140, max: 520, filter: "text", get: (t) => (t.isITTask && t.taskName ? `${t.taskName} · ${t.project?.projectName || ""}` : t.project?.projectName || "") },
-    { id: "client", label: "Client", width: 140, min: 80, max: 300, filter: "values", get: (t) => clientOf(t) || "Other Projects", defaultHidden: true },
-    { id: "type", label: "Type", width: 64, min: 56, max: 160, filter: "values", align: "center", get: typeLabel },
-    { id: "priority", label: "Priority", width: 80, min: 72, max: 160, filter: "values", align: "center", get: (t) => t.priority || "Normal", sortValue: (t) => PRIORITY_WEIGHT[String(t.priority || "normal").toLowerCase()] || 0 },
-    { id: "status", label: "Status", width: 100, min: 72, max: 180, filter: "values", align: "center", get: (t) => t.draftingStatus || "In Progress" },
-    { id: "orderType", label: "Order Type", width: 120, min: 96, max: 260, filter: "values", multi: true, get: orderTypesOf },
-    { id: "assignedDate", label: "Assigned Date", width: 108, min: 104, max: 180, filter: "date", align: "center", get: (t) => toDate(t.assignedDate) },
-    { id: "dueDate", label: "Due Date", width: 88, min: 80, max: 180, filter: "date", align: "center", get: originalDue },
-    { id: "revisedDueDate", label: "Revised Due Date", width: 126, min: 122, max: 180, filter: "date", align: "center", get: (t) => toDate(t.revisedDueDate) },
-    { id: "leadTime", label: "Lead Time", width: 86, min: 80, max: 140, filter: "number", align: "center", get: leadTimeDays },
-    { id: "coordinator", label: "Coordinator 1", width: 140, min: 100, max: 320, filter: "values", multi: true, get: coordinator1Of },
-    { id: "coordinator2", label: "Coordinator 2", width: 140, min: 100, max: 320, filter: "values", multi: true, get: coordinator2Of, defaultHidden: true },
-    { id: "hours", label: "Hours", width: 68, min: 60, max: 140, filter: "number", align: "center", get: taskHours },
-    { id: "employee", label: "Employee", width: 170, min: 100, max: 360, filter: "values", multi: true, perPerson: true, get: (t) => (t.employee || []).map((e) => e?.name).filter(Boolean) },
-    { id: "taskRole", label: "Task Role", width: 100, min: 90, max: 240, filter: "values", multi: true, perPerson: true, get: (t) => (t.employee || []).map((e) => e?.workType).filter(Boolean) },
+    { id: "createdAt", label: "Created Date", width: 100, min: 72, max: 180, filter: "date", align: "center", get: (t) => toDate(t.createdAt) },
+    { id: "projectNumber", label: "Project No", width: 124, min: 76, max: 280, filter: "text", get: (t) => t.project?.projectNumber || "" },
+    { id: "project", label: "Project", width: 240, min: 110, max: 520, filter: "text", get: (t) => (t.isITTask && t.taskName ? `${t.taskName} · ${t.project?.projectName || ""}` : t.project?.projectName || "") },
+    { id: "client", label: "Client", width: 140, min: 76, max: 300, filter: "values", get: (t) => clientOf(t) || "Other Projects", defaultHidden: true },
+    { id: "type", label: "Type", width: 64, min: 54, max: 160, filter: "values", align: "center", get: typeLabel },
+    { id: "priority", label: "Priority", width: 80, min: 64, max: 160, filter: "values", align: "center", get: (t) => t.priority || "Normal", sortValue: (t) => PRIORITY_WEIGHT[String(t.priority || "normal").toLowerCase()] || 0 },
+    { id: "status", label: "Status", width: 100, min: 86, max: 180, filter: "values", align: "center", get: (t) => t.draftingStatus || "In Progress" },
+    { id: "orderType", label: "Order Type", width: 120, min: 78, max: 260, filter: "values", multi: true, get: orderTypesOf },
+    { id: "assignedDate", label: "Assigned Date", width: 108, min: 74, max: 180, filter: "date", align: "center", get: (t) => toDate(t.assignedDate) },
+    // "Due Date" is the date everybody works to: the ProSync End Date when set, otherwise the client's Due Date.
+    { id: "dueDate", label: "Due Date", width: 88, min: 72, max: 180, filter: "date", align: "center", get: effectiveDue },
+    { id: "clientDueDate", label: "Client Due Date", width: 112, min: 78, max: 180, filter: "date", align: "center", get: originalDue, defaultHidden: true },
+    { id: "leadTime", label: "Lead Time", width: 86, min: 64, max: 140, filter: "number", align: "center", get: leadTimeDays },
+    { id: "coordinator", label: "Coordinator 1", width: 140, min: 84, max: 320, filter: "values", multi: true, get: coordinator1Of },
+    { id: "coordinator2", label: "Coordinator 2", width: 140, min: 84, max: 320, filter: "values", multi: true, get: coordinator2Of, defaultHidden: true },
+    { id: "materials", label: "Materials", width: 155, min: 88, max: 320, filter: "values", multi: true, get: materialsOf },
+    { id: "hours", label: "Hours", width: 68, min: 58, max: 140, filter: "number", align: "center", get: taskHours },
+    { id: "employee", label: "Employee", width: 170, min: 84, max: 360, filter: "values", multi: true, perPerson: true, get: (t) => (t.employee || []).map((e) => e?.name).filter(Boolean) },
+    { id: "taskRole", label: "Task Role", width: 100, min: 66, max: 240, filter: "values", multi: true, perPerson: true, get: (t) => (t.employee || []).map((e) => e?.workType).filter(Boolean) },
 ];
 export const COLUMN_BY_ID = Object.fromEntries(GANTT_COLUMNS.map((c) => [c.id, c]));
 export const DEFAULT_ORDER = GANTT_COLUMNS.map((c) => c.id);
@@ -154,6 +231,7 @@ export const GANTT_PREF_DEFAULTS = {
     views: [],
     teams: null,            // team ids to show (null = all teams)
     employeePhotos: false,  // Employee column: initials by default, photos when switched on
+    wrapHeaders: true,      // Column headers wrap cleanly onto 2 compact lines when shrunk
     legend: true,           // status-bar legend expanded
 };
 

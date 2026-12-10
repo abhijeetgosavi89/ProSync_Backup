@@ -135,7 +135,7 @@ export const gatherDailyDigestData = async (
 
     // Overdue tasks
     const overdueTasks = activeTasks.filter(t => {
-        const dueDate = moment(t.dueDateByClient);
+        const dueDate = moment(t.revisedDueDate || t.dueDateByClient);
         return dueDate.isBefore(today);
     });
 
@@ -148,8 +148,8 @@ export const gatherDailyDigestData = async (
     // Priority tasks (top 5 by due date, not completed)
     const priorityTasks = activeTasks
         .sort((a, b) => {
-            const dateA = new Date(a.dueDateByClient || '9999-12-31');
-            const dateB = new Date(b.dueDateByClient || '9999-12-31');
+            const dateA = new Date(a.revisedDueDate || a.dueDateByClient || '9999-12-31');
+            const dateB = new Date(b.revisedDueDate || b.dueDateByClient || '9999-12-31');
             return dateA.getTime() - dateB.getTime();
         })
         .slice(0, 5)
@@ -159,7 +159,7 @@ export const gatherDailyDigestData = async (
                 projectName: t.project?.projectName || 'Unnamed Project',
                 projectNumber: t.project?.projectNumber || '',
                 clientName: t.project?.clientName || 'Unknown Client',
-                dueDate: t.dueDateByClient ? moment(t.dueDateByClient).format('MMM DD, YYYY') : 'No due date',
+                dueDate: (t.revisedDueDate || t.dueDateByClient) ? moment(t.revisedDueDate || t.dueDateByClient).format('MMM DD, YYYY') : 'No due date',
                 progress,
                 priorityColor: getPriorityColor(t.priority),
                 progressColor: getProgressColor(progress)
@@ -169,12 +169,12 @@ export const gatherDailyDigestData = async (
     // Upcoming deadlines (next 3 days)
     const upcomingDeadlines = activeTasks
         .filter(t => {
-            const dueDate = moment(t.dueDateByClient);
+            const dueDate = moment(t.revisedDueDate || t.dueDateByClient);
             return dueDate.isBetween(today, threeDaysFromNow);
         })
         .map(t => ({
             projectName: t.project?.projectName || 'Unnamed Project',
-            dueDate: t.dueDateByClient ? moment(t.dueDateByClient).format('MMM DD') : 'N/A'
+            dueDate: (t.revisedDueDate || t.dueDateByClient) ? moment(t.revisedDueDate || t.dueDateByClient).format('MMM DD') : 'N/A'
         }));
 
     // Leave balance
@@ -259,8 +259,8 @@ export const gatherWeeklyDigestData = async (
     // Overdue tasks
     const overdueTasks = currentWeekTasks.filter(t => {
         return t.draftingStatus !== 'Completed' &&
-            t.dueDateByClient &&
-            moment(t.dueDateByClient).isBefore(moment());
+            (t.revisedDueDate || t.dueDateByClient) &&
+            moment(t.revisedDueDate || t.dueDateByClient).isBefore(moment());
     });
 
     // Average completion based on drafting status

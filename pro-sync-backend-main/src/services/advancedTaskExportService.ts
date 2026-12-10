@@ -410,7 +410,7 @@ export async function generateAdvancedTaskReport(
             rowData.pr = t.priority || "";
             rowData.tt = t.taskType || "";
             rowData.wt = t.workType || "";
-            const rawDue = t.dueDateByClient || t.dueDate;
+            const rawDue = t.revisedDueDate || t.dueDateByClient || t.dueDate;
             rowData.ad = t.assignedDate ? moment(t.assignedDate).format("DD-MMM-YY") : "";
             rowData.dd = rawDue ? moment(rawDue).format("DD-MMM-YY") : "";
             rowData.c1 = t.coordinatorId?.fullName || "";
@@ -857,7 +857,7 @@ export async function generateAdvancedTaskReport(
         ];
         ws5.getRow(1).fill = fill(C.NAVY); ws5.getRow(1).font = { bold: true, color: clr(C.WHITE) };
         data.tasksToExport.forEach(t => {
-            const rawDue = t.dueDateByClient || t.dueDate;
+            const rawDue = t.revisedDueDate || t.dueDateByClient || t.dueDate;
             ws5.addRow({
                 id: t._id.toString(), name: t.project?.projectName, cl: t.project?.clientName, st: t.draftingStatus, pr: t.priority, tt: t.taskType,
                 ad: t.assignedDate ? moment(t.assignedDate).format("YYYY-MM-DD") : "", dd: rawDue ? moment(rawDue).format("YYYY-MM-DD") : "", dv: t.taskDeliveryDate ? moment(t.taskDeliveryDate).format("YYYY-MM-DD") : "",

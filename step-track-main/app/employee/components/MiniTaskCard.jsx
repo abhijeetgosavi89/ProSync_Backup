@@ -97,7 +97,7 @@ export default function MiniTaskCard({ task, onViewDetails, compact = false }) {
 
     // Status calculations matching TaskDataTable highlights
     const isCompleted = task.draftingStatus === "Completed" || (task.completionPercentage || 0) >= 100;
-    const dueDate = task.dueDateByClient || task.dueDate;
+    const dueDate = (task.revisedDueDate || task.dueDateByClient) || task.dueDate;
 
     // IST day boundaries, shared with the server's taskStatus rule — the old
     // inline version used the browser's local midnight, which drifts for any
@@ -246,7 +246,7 @@ export default function MiniTaskCard({ task, onViewDetails, compact = false }) {
                     {/* Due date */}
                     <div className={`flex items-center gap-1 ${isOverdue ? 'text-red-600 font-medium' : isUrgent ? 'text-amber-600 font-medium' : ''}`}>
                         <Calendar className="w-3 h-3" />
-                        <span>{formatDueDate(task.dueDateByClient)}</span>
+                        <span>{formatDueDate((task.revisedDueDate || task.dueDateByClient))}</span>
                     </div>
 
                     {/* Hours logged */}

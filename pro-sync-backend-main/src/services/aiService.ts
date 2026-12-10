@@ -213,11 +213,11 @@ Just ask naturally! I understand conversational queries.`
 
         const overdue = await Task.countDocuments({
             ...filter,
-            dueDateByClient: { $lt: today }
+            $expr: { $lt: [{ $ifNull: ["$revisedDueDate", "$dueDateByClient"] }, today] }
         });
         const dueThisWeek = await Task.countDocuments({
             ...filter,
-            dueDateByClient: { $gte: today, $lte: weekFromNow }
+            $expr: { $and: [{ $gte: [{ $ifNull: ["$revisedDueDate", "$dueDateByClient"] }, today] }, { $lte: [{ $ifNull: ["$revisedDueDate", "$dueDateByClient"] }, weekFromNow] }] }
         });
 
         return {
@@ -449,7 +449,7 @@ ${taskCount >= 10 ? '🌟 Great productivity!' : 'Keep up the good work!'}`,
         const overdue = await Task.countDocuments({
             ...filter,
             isTaskDelivered: false,
-            dueDateByClient: { $lt: new Date() }
+            $expr: { $lt: [{ $ifNull: ["$revisedDueDate", "$dueDateByClient"] }, new Date()] }
         });
 
         return {

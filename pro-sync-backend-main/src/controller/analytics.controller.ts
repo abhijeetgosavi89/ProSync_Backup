@@ -129,7 +129,7 @@ export const getAllClientsAnalytics = async (req: Request, res: Response): Promi
                                 {
                                     $and: [
                                         { $ne: ["$draftingStatus", "Completed"] },
-                                        { $lt: ["$dueDateByClient", new Date()] }
+                                        { $lt: [{ $ifNull: ["$revisedDueDate", "$dueDateByClient"] }, new Date()] }
                                     ]
                                 },
                                 1,
@@ -392,7 +392,7 @@ export const getClientAnalytics = async (req: Request, res: Response): Promise<v
                                 {
                                     $and: [
                                         { $ne: ["$draftingStatus", "Completed"] },
-                                        { $lt: ["$dueDateByClient", new Date()] }
+                                        { $lt: [{ $ifNull: ["$revisedDueDate", "$dueDateByClient"] }, new Date()] }
                                     ]
                                 },
                                 1, 0

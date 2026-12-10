@@ -246,8 +246,8 @@ export default function TaskKanbanView({
                 {LIFECYCLE_COLUMNS.map((col) => {
                     const columnTasks = groupedByStage[col.stage] || [];
                     const overdueCount = columnTasks.filter(t => {
-                        if (!t.dueDateByClient) return false;
-                        return new Date(t.dueDateByClient) < new Date() && t.draftingStatus !== "Completed";
+                        if (!(t.revisedDueDate || t.dueDateByClient)) return false;
+                        return new Date((t.revisedDueDate || t.dueDateByClient)) < new Date() && t.draftingStatus !== "Completed";
                     }).length;
 
                     return (
@@ -393,9 +393,9 @@ function KanbanColumn({ col, columnTasks, overdueCount, isDark, permissions, onE
 function KanbanTaskCard({ task, onView, onEdit, onDelete, permissions, canEditCompleted = false, isDark }) {
     const isCompleted = task.draftingStatus === "Completed" || task.draftingStatus === "Delivered";
     const canActOnThis = !isCompleted || canEditCompleted;
-    const isOverdue = task.dueDateByClient && new Date(task.dueDateByClient) < new Date() && task.draftingStatus !== "Completed";
-    const daysUntilDue = task.dueDateByClient
-        ? Math.ceil((new Date(task.dueDateByClient).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+    const isOverdue = (task.revisedDueDate || task.dueDateByClient) && new Date((task.revisedDueDate || task.dueDateByClient)) < new Date() && task.draftingStatus !== "Completed";
+    const daysUntilDue = (task.revisedDueDate || task.dueDateByClient)
+        ? Math.ceil((new Date((task.revisedDueDate || task.dueDateByClient)).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
         : null;
 
     const teamMembers = task.employee || [];
@@ -414,7 +414,7 @@ function KanbanTaskCard({ task, onView, onEdit, onDelete, permissions, canEditCo
                         <div><span className="text-default-400">Team:</span> {teamMembers.length} members</div>
                         <div className="col-span-2">
                             <span className="text-default-400">Due:</span>{" "}
-                            {task.dueDateByClient ? moment(task.dueDateByClient).format("MMM DD, YYYY") : "N/A"}
+                            {(task.revisedDueDate || task.dueDateByClient) ? moment((task.revisedDueDate || task.dueDateByClient)).format("MMM DD, YYYY") : "N/A"}
                         </div>
                         {task.draftingHours > 0 && (
                             <div className="col-span-2">
@@ -490,14 +490,14 @@ function KanbanTaskCard({ task, onView, onEdit, onDelete, permissions, canEditCo
 
                     {/* Due date + hours */}
                     <div className="flex items-center justify-between text-[10px]">
-                        {task.dueDateByClient ? (
+                        {(task.revisedDueDate || task.dueDateByClient) ? (
                             <span className={`flex items-center gap-0.5 ${isOverdue ? "text-danger font-medium" : "text-default-400"}`}>
                                 <Calendar className="w-3 h-3" />
                                 {isOverdue
                                     ? `${Math.abs(daysUntilDue)}d overdue`
                                     : daysUntilDue <= 3
                                         ? `${daysUntilDue}d left`
-                                        : moment(task.dueDateByClient).format("MMM DD")
+                                        : moment((task.revisedDueDate || task.dueDateByClient)).format("MMM DD")
                                 }
                             </span>
                         ) : (
@@ -549,7 +549,7 @@ function TaskDetailModal({ isOpen, onClose, task, onEdit }) {
 
     const stageInfo = LIFECYCLE_COLUMNS.find(c => c.stage === (task.taskLifecycleStage?.stage || 1)) || LIFECYCLE_COLUMNS[0];
     const teamMembers = task.employee || [];
-    const isOverdue = task.dueDateByClient && new Date(task.dueDateByClient) < new Date() && task.draftingStatus !== "Completed";
+    const isOverdue = (task.revisedDueDate || task.dueDateByClient) && new Date((task.revisedDueDate || task.dueDateByClient)) < new Date() && task.draftingStatus !== "Completed";
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} size="lg" scrollBehavior="inside">
@@ -587,7 +587,7 @@ function TaskDetailModal({ isOpen, onClose, task, onEdit }) {
                         <DetailItem label="Client" value={task.clientName || "—"} />
                         <DetailItem label="Order Type" value={task.orderType || "—"} />
                         <DetailItem label="Status" value={task.draftingStatus || "Pending"} />
-                        <DetailItem label="Due Date" value={task.dueDateByClient ? moment(task.dueDateByClient).format("MMM DD, YYYY") : "N/A"} />
+                        <DetailItem label="Due Date" value={(task.revisedDueDate || task.dueDateByClient) ? moment((task.revisedDueDate || task.dueDateByClient)).format("MMM DD, YYYY") : "N/A"} />
                         {(task.draftingStatus === "Completed" || task.draftingStatus === "Delivered") && (
                             <DetailItem 
                                 label="Completion Date" 

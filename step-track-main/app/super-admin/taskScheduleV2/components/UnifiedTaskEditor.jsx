@@ -3078,7 +3078,16 @@ export default function UnifiedTaskEditor({
                                                                                     </TooltipTrigger>
                                                                                     <TooltipContent>
                                                                                         {(emp.employeeErrors?.length || 0) > 0 ? (
-                                                                                            <p>{emp.employeeErrors.length} error(s) - Click to manage</p>
+                                                                                            <div className="max-w-xs space-y-1">
+                                                                                                <p className="font-semibold">{emp.employeeErrors.length} error(s) - Click to manage</p>
+                                                                                                {emp.employeeErrors.slice(0, 6).map((er, i) => (
+                                                                                                    <p key={i} className="text-[11px] leading-snug">
+                                                                                                        <b>{er.errorTypeId}</b>
+                                                                                                        {(er.internal || er.external) && <span className="opacity-80"> · {[er.internal && "Internal", er.external && "External"].filter(Boolean).join(" + ")}</span>}
+                                                                                                        {er.comment && <span> — {er.comment}</span>}
+                                                                                                    </p>
+                                                                                                ))}
+                                                                                            </div>
                                                                                         ) : taskData.errorConfirmed ? (
                                                                                             <p>✓ Verified: No errors for {emp.firstName}</p>
                                                                                         ) : (

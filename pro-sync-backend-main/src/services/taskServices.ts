@@ -2491,6 +2491,9 @@ export const getUserRecentTasks = async (userId: string, limit: number = 5) => {
                 errorTypeId: err.errorTypeId,
                 errorColor: err.errorColor,
                 description: err.description || null,
+                internal: !!err.internal,
+                external: !!err.external,
+                comment: err.comment || "",
                 addedBy: err.addedBy ? {
                   _id: err.addedBy._id,
                   firstName: err.addedBy.firstName,
@@ -2507,6 +2510,9 @@ export const getUserRecentTasks = async (userId: string, limit: number = 5) => {
             errorTypeId: err.errorTypeId,
             errorColor: err.errorColor,
             description: err.description || null,
+            internal: !!err.internal,
+            external: !!err.external,
+            comment: err.comment || "",
             addedBy: err.addedBy ? {
               _id: err.addedBy._id,
               firstName: err.addedBy.firstName,

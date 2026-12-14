@@ -44,6 +44,7 @@ export default function AddErrorModal({
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedTab, setSelectedTab] = useState("all");
     const [selectedErrors, setSelectedErrors] = useState([]);
+    const [showInvalid, setShowInvalid] = useState(false);
 
     // Initialize with current errors when modal opens
     useEffect(() => {
@@ -55,12 +56,20 @@ export default function AddErrorModal({
                     _id: err._id,
                     errorTypeId: err.errorTypeId,
                     errorColor: err.errorColor || err.textColor || "#EF4444",
+                    internal: !!err.internal,
+                    external: !!err.external,
+                    comment: err.comment || "",
+                    // Errors saved before comments existed are not forced to get one
+                    legacy: !err.comment && !err.internal && !err.external,
+                    addedBy: err.addedBy,
+                    addedAt: err.addedAt,
                 })));
             } else {
                 setSelectedErrors([]);
             }
             setSearchQuery("");
             setSelectedTab("all");
+            setShowInvalid(false);
         }
     }, [isOpen, currentErrors]);
 
@@ -138,6 +147,9 @@ export default function AddErrorModal({
             _id: error._id,
             errorTypeId: error.errorTypeId,
             errorColor: error.textColor || "#EF4444",
+            internal: false,
+            external: false,
+            comment: "",
         };
         setSelectedErrors((prev) => [...prev, newInstance]);
     };
@@ -163,9 +175,27 @@ export default function AddErrorModal({
         handleAddError(error);
     };
 
+    const updateInstance = (instanceId, patch) => {
+        setSelectedErrors((prev) => prev.map((e) => (e.instanceId === instanceId ? { ...e, ...patch, legacy: false } : e)));
+    };
+
+    // A new error needs where it was caught (Internal / External) and a comment
+    const problemOf = (e) => {
+        if (e.legacy) return null;
+        if (!e.internal && !e.external) return "Tick Internal and/or External";
+        if (!String(e.comment || "").trim()) return "Comment is required";
+        return null;
+    };
+    const invalidCount = selectedErrors.filter((e) => problemOf(e)).length;
+    const codeOf = (e) => errorList.find((x) => String(x._id) === String(e._id))?.description || "";
+
     // Save and close
     const handleSave = () => {
-        onSave(selectedErrors);
+        if (invalidCount > 0) {
+            setShowInvalid(true);
+            return;
+        }
+        onSave(selectedErrors.map((e) => ({ ...e, comment: String(e.comment || "").trim() })));
         onClose();
     };
 
@@ -188,7 +218,7 @@ export default function AddErrorModal({
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-[960px] w-[92vw] sm:max-w-[960px] flex flex-col h-[85vh] max-h-[90vh] p-0 gap-0 shadow-2xl">
+            <DialogContent className="max-w-[1280px] w-[95vw] sm:max-w-[1280px] flex flex-col h-[88vh] max-h-[92vh] p-0 gap-0 shadow-2xl">
                 <DialogHeader className="px-6 py-4 border-b shrink-0 bg-muted/10">
                     <div className="flex items-center gap-3">
                         <div
@@ -209,7 +239,13 @@ export default function AddErrorModal({
                     </div>
                 </DialogHeader>
 
-                <div className="flex-1 overflow-hidden flex flex-col p-4 space-y-4">
+                <div className="flex-1 overflow-hidden flex flex-col lg:flex-row gap-4 p-4 min-h-0 bg-muted/5">
+                  {/* LEFT: pick errors */}
+                  <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
+                    <div className="flex items-center justify-between shrink-0">
+                        <h3 className="text-sm font-bold">1. Choose errors</h3>
+                        <span className="text-[11px] text-muted-foreground">Click an error to add it. Add it again for repeats.</span>
+                    </div>
                     {/* Search Bar */}
                     <div className="relative shrink-0">
                         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -220,47 +256,6 @@ export default function AddErrorModal({
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
                     </div>
-
-                    {/* Selected Errors Summary */}
-                    {selectedErrors.length > 0 && (
-                        <div className="bg-orange-50 dark:bg-orange-900/10 rounded-lg p-3 border border-orange-100 dark:border-orange-800 shrink-0">
-                            <div className="flex items-center justify-between mb-2">
-                                <span className="text-sm font-semibold text-orange-700 dark:text-orange-300 flex items-center gap-2">
-                                    <AlertCircle size={16} />
-                                    Selected Errors ({selectedErrors.length})
-                                </span>
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-6 px-2 text-destructive hover:text-destructive hover:bg-destructive/10"
-                                    onClick={handleClearAll}
-                                >
-                                    <Trash2 size={12} className="mr-1" /> Clear All
-                                </Button>
-                            </div>
-                            <div className="flex flex-wrap gap-2 max-h-[60px] overflow-y-auto">
-                                {selectedErrors.map((err) => (
-                                    <Badge
-                                        key={err.instanceId}
-                                        variant="outline"
-                                        className="pl-2 pr-1 py-0.5 gap-1 bg-background"
-                                        style={{
-                                            borderColor: err.errorColor,
-                                            color: err.errorColor,
-                                        }}
-                                    >
-                                        {err.errorTypeId}
-                                        <button
-                                            onClick={() => handleRemoveInstance(err.instanceId)}
-                                            className="ml-1 hover:bg-muted rounded-full p-0.5"
-                                        >
-                                            <X size={12} />
-                                        </button>
-                                    </Badge>
-                                ))}
-                            </div>
-                        </div>
-                    )}
 
                     {/* Error Series Tabs & List */}
                     <div className="flex-1 flex flex-col min-h-0">
@@ -403,9 +398,78 @@ export default function AddErrorModal({
                             </ScrollArea>
                         </Tabs>
                     </div>
+                  </div>
+
+                  {/* RIGHT: selected errors with Internal / External + mandatory comment */}
+                  <div className="lg:w-[500px] shrink-0 min-h-0 flex flex-col rounded-xl border bg-background shadow-sm overflow-hidden max-h-[45vh] lg:max-h-none">
+                    <div className="flex items-center justify-between px-3 py-2.5 border-b bg-orange-50/60 dark:bg-orange-900/10 shrink-0">
+                        <span className="text-sm font-bold flex items-center gap-2 text-orange-700 dark:text-orange-300">
+                            <AlertCircle size={16} />
+                            2. Selected errors ({selectedErrors.length})
+                        </span>
+                        {selectedErrors.length > 0 && (
+                            <Button size="sm" variant="ghost" className="h-6 px-2 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={handleClearAll}>
+                                <Trash2 size={12} className="mr-1" /> Clear All
+                            </Button>
+                        )}
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5">
+                        {selectedErrors.length === 0 ? (
+                            <div className="h-full min-h-[140px] flex flex-col items-center justify-center text-center text-muted-foreground text-sm px-6">
+                                <Info size={28} className="mb-2 opacity-40" />
+                                No errors selected yet.
+                                <span className="text-xs mt-1">Pick errors on the left, then mark Internal / External and add a comment.</span>
+                            </div>
+                        ) : (
+                            selectedErrors.map((err) => {
+                                const problem = showInvalid ? problemOf(err) : null;
+                                return (
+                                    <div
+                                        key={err.instanceId}
+                                        className={cn("rounded-lg border p-2.5 space-y-2 bg-card", problem ? "border-red-400 ring-1 ring-red-200" : "border-border")}
+                                        style={{ borderLeft: `4px solid ${err.errorColor}` }}
+                                    >
+                                        <div className="flex items-start gap-2">
+                                            <span className="font-mono font-bold text-sm shrink-0" style={{ color: err.errorColor }}>{err.errorTypeId}</span>
+                                            <span className="flex-1 min-w-0 text-xs text-muted-foreground leading-snug line-clamp-2" title={codeOf(err)}>{codeOf(err)}</span>
+                                            <button type="button" onClick={() => handleRemoveInstance(err.instanceId)} className="shrink-0 rounded-full p-1 text-muted-foreground hover:bg-red-100 hover:text-red-600" title="Remove">
+                                                <X size={14} />
+                                            </button>
+                                        </div>
+                                        <div className="flex items-center gap-4">
+                                            <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none">
+                                                <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={!!err.internal} onChange={(e) => updateInstance(err.instanceId, { internal: e.target.checked })} />
+                                                Internal
+                                            </label>
+                                            <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none">
+                                                <input type="checkbox" className="h-4 w-4 accent-purple-600" checked={!!err.external} onChange={(e) => updateInstance(err.instanceId, { external: e.target.checked })} />
+                                                External
+                                            </label>
+                                            {err.legacy && <span className="ml-auto text-[10px] text-muted-foreground">Earlier entry</span>}
+                                        </div>
+                                        <textarea
+                                            value={err.comment || ""}
+                                            onChange={(e) => updateInstance(err.instanceId, { comment: e.target.value })}
+                                            maxLength={1000}
+                                            rows={2}
+                                            placeholder={err.legacy ? "Add a comment (optional for earlier entries)" : "Comment (required) — what went wrong?"}
+                                            className={cn("w-full resize-none rounded-md border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/40", problem && !String(err.comment || "").trim() ? "border-red-400" : "border-input")}
+                                        />
+                                        {problem && <p className="text-[11px] font-medium text-red-600">{problem}</p>}
+                                    </div>
+                                );
+                            })
+                        )}
+                    </div>
+                  </div>
                 </div>
 
-                <DialogFooter className="px-6 py-4 border-t shrink-0">
+                <DialogFooter className="px-6 py-4 border-t shrink-0 items-center">
+                    {showInvalid && invalidCount > 0 && (
+                        <span className="mr-auto text-xs font-semibold text-red-600">
+                            {invalidCount} error{invalidCount > 1 ? "s" : ""} need Internal/External and a comment.
+                        </span>
+                    )}
                     <Button variant="outline" onClick={onClose}>
                         Cancel
                     </Button>

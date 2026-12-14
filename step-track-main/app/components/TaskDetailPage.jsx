@@ -686,16 +686,20 @@ export default function TaskDetailPage({ taskId, isAdmin }) {
                                 </div>
                                 <div className="space-y-2">
                                   {errors.length > 0 ? errors.map((err, idx) => (
-                                    <div key={idx} className="flex items-center justify-between p-2.5 rounded-xl border border-red-100 dark:border-red-900/30 bg-red-50/30 dark:bg-red-950/10 group/err">
+                                    <div key={idx} className="flex flex-wrap items-center justify-between gap-y-2 p-2.5 rounded-xl border border-red-100 dark:border-red-900/30 bg-red-50/30 dark:bg-red-950/10 group/err">
                                       <div className="flex items-center gap-3 min-w-0">
                                         <div className="h-8 w-8 rounded-lg bg-red-100 dark:bg-red-900/40 flex items-center justify-center shrink-0">
                                           <span className="text-[10px] font-black text-red-600 dark:text-red-400">{err.errorTypeId || "ERR"}</span>
                                         </div>
                                         <div className="min-w-0">
                                           <p className="text-xs font-bold text-gray-800 dark:text-gray-200 truncate">{err.errorName || "Uncategorized Error"}</p>
-                                          <p className="text-[10px] text-gray-500">ID: {err._id?.substring(0, 8) || "N/A"}</p>
+                                          <p className="text-[10px] text-gray-500">ID: {err._id?.substring(0, 8) || "N/A"}
+                                            {err.internal && <span className="ml-1.5 rounded bg-blue-100 px-1 font-semibold text-blue-700">Internal</span>}
+                                            {err.external && <span className="ml-1 rounded bg-purple-100 px-1 font-semibold text-purple-700">External</span>}
+                                          </p>
                                         </div>
                                       </div>
+                                      {err.comment && <p className="basis-full rounded-md bg-white/70 dark:bg-gray-900/40 px-2 py-1 text-[11px] text-gray-700 dark:text-gray-300 border border-red-100/70">💬 {err.comment}</p>}
                                       <Badge variant="outline" className="text-[9px] h-5 border-red-200 text-red-600 bg-white dark:bg-gray-900 group-hover/err:bg-red-600 group-hover/err:text-white transition-colors">
                                         Active
                                       </Badge>

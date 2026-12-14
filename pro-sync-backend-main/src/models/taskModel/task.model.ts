@@ -19,6 +19,10 @@ interface IError extends Document {
     errorName: string;
     errorTypeId: string;
     errorColor: string;
+    // Where the error was caught + the reviewer's note (new errors need at least one flag and a comment)
+    internal?: boolean;
+    external?: boolean;
+    comment?: string;
     // Rectification tracking
     addedBy?: mongoose.Types.ObjectId;
     addedAt?: Date;
@@ -249,6 +253,9 @@ const errorSchema = new Schema<IError>({
     _id: { type: Schema.Types.ObjectId, required: true },
     errorTypeId: { type: String, required: true },
     errorColor: { type: String, required: true },
+    internal: { type: Boolean, default: false },
+    external: { type: Boolean, default: false },
+    comment: { type: String, trim: true, maxlength: 1000 },
     // QC tracking fields
     addedBy: { type: Schema.Types.ObjectId, ref: 'employees' },
     addedAt: { type: Date, default: Date.now },

@@ -109,6 +109,7 @@ export async function trackPostAsProject(
             createdBy: user?._id,
             updatedBy: user?._id,
             sourcePostId: p._id,
+            projectKind: "development", // forum suggestions are development work
         });
         project = created.toObject();
     }

@@ -783,7 +783,7 @@ export default function EnhancedModernTaskView({
         const clientSet = new Set();
         const allGroups = [...tasks, ...completedTasks];
         allGroups.forEach(dept => {
-            if (dept.clientName && dept.clientName !== "Unknown" && dept.clientName !== "TRAINING" && dept.clientName !== "MGMT" && dept.clientName !== "IT" && dept.clientName !== "System Admin") {
+            if (dept.clientName && dept.clientName !== "Unknown" && dept.clientName !== "TRAINING" && dept.clientName !== "MGMT" && dept.clientName !== "IT" && dept.clientName !== "System Admin" && dept.clientName !== "IT Support" && dept.clientName !== "Development") {
                 clientSet.add(dept.clientName.trim());
             }
             (dept.tasks || []).forEach(task => {
@@ -1483,7 +1483,7 @@ export default function EnhancedModernTaskView({
                                     { label: "MGMT", value: hourDistribution.managementHours, color: "green", icon: Users },
                                     { label: "Training", value: hourDistribution.trainingHours, color: "cyan", icon: Zap },
                                     ...(currentUser?.userRole === 'Super' || currentUser?.userRole === 'Super Developer' ? [
-                                        { label: "System Admin", value: hourDistribution.itHours || 0, color: "red", icon: Terminal }
+                                        { label: "IT Support / Dev", value: hourDistribution.itHours || 0, color: "red", icon: Terminal }
                                     ] : [])
                                 ].map((item, idx) => (
                                     <div key={idx} className="flex-1 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 bg-white/40 dark:bg-black/20 flex flex-col items-center justify-center text-center">
@@ -1680,7 +1680,7 @@ export default function EnhancedModernTaskView({
                                 <SelectItem value="TRAINING">Training</SelectItem>
                                 <SelectItem value="MGMT">Management</SelectItem>
                                 {(currentUser?.userRole === 'Super' || currentUser?.userRole === 'Super Developer') && (
-                                    <SelectItem value="IT">System Admin</SelectItem>
+                                    <SelectItem value="IT">IT Support / Development</SelectItem>
                                 )}
                                 {allClientsList.map((client) => (
                                     <SelectItem key={client} value={client}>

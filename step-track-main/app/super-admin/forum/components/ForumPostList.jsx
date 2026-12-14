@@ -178,7 +178,7 @@ export default function ForumPostList({
                                                     {post.isPinned && <Pin className="w-3.5 h-3.5 text-amber-500" />}
                                                     {post.isHidden && <EyeOff className="w-3.5 h-3.5 text-red-400" />}
                                                     {waiting && <span title="Waiting for a response for more than 2 working days"><Hourglass className="w-3.5 h-3.5 text-amber-500" /></span>}
-                                                    {post.linkedProjectId && <span title={`Tracked as System Admin project: ${post.linkedProjectName || ""}`}><FolderKanban className="w-3.5 h-3.5 text-emerald-600" /></span>}
+                                                    {post.linkedProjectId && <span title={`Tracked as Development project: ${post.linkedProjectName || ""}`}><FolderKanban className="w-3.5 h-3.5 text-emerald-600" /></span>}
                                                 </div>
                                             </div>
                                             <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5 leading-relaxed">{post.content}</p>

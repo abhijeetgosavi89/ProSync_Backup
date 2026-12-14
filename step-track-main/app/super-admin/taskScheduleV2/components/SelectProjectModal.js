@@ -67,12 +67,14 @@ export default function SelectProjectModal({
       // Filter by tab
       if (activeTab === "live") {
         filtered = filtered.filter(p => !p.isTrainingProject && !p.isManagementProject && !p.isITProject);
+      } else if (activeTab === "dev") {
+        filtered = filtered.filter(p => p.isITProject && p.projectKind === "development");
       } else if (activeTab === "training") {
         filtered = filtered.filter(p => p.isTrainingProject);
       } else if (activeTab === "management") {
         filtered = filtered.filter(p => p.isManagementProject);
       } else if (activeTab === "it") {
-        filtered = filtered.filter(p => p.isITProject);
+        filtered = filtered.filter(p => p.isITProject && p.projectKind !== "development");
       }
 
       // Filter by search
@@ -146,8 +148,9 @@ export default function SelectProjectModal({
           isTrainingProject: false,
           isManagementProject: false,
           isITProject: true,
+          projectKind: p.projectKind === "development" ? "development" : "support",
           projectNumber: `IT-${p._id?.slice(-6).toUpperCase() || 'XXX'}`,
-          clientName: p.category || 'IT'
+          clientName: p.category || (p.projectKind === "development" ? 'Development' : 'IT Support')
         }));
         combined = [...combined, ...itProjects];
       }
@@ -195,7 +198,8 @@ export default function SelectProjectModal({
   const liveCount = useMemo(() => allProjects.filter(p => !p.isTrainingProject && !p.isManagementProject && !p.isITProject).length, [allProjects]);
   const trainingCount = useMemo(() => allProjects.filter(p => p.isTrainingProject).length, [allProjects]);
   const managementCount = useMemo(() => allProjects.filter(p => p.isManagementProject).length, [allProjects]);
-  const itCount = useMemo(() => allProjects.filter(p => p.isITProject).length, [allProjects]);
+  const itCount = useMemo(() => allProjects.filter(p => p.isITProject && p.projectKind !== "development").length, [allProjects]);
+  const devCount = useMemo(() => allProjects.filter(p => p.isITProject && p.projectKind === "development").length, [allProjects]);
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -215,7 +219,7 @@ export default function SelectProjectModal({
           <div className="flex-1 min-h-0 overflow-hidden">
             <QuickProjectForm
               user={user}
-              defaultKind={from === "training" ? "training" : ["live", "training", "management", "it"].includes(activeTab) ? activeTab : "live"}
+              defaultKind={from === "training" ? "training" : ["live", "training", "management", "it", "dev"].includes(activeTab) ? activeTab : "live"}
               trainingOnly={from === "training"}
               allowIT={isSuperUser}
               initialText={searchProject}
@@ -287,7 +291,21 @@ export default function SelectProjectModal({
                     )}
                   >
                     <FolderKanban className="w-3.5 h-3.5 mr-1.5" />
-                    System Admin ({itCount})
+                    IT Support ({itCount})
+                  </Button>
+                )}
+                {devCount > 0 && (
+                  <Button
+                    size="sm"
+                    variant={activeTab === "dev" ? "secondary" : "outline"}
+                    onClick={() => setActiveTab("dev")}
+                    className={cn(
+                      "h-8",
+                      activeTab === "dev" && "bg-indigo-100 text-indigo-700 border-indigo-300 hover:bg-indigo-200"
+                    )}
+                  >
+                    <FolderKanban className="w-3.5 h-3.5 mr-1.5" />
+                    Development ({devCount})
                   </Button>
                 )}
               </div>
@@ -408,7 +426,7 @@ export default function SelectProjectModal({
                           )}
                           {isIT && (
                             <Badge className="bg-red-100 text-red-700 border-red-300 text-[10px] h-5 px-1.5">
-                              System Admin
+                              {project.projectKind === "development" ? "Development" : "IT Support"}
                             </Badge>
                           )}
                         </div>

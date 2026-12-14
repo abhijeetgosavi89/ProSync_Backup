@@ -1,5 +1,6 @@
 "use client";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { canSeeClientEnd, filterDueHistory } from "@/app/utilities/dueDates";
 import {
     addDays, addMonths, addWeeks, eachDayOfInterval, endOfDay, endOfMonth, endOfWeek, format,
     isToday, startOfDay, startOfMonth, startOfWeek, subDays, subMonths, subWeeks,
@@ -26,7 +27,7 @@ import {
     applyFilters, buildHoursIndex, buildSections, clientOf, colWidth, compareTasks,
     coordinator1Of, coordinator2Of, coordinatorSlotInfo, coordinatorsOf, dayCellPaint, dayKey, describeFilter, effectiveDue, empColor, empKeyOf, ganttToneKey, hasPersonFilter,
     isFilterActive, isOpenTask, isTaskIT, isTaskManagement, isTaskTraining, isWeekend, leadTimeDays, matchesTeams, materialsOf, mergeTasksById,
-    moveColumn, nextSorts, normalizeOrder, NO_TEAM, orderTypesOf, originalDue, personMatches, roleAbbr, round1,
+    moveColumn, nextSorts, normalizeOrder, NO_TEAM, orderTypesOf, originalDue, personMatches, qbNoOf, roleAbbr, round1,
     taskHours, teamIdsOf, toDate, typeLabel, visibleDayIndexes,
     isQbNew, isQbRevNew, isQbHighlight,
 } from "./gantt/ganttTable";
@@ -66,7 +67,9 @@ export const GANTT_TONES = {
 export const ganttTone = ganttToneKey;
 
 const TEXT = "text-gray-900 dark:text-gray-100";
-const fmtDay = (d) => (d ? format(d, "MM/dd/yy") : "");
+// The Client End Date is for Super users only; rows read this to decide whether to mention it.
+const ClientEndCtx = createContext(false);
+const fmtDay = (d) => (d ? format(d, "MM/dd/yyyy") : "");
 const fmtFull = (d) => (d ? format(d, "MM/dd/yyyy") : "");
 
 const TaskGanttView = ({
@@ -129,7 +132,8 @@ const TaskGanttView = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const order = useMemo(() => normalizeOrder(prefs.order), [prefs.order]);
+    const isSuperUser = canSeeClientEnd(useSelector((st) => st?.user?.user));
+    const order = useMemo(() => normalizeOrder(prefs.order).filter((id) => id !== "clientDueDate" || isSuperUser), [prefs.order, isSuperUser]);
     const hidden = useMemo(() => new Set(prefs.hidden || []), [prefs.hidden]);
     // New optional columns are hidden once for users with a saved layout (they can switch them on in Columns)
     useEffect(() => {
@@ -181,7 +185,7 @@ const TaskGanttView = ({
         return { start: s, end: e, days: eachDayOfInterval({ start: s, end: e }) };
     }, [currentDate, period]);
     const navigate = (dir) => setCurrentDate((d) => (period === "day" ? (dir > 0 ? addDays(d, 1) : subDays(d, 1)) : period === "week" ? (dir > 0 ? addWeeks(d, 1) : subWeeks(d, 1)) : (dir > 0 ? addMonths(d, 1) : subMonths(d, 1))));
-    const periodTitle = period === "day" ? format(currentDate, "EEE, d MMM yyyy") : period === "week" ? `${format(dateRange.start, "MMM d")} – ${format(dateRange.end, "MMM d, yyyy")}` : format(currentDate, "MMMM yyyy");
+    const periodTitle = period === "day" ? format(currentDate, "EEE MM/dd/yyyy") : period === "week" ? `${format(dateRange.start, "MM/dd/yyyy")} – ${format(dateRange.end, "MM/dd/yyyy")}` : format(currentDate, "MMMM yyyy");
 
     // ─── Data ──────────────────────────────────────────────────────────────────
     const [searchQuery, setSearchQuery] = useState("");
@@ -294,7 +298,7 @@ const TaskGanttView = ({
             if (q) {
                 const cleanQ = q.replace(/^@material\s*/i, "").trim() || q;
                 const mats = materialsOf(task);
-                const hay = [task.project?.projectName, task.taskName, task.category, task.itFor, task.project?.projectNumber, clientOf(task), orderTypesOf(task).join(" "),
+                const hay = [task.project?.projectName, task.taskName, task.category, task.itFor, task.project?.projectNumber, qbNoOf(task), clientOf(task), orderTypesOf(task).join(" "),
                     (task.employee || []).map((e) => e?.name).join(" "), coordinatorsOf(task).join(" "), mats.join(" "), mats.map((m) => `@material ${m}`).join(" ")].join(" ").toLowerCase();
                 if (!hay.includes(q) && !hay.includes(cleanQ)) return false;
             }
@@ -605,7 +609,7 @@ const TaskGanttView = ({
                         <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                         <input
                             ref={searchRef}
-                            placeholder="Search project, employee…"
+                            placeholder="Search project, employee, QB task no…"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="h-8 pl-8 pr-12 text-xs w-[210px] rounded-md border border-input bg-background focus:outline-none focus:ring-2 focus:ring-blue-500/40"
@@ -715,6 +719,7 @@ const TaskGanttView = ({
                     onScroll={(e) => { const x = e.currentTarget.scrollLeft > 0; if (x !== scrolledX) setScrolledX(x); }}
                     aria-label="Task schedule timeline"
                 >
+                    <ClientEndCtx.Provider value={isSuperUser}>
                     <table className="border-separate border-spacing-0 text-left table-fixed" style={{ width: tableWidth }}>
                         <colgroup>
                             <col style={{ width: TREE_W }} />
@@ -947,6 +952,7 @@ const TaskGanttView = ({
                             </tr>
                         </tfoot>
                     </table>
+                    </ClientEndCtx.Provider>
                 </div>
 
                 {/* Status bar + legend */}
@@ -958,6 +964,7 @@ const TaskGanttView = ({
                     onShowWeekends={() => setPrefs({ weekends: "show" })}
                     open={prefs.legend !== false}
                     onToggle={() => setPrefs({ legend: prefs.legend === false })}
+                    showClientEnd={isSuperUser}
                 />
             </div>
         </div>
@@ -1006,6 +1013,7 @@ function ClientBar({ section, colSpan, top, viewportWidth, onToggle }) {
 
 const GanttRow = React.memo(function GanttRow({ row, cols, days, dayKeys, rowH, todayIST, hours, selected, flashing, dimmed, scrolledX, onSelect, onToggle, onEdit, onOpen, actions, photos = false }) {
     const { task, kind, emp } = row;
+    const showClientEnd = useContext(ClientEndCtx);
     const done = isCompletedTask(task);
     const canEditThis = (actions?.canEdit ?? true) && (!done || actions?.canEditCompleted);
     const isPerson = kind === "person";
@@ -1018,10 +1026,10 @@ const GanttRow = React.memo(function GanttRow({ row, cols, days, dayKeys, rowH, 
     const orig = originalDue(task);
     const revised = toDate(task.revisedDueDate);
     const dKey = due ? dayKey(due) : null;
-    const oKey = revised && orig ? dayKey(orig) : null;
+    const oKey = showClientEnd && revised && orig ? dayKey(orig) : null;
     const dayMap = isPerson ? hours?.byEmp.get(row.empKey) : hours?.total;
     const dueLate = !!due && isOpenTask(task) && startOfDay(due) < todayIST;
-    const dueTip = due ? `${revised ? "ProSync End Date" : "Due"} ${fmtFull(due)}${dueLate ? " — overdue" : ""}` : "";
+    const dueTip = due ? `Due Date ${fmtFull(due)}${dueLate ? " — overdue" : ""}` : "";
 
     return (
         <tr
@@ -1116,7 +1124,7 @@ const GanttRow = React.memo(function GanttRow({ row, cols, days, dayKeys, rowH, 
                         ? `${emp?.name || "Employee"}: drafting ${round1(c.h)}h${c.qc ? ` · QC ${round1(c.qc)}h` : ""}`
                         : (parts.length ? parts.map((p) => `${p.name} ${p.value}h`).join(" · ") : `${total}h booked`)}${over ? " · over 9h" : ""}`,
                     isDue && dueTip,
-                    isOrigDue && `Client Due Date ${fmtFull(orig)} (the ProSync End Date is the deadline)`,
+                    isOrigDue && `Client End Date ${fmtFull(orig)} (the Due Date is the deadline)`,
                 ].filter(Boolean).join("\n") || undefined;
                 return (
                     <td
@@ -1226,6 +1234,7 @@ function Dash() {
 
 /** Plain, professional cells: everything normal weight and black — only Project No and Project name are bold. */
 function TaskCell({ id, task, onOpen, width = 170, photos = false }) {
+    const showClientEnd = useContext(ClientEndCtx);
     switch (id) {
         case "createdAt": {
             const d = toDate(task.createdAt);
@@ -1258,7 +1267,7 @@ function TaskCell({ id, task, onOpen, width = 170, photos = false }) {
                         </span>
                     )}
                     {task.isITTask && (
-                        <span className="shrink-0 rounded bg-slate-700 px-1 py-px text-[9px] font-black tracking-wide text-white" title={`System Admin${task.category ? ` · ${task.category}` : ""}${task.subCategory ? ` · ${task.subCategory}` : ""} · for ${task.itFor || "Office"}`}>SA</span>
+                        <span className="shrink-0 rounded bg-slate-700 px-1 py-px text-[9px] font-black tracking-wide text-white" title={`${task.projectKind === "development" ? "Development" : "IT Support"}${task.category ? ` · ${task.category}` : ""}${task.subCategory ? ` · ${task.subCategory}` : ""} · for ${task.itFor || "Office"}`}>{task.projectKind === "development" ? "DV" : "SA"}</span>
                     )}
                     <button type="button" className="font-bold hover:underline truncate min-w-0 text-left" title={task.isITTask && task.taskName ? `${task.taskName} — ${task.project?.projectName || ""}` : task.project?.projectName} onClick={(e) => { e.stopPropagation(); onOpen?.(task); }}>
                         {task.isITTask && task.taskName ? task.taskName : (task.project?.projectName || "No project name")}
@@ -1266,7 +1275,7 @@ function TaskCell({ id, task, onOpen, width = 170, photos = false }) {
                 </span>
             );
         case "client":
-            if (task.isITTask) return <span title={`System Admin · for ${task.itFor || "Office"}`}>{task.itFor || "Office"}</span>;
+            if (task.isITTask) return <span title={`${task.projectKind === "development" ? "Development" : "IT Support"} · for ${task.itFor || "Office"}`}>{task.itFor || "Office"}</span>;
             return <span title={clientOf(task)}>{clientOf(task) || "—"}</span>;
         case "type":
             return <span title={typeLabel(task) === "New" ? "New task" : task.revisionCategory || "Revision"}>{typeLabel(task)}</span>;
@@ -1288,16 +1297,16 @@ function TaskCell({ id, task, onOpen, width = 170, photos = false }) {
             const d = effectiveDue(task);
             if (!d) return <span className="text-[11px] text-muted-foreground" title="No due date">N/A</span>;
             const o = originalDue(task);
-            const ended = !!toDate(task.revisedDueDate);
-            const hist = Array.isArray(task.dueDateHistory) ? task.dueDateHistory : [];
-            const lines = [ended ? `ProSync End Date ${fmtFull(d)}` : `Due ${fmtFull(d)}`];
-            if (ended && o) lines.push(`Client Due Date ${fmtFull(o)}`);
-            hist.slice(-5).forEach((h) => lines.push(`${fmtDay(toDate(h.from)) || "—"} → ${fmtDay(toDate(h.to)) || "—"} · ${h.byName || ""}${h.at ? ` · ${format(new Date(h.at), "MM/dd/yy")}` : ""}${h.reason ? ` · ${h.reason}` : ""}`));
+            const hist = filterDueHistory(task.dueDateHistory, showClientEnd);
+            const lines = [`Due Date ${fmtFull(d)}`];
+            if (showClientEnd && toDate(task.revisedDueDate) && o) lines.push(`Client End Date ${fmtFull(o)}`);
+            hist.slice(-5).forEach((h) => lines.push(`${fmtFull(toDate(h.from)) || "N/A"} → ${fmtFull(toDate(h.to)) || "N/A"} · ${h.byName || ""}${h.at ? ` · ${fmtFull(new Date(h.at))}` : ""}${h.reason ? ` · ${h.reason}` : ""}`));
             return <span className="tabular-nums" title={lines.join("\n")}>{fmtDay(d)}</span>;
         }
         case "clientDueDate": {
+            if (!showClientEnd) return null;
             const d = originalDue(task);
-            return d ? <span className="tabular-nums" title={`Client Due Date ${fmtFull(d)}`}>{fmtDay(d)}</span> : <span className="text-[11px] text-muted-foreground" title="No client due date">N/A</span>;
+            return d ? <span className="tabular-nums" title={`Client End Date ${fmtFull(d)}`}>{fmtDay(d)}</span> : <span className="text-[11px] text-muted-foreground" title="No client end date">N/A</span>;
         }
         case "leadTime": {
             const n = leadTimeDays(task);
@@ -1530,7 +1539,7 @@ const LegendGroup = ({ title, children }) => (
 );
 const LegendDivider = () => <span className="hidden md:block h-4 w-px bg-slate-300 dark:bg-gray-600" aria-hidden />;
 
-function GanttStatusBar({ taskCount, assignmentCount, totalInView, hiddenWeekends, onShowWeekends, open, onToggle }) {
+function GanttStatusBar({ taskCount, assignmentCount, totalInView, hiddenWeekends, onShowWeekends, open, onToggle, showClientEnd = false }) {
     return (
         <div className="w-full flex items-center justify-between gap-x-4 gap-y-1.5 py-1.5 px-3 bg-slate-50 dark:bg-gray-800/60 border-t border-border text-[11px] text-slate-600 dark:text-slate-300 flex-wrap flex-shrink-0 select-none">
             <div className="flex items-center gap-1.5 flex-wrap tabular-nums">
@@ -1574,9 +1583,11 @@ function GanttStatusBar({ taskCount, assignmentCount, totalInView, hiddenWeekend
                             <LegendItem tip="The task's due date (revised date if it was changed)">
                                 <span className="text-[15px] font-black leading-none text-red-600">X</span>Due
                             </LegendItem>
-                            <LegendItem tip="The original due date, when the due date was revised">
-                                <span className="text-[12px] font-bold leading-none text-gray-400 line-through">x</span>Client due date
+                            {showClientEnd && (
+                            <LegendItem tip="The Client End Date, when it differs from the Due Date">
+                                    <span className="text-[12px] font-bold leading-none text-gray-400 line-through">x</span>Client end date
                             </LegendItem>
+                            )}
                         </LegendGroup>
                         <LegendDivider />
                     </>

@@ -240,14 +240,14 @@ function ForumPage({ postId = null }) {
         } catch (e) { toast.error("Merge failed"); }
     }, [user?.token, fetchPosts, openPost]);
 
-    /** "Track as project" (first time) or "+ New version" — System Admin project with versions. */
+    /** "Track as project" (first time) or "+ New version" — Development project with versions. */
     const handleTrack = useCallback(async (postId, body, { newVersion = false } = {}) => {
         if (!user?.token) return false;
         try {
             const res = await PostCall(`forum/posts/${postId}/${newVersion ? "versions" : "track-project"}`, body, user.token);
             if (res?.data?.success) {
                 const d = res.data.data || {};
-                toast.success(newVersion ? `v${d.version} added` : `Tracked as System Admin project — v${d.version || 1} created`);
+                toast.success(newVersion ? `v${d.version} added` : `Tracked as Development project — v${d.version || 1} created`);
                 openPost({ _id: postId });
                 fetchPosts();
                 fetchStats();

@@ -23,7 +23,7 @@ export const createITProjectController = async (req: Request, res: Response) => 
             return;
         }
 
-        const { projectName, description, category } = req.body;
+        const { projectName, description, category, projectKind } = req.body;
 
         if (!projectName) {
             res.status(400).json({ message: 'Project name is required' });
@@ -34,6 +34,7 @@ export const createITProjectController = async (req: Request, res: Response) => 
             projectName,
             description,
             category,
+            projectKind,
             createdBy: user._id || user.id,
         });
 
@@ -63,14 +64,15 @@ export const getAllITProjectsController = async (req: Request, res: Response) =>
             return;
         }
 
-        const { page, limit, search, filter, groupBy } = req.body;
+        const { page, limit, search, filter, groupBy, kind } = req.body;
 
         const result = await itProjectService.getAllITProjects({
             page: parseInt(page) || 1,
             limit: parseInt(limit) || 10,
             search: search || '',
             filter: filter || 'active',
-            groupBy: groupBy || ''
+            groupBy: groupBy || '',
+            kind
         });
 
         if (!result.success) {
@@ -95,7 +97,7 @@ export const getActiveITProjectsController = async (req: Request, res: Response)
             return;
         }
 
-        const result = await itProjectService.getActiveITProjects();
+        const result = await itProjectService.getActiveITProjects(req.query.kind as string | undefined);
 
         if (!result.success) {
             res.status(400).json({ message: result.error });

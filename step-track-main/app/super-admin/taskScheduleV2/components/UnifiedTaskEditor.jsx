@@ -13,6 +13,8 @@ import { useOrderTypes } from "@/hooks/useOrderTypes";
 import { useTaskTypes } from "@/hooks/useTaskTypes";
 import { useCoordinators } from "@/hooks/useCoordinators";
 import { resolveQbCoordinator, stripCoordinatorEmail } from "@/app/utilities/coordinatorDisplay";
+import { canSeeClientEnd, DUE_HISTORY_LABEL, fmtMDY, visibleDueHistory } from "@/app/utilities/dueDates";
+import { useDueDateReasons } from "@/app/hooks/useDueDateReasons";
 import { useTeams } from "@/hooks/useTeams";
 import { useWorkTypes } from "@/hooks/useWorkTypes";
 import { useEmployeeAvailability } from "@/app/hooks/useEmployeeAvailability";
@@ -137,6 +139,7 @@ export default function UnifiedTaskEditor({
     globalDateRange,
 }) {
     const user = useSelector((state) => state.user.user);
+    const { names: dueReasonNames } = useDueDateReasons();
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const darkMode = useSelector((state) => state.user.darkMode);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -218,6 +221,14 @@ export default function UnifiedTaskEditor({
     // A task left on the Design engine by the earlier IT trial (domain "it") is read-only here until it is moved.
     const isEngineLeftoverIT = For === "edit" && employee?.domain === "it";
     const { categories: itCategories } = useItCategories({ enabled: !!isITProject });
+    // Development projects use the same IT editor; new tasks start in the "ProSync development" category.
+    const isDevProject = taskData.project?.projectKind === "development";
+    const itLabel = isDevProject ? "Development" : "IT Support";
+    useEffect(() => {
+        if (!isDevProject || For === "edit" || taskData.itCategory) return;
+        const dev = (itCategories || []).find((c) => /prosync development/i.test(c.name));
+        if (dev) setTaskData((p) => (p.itCategory ? p : { ...p, itCategory: dev.name }));
+    }, [isDevProject, For, itCategories, taskData.itCategory]);
 
     // Validated Order Types based on Selected Teams
     const FILTERED_ORDER_TYPES = useMemo(() => {
@@ -805,6 +816,8 @@ export default function UnifiedTaskEditor({
                 dueDate: isClone ? new Date() : (dueDateValue ? new Date(dueDateValue) : null),
                 originalDueDate: isClone ? null : (data.dueDateByClient ? new Date(data.dueDateByClient) : null),
                 revisedDueDate: isClone ? null : (data.revisedDueDate ? new Date(data.revisedDueDate) : null),
+                originalRevisedDueDate: isClone ? null : (data.revisedDueDate ? new Date(data.revisedDueDate) : null),
+                dueReasonSel: "",
                 dueDateHistory: isClone ? [] : (Array.isArray(data.dueDateHistory) ? data.dueDateHistory : []),
                 dueReason: "",
                 revisedEdited: false,
@@ -1216,6 +1229,13 @@ export default function UnifiedTaskEditor({
 
         const isIT = taskData.project?.isITProject || (taskData.project?.projectNumber && String(taskData.project.projectNumber).startsWith("IT-"));
 
+        // A changed Due Date / Client End Date needs a reason from the Settings list.
+        if (For === "edit" && !isClonedMode && !isIT && dueDatesChanged(taskData) && !String(taskData.dueReasonSel || "").trim()) {
+            toast.error("Select a reason for the date change");
+            setSaving(false);
+            return;
+        }
+
         if (isIT) {
             if (!taskData.taskName || taskData.taskName.trim() === "") {
                 toast.error("Please enter a task name");
@@ -1223,7 +1243,7 @@ export default function UnifiedTaskEditor({
                 return;
             }
             if (isEngineLeftoverIT) {
-                toast.error("This task is waiting to be moved to System Admin. Edit it after the move.");
+                toast.error("This task is waiting to be moved to IT Support. Edit it after the move.");
                 setSaving(false);
                 return;
             }
@@ -1415,7 +1435,7 @@ export default function UnifiedTaskEditor({
                 }
 
                 if (res.status === 200 || res.status === 201) {
-                    toast.success(For === "edit" ? "System Admin task updated" : "System Admin task created", {
+                    toast.success(For === "edit" ? `${itLabel} task updated` : `${itLabel} task created`, {
                         description: taskData.project?.projectName || "Success",
                     });
                     setHasUnsavedChanges(false);
@@ -1428,7 +1448,7 @@ export default function UnifiedTaskEditor({
                         }
                     }));
                 } else {
-                    toast.error(res?.data?.message || "Failed to save the System Admin task");
+                    toast.error(res?.data?.message || `Failed to save the ${itLabel} task`);
                 }
                 return;
             }
@@ -1509,13 +1529,19 @@ export default function UnifiedTaskEditor({
                 // Revision metadata - only meaningful when editing an existing task.
                 ...(For === "edit" && !isClonedMode ? {
                     ...(!taskData.dueDate && (taskData.dueCleared || taskData.originalDueDate) ? { dueDateClear: true } : {}),
-                    ...(taskData.dueReason?.trim() ? { dueDateRevisionReason: taskData.dueReason.trim() } : {}),
+                    ...(dueDatesChanged(taskData) ? {
+                        dueDateReasonRequired: true,
+                        dueDateRevisionReason: [taskData.dueReasonSel, taskData.dueReason?.trim()].filter(Boolean).join(" - ").slice(0, 300),
+                    } : {}),
                     // Revised Due Date is only sent when the user changed it here (an untouched value can never overwrite QuickBase's)
                     ...(taskData.revisedEdited ? {
                         revisedDueDateEdit: true,
                         revisedDueDate: taskData.revisedDueDate ? format(taskData.revisedDueDate, "yyyy-MM-dd") : null,
                     } : {}),
-                } : {}),
+                } : {
+                    // New / cloned task: the Due Date everyone sees (optional; empty = the Client End Date is used)
+                    ...(taskData.revisedDueDate ? { revisedDueDate: format(taskData.revisedDueDate, "yyyy-MM-dd") } : {}),
+                }),
                 taskDeliveryDate: taskData.deliveryDate
                     ? format(taskData.deliveryDate, "yyyy-MM-dd")
                     : null,
@@ -2079,7 +2105,7 @@ export default function UnifiedTaskEditor({
                                                         >
                                                             <CalendarIcon className="mr-2 h-4 w-4" />
                                                             {taskData.assignDate ? (
-                                                                format(taskData.assignDate, "PPP")
+                                                                fmtMDY(taskData.assignDate)
                                                             ) : (
                                                                 <span>Pick a date</span>
                                                             )}
@@ -2101,6 +2127,27 @@ export default function UnifiedTaskEditor({
 
                                             {/* Due Date - Half Row */}
                                             <div className="lg:col-span-2 space-y-1.5">
+                                                {For === "edit" && !isClonedMode ? (
+                                                    <DueDatesEditor
+                                                        taskData={taskData}
+                                                        setTaskData={setTaskData}
+                                                        onChange={() => setHasUnsavedChanges(true)}
+                                                        isSuper={canSeeClientEnd(user)}
+                                                        user={user}
+                                                        reasons={dueReasonNames}
+                                                    />
+                                                ) : canSeeClientEnd(user) ? (
+                                                    <DueDatesEditor
+                                                        creating
+                                                        taskData={taskData}
+                                                        setTaskData={setTaskData}
+                                                        onChange={() => setHasUnsavedChanges(true)}
+                                                        isSuper
+                                                        user={user}
+                                                        reasons={dueReasonNames}
+                                                    />
+                                                ) : (
+                                                    <>
                                                 <div className="flex items-center justify-between">
                                                     <label className="text-xs font-medium text-muted-foreground">Due Date</label>
                                                     {taskData.dueDate && (
@@ -2121,7 +2168,7 @@ export default function UnifiedTaskEditor({
                                                         >
                                                             <CalendarIcon className="mr-2 h-4 w-4" />
                                                             {taskData.dueDate ? (
-                                                                format(taskData.dueDate, "PPP")
+                                                                fmtMDY(taskData.dueDate)
                                                             ) : (
                                                                 <span>{(taskData.dueCleared || For === "edit") ? "N/A (no due date)" : "Pick a date"}</span>
                                                             )}
@@ -2145,8 +2192,7 @@ export default function UnifiedTaskEditor({
                                                         </div>
                                                     </PopoverContent>
                                                 </Popover>
-                                                {For === "edit" && !isClonedMode && (
-                                                    <DueRevisionNote taskData={taskData} setTaskData={setTaskData} onChange={() => setHasUnsavedChanges(true)} />
+                                                    </>
                                                 )}
                                             </div>
 
@@ -2301,7 +2347,7 @@ export default function UnifiedTaskEditor({
                                                 <>
                                                 {isEngineLeftoverIT && (
                                                     <div className="lg:col-span-4 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
-                                                        This task was created during the IT trial on the Design engine. It will be moved to System Admin; edit it after the move.
+                                                        This task was created during the IT trial on the Design engine. It will be moved to IT Support; edit it after the move.
                                                     </div>
                                                 )}
                                                 {(
@@ -3425,64 +3471,122 @@ export default function UnifiedTaskEditor({
 }
 
 
+/** Days as yyyy-MM-dd, "" for none: dates are compared by calendar day. */
+const dayOf = (d) => { if (!d) return ""; const x = new Date(d); return Number.isNaN(x.getTime()) ? "" : format(x, "yyyy-MM-dd"); };
+
+/** True when the user changed the Due Date (ProSync) or the Client End Date on this edit. */
+function dueDatesChanged(t) {
+    const client = dayOf(t.dueDate) !== dayOf(t.originalDueDate);
+    const due = !!t.revisedEdited && dayOf(t.revisedDueDate) !== dayOf(t.originalRevisedDueDate);
+    return client || due;
+}
+
 /**
- * Under the Due Date picker when editing. Due Date is the client's deadline: it follows QuickBase and can be edited by hand
- * (every change is logged in the task history).
- * ProSync End Date is separate and optional. When set, it is shown as the due date to everyone (Gantt, lists, reminders,
- * overdue and lead-time logic); when empty the Due Date is used. QuickBase never changes it.
+ * Edit Task dates.
+ *  - Due Date: the date every user sees as the due date. When empty, the Client End Date is used.
+ *  - Client End Date: the client's deadline (from QuickBase). Only Super users see and edit it; it can be N/A.
+ *  - Changing either asks for a reason from Settings -> Due Date Reasons; the reason goes to the task history and audit log.
  */
-function DueRevisionNote({ taskData, setTaskData, onChange }) {
-    const day = (d) => (d ? format(new Date(d), "yyyy-MM-dd") : "");
-    const history = (taskData.dueDateHistory || []).slice(-3).reverse();
-    const kindLabel = { edit: "Due Date changed", qb: "Due Date changed in QuickBase", revision: "ProSync End Date set", reset: "ProSync End Date cleared", correction: "Due Date corrected" };
-    const dueChanged = !!taskData.dueDate && !!taskData.originalDueDate && day(taskData.dueDate) !== day(taskData.originalDueDate);
-    const showReason = dueChanged || taskData.revisedEdited;
+function DueDatesEditor({ taskData, setTaskData, onChange, isSuper, user, reasons, creating = false }) {
+    const history = visibleDueHistory(taskData.dueDateHistory, user).slice(-3).reverse();
+    const changed = !creating && dueDatesChanged(taskData);
+    const clientDay = fmtMDY(taskData.dueDate);
+    const shown = taskData.revisedDueDate || (isSuper ? null : taskData.dueDate);
+    const set = (patch) => { setTaskData((prev) => ({ ...prev, ...patch })); onChange(); };
+    // A reason saved earlier may have been switched off since: keep it selectable for this task only.
+    const options = taskData.dueReasonSel && !reasons.includes(taskData.dueReasonSel) ? [taskData.dueReasonSel, ...reasons] : reasons;
     return (
-        <div className="space-y-1.5 text-[11px]">
-            <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-muted-foreground">ProSync End Date <span className="font-normal">(optional)</span></span>
+        <div className="space-y-2">
+            <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-muted-foreground">Due Date <span className="font-normal">(shown to everyone)</span></label>
+                    {taskData.revisedDueDate && (
+                        <button type="button" className="text-[11px] font-medium text-blue-600 hover:underline"
+                            onClick={() => set({ revisedDueDate: null, revisedEdited: true })}>
+                            {isSuper ? "Use Client End Date" : "Clear"}
+                        </button>
+                    )}
+                </div>
                 <Popover>
                     <PopoverTrigger asChild>
-                        <button type="button" className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-1 font-semibold", taskData.revisedDueDate ? "border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300" : "border-input text-muted-foreground hover:bg-muted")}>
-                            <CalendarIcon className="h-3 w-3" />
-                            {taskData.revisedDueDate ? format(new Date(taskData.revisedDueDate), "dd MMM yyyy") : "Not set"}
-                        </button>
+                        <Button variant="outline" className={cn("w-full justify-start text-left font-normal h-10 px-3", !shown && "text-muted-foreground")}>
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {shown ? fmtMDY(shown) : <span>{isSuper ? (clientDay ? `Same as Client End Date (${clientDay})` : "N/A (no due date)") : "N/A (no due date)"}</span>}
+                        </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-0" align="start">
                         <Calendar
                             mode="single"
-                            selected={taskData.revisedDueDate ? new Date(taskData.revisedDueDate) : undefined}
-                            onSelect={(date) => {
-                                if (!date) return;
-                                setTaskData((prev) => ({ ...prev, revisedDueDate: date, revisedEdited: true }));
-                                onChange();
-                            }}
+                            selected={shown ? new Date(shown) : undefined}
+                            onSelect={(date) => { if (date) set({ revisedDueDate: date, revisedEdited: true }); }}
                             initialFocus
                         />
                     </PopoverContent>
                 </Popover>
-                {taskData.revisedDueDate && (
-                    <button type="button" className="text-blue-600 hover:underline font-medium"
-                        onClick={() => { setTaskData((prev) => ({ ...prev, revisedDueDate: null, revisedEdited: true })); onChange(); }}>
-                        Clear
-                    </button>
-                )}
-                {taskData.revisedDueDate && <span className="text-muted-foreground">shown to everyone as the due date</span>}
             </div>
-            {showReason && (
-                <input
-                    value={taskData.dueReason}
-                    onChange={(e) => { const v = e.target.value; setTaskData((prev) => ({ ...prev, dueReason: v })); onChange(); }}
-                    placeholder="Reason for the date change (optional, kept in the task history)"
-                    className="w-full h-8 px-2 rounded-md border border-input bg-background text-xs"
-                    maxLength={300}
-                />
+
+            {isSuper && (
+                <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-muted-foreground">Client End Date <span className="font-normal">(Admin / Super only)</span></label>
+                        {taskData.dueDate && (
+                            <button type="button" className="text-[11px] font-medium text-blue-600 hover:underline"
+                                onClick={() => set({ dueDate: null, dueCleared: true })}>
+                                Set N/A
+                            </button>
+                        )}
+                    </div>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button variant="outline" className={cn("w-full justify-start text-left font-normal h-10 px-3", !taskData.dueDate && "text-muted-foreground")}>
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {taskData.dueDate ? fmtMDY(taskData.dueDate) : <span>N/A (no client end date)</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                            <Calendar
+                                mode="single"
+                                selected={taskData.dueDate}
+                                onSelect={(date) => { if (date) set({ dueDate: date, dueCleared: false }); }}
+                                initialFocus
+                            />
+                            <div className="border-t p-2">
+                                <Button type="button" variant="ghost" size="sm" className="w-full justify-center text-xs"
+                                    onClick={() => set({ dueDate: null, dueCleared: true })}>
+                                    N/A: no client end date
+                                </Button>
+                            </div>
+                        </PopoverContent>
+                    </Popover>
+                </div>
             )}
+
+            {changed && (
+                <div className="space-y-1.5 rounded-md border border-amber-200 bg-amber-50/60 p-2 dark:border-amber-900 dark:bg-amber-950/20">
+                    <label className="text-xs font-medium text-amber-900 dark:text-amber-200">Reason for the date change <span className="text-red-500">*</span></label>
+                    <select
+                        value={taskData.dueReasonSel || ""}
+                        onChange={(e) => set({ dueReasonSel: e.target.value })}
+                        className={cn("flex h-9 w-full rounded-md border bg-background px-2 text-sm", taskData.dueReasonSel ? "border-input" : "border-amber-400")}
+                    >
+                        <option value="">Select a reason…</option>
+                        {options.map((r) => <option key={r} value={r}>{r}</option>)}
+                    </select>
+                    <input
+                        value={taskData.dueReason || ""}
+                        onChange={(e) => set({ dueReason: e.target.value })}
+                        placeholder="Add a note (optional)"
+                        className="w-full h-8 px-2 rounded-md border border-input bg-background text-xs"
+                        maxLength={150}
+                    />
+                </div>
+            )}
+
             {history.length > 0 && (
-                <div className="text-muted-foreground">
+                <div className="text-[11px] text-muted-foreground">
                     {history.map((h, i) => (
                         <div key={i} className="truncate" title={h.reason || ""}>
-                            {kindLabel[h.kind] || "Date changed"}: {h.from ? format(new Date(h.from), "dd MMM") : "-"} → {h.to ? format(new Date(h.to), "dd MMM yyyy") : "-"} · {h.byName || "-"} · {h.at ? format(new Date(h.at), "dd MMM") : ""}
+                            {DUE_HISTORY_LABEL[h.kind] || "Date changed"}: {fmtMDY(h.from) || "N/A"} → {fmtMDY(h.to) || "N/A"} · {h.byName || "-"} · {fmtMDY(h.at)}{h.reason ? ` · ${h.reason}` : ""}
                         </div>
                     ))}
                 </div>

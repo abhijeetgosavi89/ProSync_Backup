@@ -430,11 +430,13 @@ async function dueDates(s: QbAutomationSettingsDoc, out: AutomationSummary) {
                     out.dueChanges++;
                     await log({ action: "due", rid: t.qb.rid, dryRun: false, message: `${label}: Due Date ${fmtIst(before)} → ${fmtIst(q.dueDate)} (changed in QuickBase)`, taskId: String(t._id) });
                     await broadcastUpdated(String(t._id));
-                    const people = (t.employee || []).map((e: any) => String(e._id));
+                    // The client's date is for Super users only. The people on the task are told only when it is also THEIR due date
+                    // (no ProSync Due Date set); otherwise their due date has not changed.
+                    const people = t.revisedDueDate ? [] : (t.employee || []).map((e: any) => String(e._id));
                     await notifyPeople(
                         [...people, ...(await superIds())],
-                        "Due date changed in QuickBase",
-                        `${t.project?.projectNumber} · ${t.project?.projectName}\nNew deadline: ${fmtIst(q.dueDate)} (was ${fmtIst(before)}).`,
+                        t.revisedDueDate ? "Client End Date changed in QuickBase" : "Due date changed in QuickBase",
+                        `${t.project?.projectNumber} · ${t.project?.projectName}\n${t.revisedDueDate ? "New Client End Date" : "New deadline"}: ${fmtIst(q.dueDate)} (was ${fmtIst(before)}).`,
                         String(t._id),
                         { kind: "qb_due", rid: t.qb.rid }
                     );

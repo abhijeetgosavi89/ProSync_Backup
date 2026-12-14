@@ -1,7 +1,7 @@
 "use client";
 /**
  * Feedback & Ideas hub — blocks for the post detail:
- *  - FeedbackSummary: vote / follow, owner, System Admin project + versions, merged notice, official response, status timeline
+ *  - FeedbackSummary: vote / follow, owner, Development project + versions, merged notice, official response, status timeline
  *  - FeedbackManageBar: status, owner, official response, merge, Track as project / + New version (Super)
  */
 import React, { useEffect, useState } from "react";
@@ -204,7 +204,7 @@ export function FeedbackManageBar({ post, userRole, onStatus, onOwner, onRespons
                         </Button>
                     ) : (
                         <Button variant="outline" size="sm" className="h-8 text-xs gap-1 border-emerald-300 text-emerald-700" onClick={() => setItOpen("track")}
-                            title="Create (or link) a System Admin project for this post; its tasks are versions v1, v2…">
+                            title="Create (or link) a Development project for this post; its tasks are versions v1, v2…">
                             <FolderKanban className="w-3.5 h-3.5" /> Track as project
                         </Button>
                     )
@@ -219,7 +219,7 @@ const VERSION_TONE = (st) => (/complete|done|deliver/i.test(st || "") ? "text-em
 const VERSION_ICON = (st) => (/complete|done|deliver/i.test(st || "") ? CheckCircle2 : /progress|review|hold/i.test(st || "") ? CircleDot : Circle);
 const day = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit" }) : "");
 
-/** The System Admin project tracking this post: versions (v1, v2…) and history. */
+/** The Development project tracking this post: versions (v1, v2…) and history. */
 export function ProjectVersions({ postId, refreshKey }) {
     const token = useSelector((s) => s.user?.user?.token);
     const [data, setData] = useState(null);
@@ -240,7 +240,7 @@ export function ProjectVersions({ postId, refreshKey }) {
             <div className="flex items-center gap-2">
                 <FolderKanban className="w-4 h-4 text-emerald-600 shrink-0" />
                 <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold truncate">System Admin project · {data.project?.projectName}</p>
+                    <p className="text-xs font-bold truncate">Development project · {data.project?.projectName}</p>
                     <p className="text-[10px] text-muted-foreground">{data.project?.category} · {done}/{versions.length} version{versions.length === 1 ? "" : "s"} done</p>
                 </div>
                 <Link href="/super-admin/taskScheduleV2" className="text-[11px] text-emerald-700 hover:underline inline-flex items-center gap-0.5 shrink-0">
@@ -284,7 +284,7 @@ export function ProjectVersions({ postId, refreshKey }) {
     );
 }
 
-/** "Track as project" (creates / links a System Admin project + v1) or "+ New version". */
+/** "Track as project" (creates / links a Development project + v1) or "+ New version". */
 function TrackProjectDialog({ post, mode, open, onOpenChange, onSave, people }) {
     const token = useSelector((s) => s.user?.user?.token);
     const isVersion = mode === "version";
@@ -325,12 +325,12 @@ function TrackProjectDialog({ post, mode, open, onOpenChange, onSave, people }) 
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <FolderKanban className="w-5 h-5 text-emerald-600" />
-                        {isVersion ? "Add the next version" : "Track as a System Admin project"}
+                        {isVersion ? "Add the next version" : "Track as a Development project"}
                     </DialogTitle>
                     <DialogDescription>
                         {isVersion
                             ? "A new task in the same project (v2, v3…). The post follows its versions: In progress while one is being worked on, Done when all are complete."
-                            : `“${post.title}” gets its own System Admin project. v1 is created now; later follow-ups become v2, v3… The post moves to Planned, then In progress and Done with the work — the author, followers and voters are told.`}
+                            : `“${post.title}” gets its own Development project. v1 is created now; later follow-ups become v2, v3… The post moves to Planned, then In progress and Done with the work — the author, followers and voters are told.`}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-3">

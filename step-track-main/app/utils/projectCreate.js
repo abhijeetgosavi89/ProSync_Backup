@@ -57,20 +57,23 @@ export async function createProject(kind, data, user) {
             };
         }
 
-        if (kind === "management" || kind === "it") {
-            const payload = { projectName: data.projectName.trim(), description: (data.description || "").trim(), category: data.category || (kind === "it" ? "Software" : "General") };
-            const res = await PostCall(kind === "it" ? "it-project/create" : "management-project/create", payload, token, { suppressErrorToast: true });
+        if (kind === "management" || kind === "it" || kind === "dev") {
+            const isItLike = kind === "it" || kind === "dev";
+            const payload = { projectName: data.projectName.trim(), description: (data.description || "").trim(), category: data.category || (isItLike ? "Software" : "General") };
+            if (kind === "dev") payload.projectKind = "development";
+            const res = await PostCall(isItLike ? "it-project/create" : "management-project/create", payload, token, { suppressErrorToast: true });
             if (res?.status !== 200 && res?.status !== 201) return { error: res?.data?.message || "Could not create the project", status: res?.status };
             const p = res.data?.project || { ...payload, _id: res.data?._id };
-            const prefix = kind === "it" ? "IT" : "MGMT";
+            const prefix = isItLike ? "IT" : "MGMT";
             return {
                 project: {
                     ...p,
                     isTrainingProject: false,
                     isManagementProject: kind === "management",
-                    isITProject: kind === "it",
+                    isITProject: isItLike,
+                    ...(isItLike ? { projectKind: kind === "dev" ? "development" : "support" } : {}),
                     projectNumber: `${prefix}-${String(p._id || "").slice(-6).toUpperCase() || "XXX"}`,
-                    clientName: p.category || (kind === "it" ? "IT" : "Management"),
+                    clientName: p.category || (kind === "dev" ? "Development" : kind === "it" ? "IT Support" : "Management"),
                 },
             };
         }

@@ -372,7 +372,7 @@ function TaskDetailModal({ isOpen, onClose, task, onEdit }) {
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-3">
                             <DetailItem icon={Building2} label="Client" value={task.project?.clientName} />
-                            <DetailItem icon={CalendarIcon} label="Due Date" value={(task.revisedDueDate || task.dueDateByClient) ? moment((task.revisedDueDate || task.dueDateByClient)).format("MMM DD, YYYY") : "Not set"} />
+                            <DetailItem icon={CalendarIcon} label="Due Date" value={(task.revisedDueDate || task.dueDateByClient) ? moment((task.revisedDueDate || task.dueDateByClient)).format("MM/DD/YYYY") : "Not set"} />
                         </div>
                         <div className="space-y-3">
                             <DetailItem icon={Clock} label="Drafting Hours" value={`${task.draftingHours || 0} hours`} />

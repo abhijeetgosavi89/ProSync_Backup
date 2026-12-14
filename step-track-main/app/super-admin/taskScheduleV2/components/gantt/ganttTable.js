@@ -40,7 +40,7 @@ export const isTaskManagement = (t) => {
 export const clientOf = (t) => {
     if (!t) return "";
     if (isTaskTraining(t)) return "TRAINING";
-    if (isTaskIT(t)) return "SYSTEM ADMIN";
+    if (isTaskIT(t)) return (t?.projectKind || t?.project?.projectKind) === "development" ? "DEVELOPMENT" : "IT SUPPORT";
     if (isTaskManagement(t)) return "MGMT";
     return (t.project?.clientName || t.clientName || t.project?.client?.name || "").trim();
 };
@@ -124,6 +124,12 @@ export const coordinatorsOf = (t) => {
     return out;
 };
 
+/** QuickBase task number of a task (taskNo, or the linked QuickBase record), as text; "" when there is none. */
+export const qbNoOf = (t) => {
+    const n = t?.taskNo ?? t?.qb?.rid;
+    return n === undefined || n === null || n === "" ? "" : String(n);
+};
+
 /** Unique @material tags attached to a task (from task.materials + comment tags). */
 export const materialsOf = (t) => {
     const seen = new Map();
@@ -197,9 +203,9 @@ export const GANTT_COLUMNS = [
     { id: "status", label: "Status", width: 100, min: 86, max: 180, filter: "values", align: "center", get: (t) => t.draftingStatus || "In Progress" },
     { id: "orderType", label: "Order Type", width: 120, min: 78, max: 260, filter: "values", multi: true, get: orderTypesOf },
     { id: "assignedDate", label: "Assigned Date", width: 108, min: 74, max: 180, filter: "date", align: "center", get: (t) => toDate(t.assignedDate) },
-    // "Due Date" is the date everybody works to: the ProSync End Date when set, otherwise the client's Due Date.
-    { id: "dueDate", label: "Due Date", width: 88, min: 72, max: 180, filter: "date", align: "center", get: effectiveDue },
-    { id: "clientDueDate", label: "Client Due Date", width: 112, min: 78, max: 180, filter: "date", align: "center", get: originalDue, defaultHidden: true },
+    // "Due Date" is the date everybody works to: the ProSync Due Date when set, otherwise the Client End Date (Super users only see that column).
+    { id: "dueDate", label: "Due Date", width: 100, min: 72, max: 180, filter: "date", align: "center", get: effectiveDue },
+    { id: "clientDueDate", label: "Client End Date", width: 116, min: 78, max: 180, filter: "date", align: "center", get: originalDue, defaultHidden: true },
     { id: "leadTime", label: "Lead Time", width: 86, min: 64, max: 140, filter: "number", align: "center", get: leadTimeDays },
     { id: "coordinator", label: "Coordinator 1", width: 140, min: 84, max: 320, filter: "values", multi: true, get: coordinator1Of },
     { id: "coordinator2", label: "Coordinator 2", width: 140, min: 84, max: 320, filter: "values", multi: true, get: coordinator2Of, defaultHidden: true },

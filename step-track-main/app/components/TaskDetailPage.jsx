@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { fmtMDY } from "@/app/utilities/dueDates";
 import PersonAvatar from "@/app/components/people/PersonAvatar";
 import { useSelector } from "react-redux";
 import QuickBasePanel, { showQuickBasePanel } from "@/app/components/quickbase/QuickBasePanel";
@@ -38,13 +39,7 @@ import EmployeeTaskAcknowledgment from "@/app/employee/components/EmployeeTaskAc
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
-const fmt = (d) => {
-  if (!d) return "N/A";
-  return new Date(d).toLocaleDateString("en-US", {
-    weekday: "short", year: "numeric", month: "short",
-    day: "numeric", hour: "2-digit", minute: "2-digit",
-  });
-};
+const fmt = (d) => fmtMDY(d) || "N/A";
 
 const priorityColor = {
   High: "bg-red-100 text-red-700 border-red-200 dark:bg-red-900/40 dark:text-red-300",

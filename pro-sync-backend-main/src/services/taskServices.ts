@@ -1,4 +1,5 @@
 import { applyDueDateEdit, effectiveDue } from "./task/revisedDue";
+import { qbSearchConditions } from "./task/taskSearch";
 import mongoose, { type PipelineStage } from "mongoose";
 import { errorPeriodDate, employeeErrorsInRange, errorPeriodTaskFilter } from "./quality/errorPeriod";
 import Employee from "../models/employeeModel/employee.model";
@@ -163,6 +164,17 @@ export const createTask = async (taskData: any, createdByUser?: any) => {
         }
       }
     }
+
+    // Due Date (ProSync) is optional on a new task; clients never write the date history or the edit-only flags.
+    delete taskData.dueDateHistory;
+    delete taskData.dueDateClear;
+    delete taskData.revisedDueDateEdit;
+    delete taskData.dueDateReasonRequired;
+    delete taskData.dueDateRevisionReason;
+    if (taskData.revisedDueDate) {
+      const rd = new Date(taskData.revisedDueDate);
+      if (isNaN(rd.getTime())) delete taskData.revisedDueDate; else taskData.revisedDueDate = rd;
+    } else delete taskData.revisedDueDate;
 
     const task = new Task({
       ...taskData,
@@ -443,6 +455,14 @@ export const editTask = async (taskId: string, taskData: any, user?: any) => {
         const blocked = await disabledErrorCodes(added);
         if (blocked.length) return `Error ${blocked.join(", ")} is disabled and cannot be added to tasks`;
       }
+    }
+    // The task editor asks for a reason whenever a date changes; enforce it here too, before anything is saved.
+    const reasonRequired = taskData.dueDateReasonRequired === true;
+    delete taskData.dueDateReasonRequired;
+    if (reasonRequired) {
+      const probe: any = { ...taskData };
+      const changes = applyDueDateEdit(previousTask, probe, user);
+      if (changes.length && !String(taskData.dueDateRevisionReason || "").trim()) return "Select a reason for the date change";
     }
     // The domain / IT fields can't be changed by an edit (IT work lives in ittasks; an old "it" task keeps its value).
     const isITTask = (previousTask as any).domain === "it";
@@ -749,6 +769,7 @@ export const getAllTasks = async (page: number = 1, limit: number = 100, search:
         if (num) orConditions.push({ "project.projectNumber": new RegExp(num, "i") });
       });
 
+      orConditions.push(...qbSearchConditions(cleanSearch));
       matchStage.$or = orConditions;
     }
 
@@ -1343,7 +1364,8 @@ export const getCompletedTask = async (
       const escapedMat = cleanMatSearch ? cleanMatSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null;
       const matRegex = escapedMat ? new RegExp(escapedMat, "i") : null;
 
-      const searchOrArray = [
+      const searchOrArray: any[] = [
+        ...qbSearchConditions(cleanSearch),
         { "project.projectName": searchRegex },
         { "project.projectNumber": searchRegex },
         { "project.clientName": searchRegex },

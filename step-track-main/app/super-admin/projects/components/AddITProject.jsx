@@ -28,7 +28,10 @@ export default function AddITProject({
     forPurpose = "add",
     selectedProject = null,
     onSuccess,
+    kind = "support",
 }) {
+    const isDev = kind === "development";
+    const noun = isDev ? "Development project" : "IT Support project";
     const user = useSelector((state) => state.user.user);
     const [loading, setLoading] = useState(false);
 
@@ -38,8 +41,15 @@ export default function AddITProject({
     const [category, setCategory] = useState("Software");
 
     // Category options for IT Projects
-    const categoryOptions = [
-        { key: "Software", label: "Software Development" },
+    const categoryOptions = isDev ? [
+        { key: "Software", label: "Software / Web app" },
+        { key: "Automation", label: "Automation & Scripts" },
+        { key: "Integration", label: "Integrations & APIs" },
+        { key: "Data", label: "Data & Reports" },
+        { key: "Infrastructure", label: "Cloud & Devops" },
+        { key: "Other", label: "Other" },
+    ] : [
+        { key: "Software", label: "Software & Licences" },
         { key: "Hardware", label: "Hardware Infrastructure" },
         { key: "Network", label: "Network & Systems" },
         { key: "Security", label: "Cybersecurity & Access" },
@@ -78,6 +88,7 @@ export default function AddITProject({
                 projectName: projectName.trim(),
                 description: description.trim(),
                 category,
+                ...(forPurpose === "edit" ? {} : { projectKind: isDev ? "development" : "support" }),
             };
 
             let res;
@@ -96,8 +107,8 @@ export default function AddITProject({
                 addToast({
                     title: "Success",
                     description: forPurpose === "edit"
-                        ? "IT Project updated successfully"
-                        : "IT Project created successfully",
+                        ? `${noun} updated successfully`
+                        : `${noun} created successfully`,
                     color: "success",
                 });
                 onSuccess?.();
@@ -126,7 +137,7 @@ export default function AddITProject({
             <ModalContent>
                 <ModalHeader className="flex items-center gap-2">
                     <FolderKanban className="w-5 h-5 text-primary" />
-                    {forPurpose === "edit" ? "Edit IT Project" : "Add IT Project"}
+                    {forPurpose === "edit" ? `Edit ${noun}` : `Add ${noun}`}
                 </ModalHeader>
                 <ModalBody>
                     <div className="space-y-4">

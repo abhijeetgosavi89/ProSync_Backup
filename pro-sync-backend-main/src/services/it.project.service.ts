@@ -1,4 +1,5 @@
 import ITProject from '../models/projectModel/it.project.model';
+import { kindFilter, normalizeKind } from './it/projectKind';
 
 /**
  * IT Project Service
@@ -10,6 +11,7 @@ export const createITProject = async (data: {
     projectName: string;
     description?: string;
     category?: string;
+    projectKind?: string;
     createdBy: string;
 }) => {
     try {
@@ -17,6 +19,7 @@ export const createITProject = async (data: {
             projectName: data.projectName,
             description: data.description || '',
             category: data.category || 'General',
+            projectKind: normalizeKind(data.projectKind),
             createdBy: data.createdBy,
             updatedBy: data.createdBy,
         });
@@ -36,6 +39,7 @@ export const getAllITProjects = async (params: {
     search?: string;
     filter?: string;
     groupBy?: string;
+    kind?: string;
 }) => {
     try {
         const page = params.page || 1;
@@ -45,7 +49,7 @@ export const getAllITProjects = async (params: {
         const filter = params.filter || 'active';
 
         // Build query
-        let query: any = {};
+        let query: any = { ...kindFilter(params.kind) };
 
         // Filter by deleted status
         if (filter === 'active') {
@@ -198,11 +202,11 @@ export const deleteITProject = async (projectId: string, deletedBy: string) => {
 };
 
 // Get all active IT projects (for dropdowns)
-export const getActiveITProjects = async () => {
+export const getActiveITProjects = async (kind?: string) => {
     try {
-        const projects = await ITProject.find({ isDeleted: false })
+        const projects = await ITProject.find({ isDeleted: false, ...kindFilter(kind) })
             .sort({ projectName: 1 })
-            .select('projectName category')
+            .select('projectName category projectKind')
             .lean();
 
         return { success: true, projects };
@@ -210,4 +214,24 @@ export const getActiveITProjects = async () => {
         console.error('Error getting active IT projects:', error);
         return { success: false, error: error.message };
     }
+};
+
+/** Ids of the Development projects (a handful of rows), used to mark IT tasks as Development in listings and live updates. */
+export const developmentProjectIds = async (): Promise<Set<string>> => {
+    const rows: any[] = await ITProject.find({ projectKind: 'development' }).select('_id').lean();
+    return new Set(rows.map((r) => String(r._id)));
+};
+
+/** Adds `projectKind` ("development" | "support") to every task of IT task groups ({ projectName, tasks: [...] }). */
+export const tagProjectKind = async (groups: any[]) => {
+    if (!Array.isArray(groups) || !groups.length) return groups;
+    const dev = await developmentProjectIds();
+    for (const g of groups) for (const t of g?.tasks || []) t.projectKind = dev.has(String(t.projectId)) ? 'development' : 'support';
+    return groups;
+};
+
+export const projectKindOf = async (projectId: any): Promise<'development' | 'support'> => {
+    if (!projectId) return 'support';
+    const p: any = await ITProject.findById(projectId).select('projectKind').lean();
+    return normalizeKind(p?.projectKind);
 };

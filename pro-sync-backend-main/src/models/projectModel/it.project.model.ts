@@ -25,6 +25,12 @@ const itProjectSchema = new mongoose.Schema({
         maxlength: [50, 'Category cannot exceed 50 characters'],
         default: 'General'
     },
+    // "support" = IT Support projects (the default), "development" = Development projects (see services/it/projectKind.ts)
+    projectKind: {
+        type: String,
+        enum: ['support', 'development'],
+        default: 'support'
+    },
     isDeleted: {
         type: Boolean,
         default: false
@@ -57,7 +63,7 @@ const itProjectSchema = new mongoose.Schema({
 
 // Index for search
 itProjectSchema.index({ projectName: 'text', description: 'text', category: 'text' });
-itProjectSchema.index({ isDeleted: 1 });
+itProjectSchema.index({ isDeleted: 1, projectKind: 1 });
 itProjectSchema.index({ category: 1 });
 
 const ITProject = mongoose.model('ITProject', itProjectSchema);

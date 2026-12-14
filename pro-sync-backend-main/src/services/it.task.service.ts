@@ -1,4 +1,5 @@
 import Employee from "../models/employeeModel/employee.model";
+import { projectKindOf, tagProjectKind } from "./it.project.service";
 import ITTask from "../models/taskModel/it.task.model";
 import { updateEmployeeWorkLogs } from "./developmentTaskServices";
 import { invalidateTaskCountCaches } from "./taskServices";
@@ -50,7 +51,7 @@ export const createITTask = async (
     // Broadcast live task event
     WebSocketService.broadcastTaskEvent(
       'task_created',
-      task.toObject ? task.toObject() : task,
+      { ...(task.toObject ? task.toObject() : task), projectKind: await projectKindOf((task as any).projectId) },
       recordOwnerId?.toString()
     );
 
@@ -108,7 +109,7 @@ export const updateITTask = async (taskData: any, triggeredByUserId?: string) =>
     // Broadcast live task event
     WebSocketService.broadcastTaskEvent(
       'task_updated',
-      task.toObject ? task.toObject() : task,
+      { ...(task.toObject ? task.toObject() : task), projectKind: await projectKindOf((task as any).projectId) },
       triggeredByUserId || taskData.recordOwnerId?.toString()
     );
     return task;
@@ -212,6 +213,7 @@ export const getITTasks = async () => {
       return "No data";
     }
 
+    await tagProjectKind(tasks);
     return { tasks, noOfRecord: tasks.length };
   } catch (error) {
     console.error("Error getting IT tasks:", error);
@@ -320,6 +322,7 @@ export const getCompletedITTasks = async () => {
         message: "No data Found",
       };
     } else {
+      await tagProjectKind(tasks);
       return {
         noOfRecord: tasks.length,
         tasks,

@@ -81,8 +81,10 @@ export const useMyTasks = (userId) => {
 };
 
 
-/** System Admin label for the IT task list, and who the work is for ("Office" or the client). */
-export const SYSTEM_ADMIN = "System Admin";
+/** Group labels for IT work: "IT Support" projects and "Development" projects (both live in the IT task list). */
+export const SYSTEM_ADMIN = "IT Support";
+export const DEVELOPMENT = "Development";
+export const itGroupLabel = (t) => (t?.projectKind === "development" ? DEVELOPMENT : SYSTEM_ADMIN);
 export const itForLabel = (t) => (t?.linkedTo?.kind === "client" && t.linkedTo.clientName ? t.linkedTo.clientName : "Office");
 
 /** One IT task (ittasks) in the standard task shape the Task Schedule uses. */
@@ -92,14 +94,16 @@ const mapItTask = (t) => ({
         _id: t.projectId,
         projectName: t.projectName,
         projectNumber: `IT-${t._id?.slice(-6).toUpperCase() || 'XXX'}`,
-        clientName: SYSTEM_ADMIN,
+        clientName: itGroupLabel(t),
         clientDepartment: t.projectName,
         projectType: "it",
+        projectKind: t.projectKind === "development" ? "development" : "support",
         isITProject: true,
         taskOwnerName: t.recordOwnerName || ""
     },
-    clientName: SYSTEM_ADMIN,
-    clientShortName: "SA",
+    clientName: itGroupLabel(t),
+    clientShortName: t.projectKind === "development" ? "DV" : "SA",
+    isDevelopmentTask: t.projectKind === "development",
     itFor: itForLabel(t),
     draftingStatus: t.taskStatus,
     orderType: [t.taskName || "IT Task"],
@@ -111,7 +115,7 @@ const mapItTask = (t) => ({
     updatedAt: t.modifiedAt,
     isITTask: true
 });
-const mapItGroup = (group) => ({ clientName: SYSTEM_ADMIN, departmentName: group.projectName, tasks: group.tasks.map(mapItTask) });
+const mapItGroup = (group) => ({ clientName: itGroupLabel(group.tasks?.[0]), departmentName: group.projectName, tasks: group.tasks.map(mapItTask) });
 
 export const useITTasks = (options = {}) => {
     const { page = 1, limit = 100, search = "", quickFilter = "all", enabled = true } = options;

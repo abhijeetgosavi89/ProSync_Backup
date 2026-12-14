@@ -446,7 +446,7 @@ const TaskDataTable = ({
                 accessorKey: "createdAt",
                 header: "Created At",
                 cell: ({ row }) => {
-                    return <span className="text-xs text-gray-500">{format(new Date(row.original.createdAt || new Date()), "MMM dd, yyyy")}</span>
+                    return <span className="text-xs text-gray-500">{format(new Date(row.original.createdAt || new Date()), "MM/dd/yyyy")}</span>
                 },
             },
             {
@@ -637,7 +637,7 @@ const TaskDataTable = ({
                     // Logic for "Not Set"
                     // If not completed and no due date -> "N/A"
                     if (!effectiveDueDate && !isCompleted) {
-                        const assignedText = assigned ? format(new Date(assigned), "MMM dd") : "N/A";
+                        const assignedText = assigned ? format(new Date(assigned), "MM/dd/yyyy") : "N/A";
 
                         if (compactMode) {
                             return (
@@ -666,11 +666,11 @@ const TaskDataTable = ({
                     // Calculate days left
                     // If completed, we shouldn't show "Overdue" relative to today, but maybe relative to when it was due?
                     // Request implies just showing "Completed: [Date]" in green
-                    const dueText = effectiveDueDate ? format(effectiveDueDate, "MMM dd") : "No Due Date";
-                    const assignedText = assigned ? format(new Date(assigned), "MMM dd") : "N/A";
+                    const dueText = effectiveDueDate ? format(effectiveDueDate, "MM/dd/yyyy") : "No Due Date";
+                    const assignedText = assigned ? format(new Date(assigned), "MM/dd/yyyy") : "N/A";
 
                     if (isCompleted) {
-                        const completedText = validCompletedDate ? format(validCompletedDate, "MMM dd") : "N/A";
+                        const completedText = validCompletedDate ? format(validCompletedDate, "MM/dd/yyyy") : "N/A";
 
                         let completedColor = "text-foreground font-semibold";
                         if (effectiveDueDate && validCompletedDate) {
@@ -690,7 +690,7 @@ const TaskDataTable = ({
                                         <span className="text-muted-foreground">{assignedText}</span>
                                         <span className="text-gray-400">→</span>
                                         <span className={effectiveDueDate ? "text-foreground font-medium" : "text-gray-400 italic"}>
-                                            {effectiveDueDate ? format(effectiveDueDate, "MMM dd") : "N/A"}
+                                            {effectiveDueDate ? format(effectiveDueDate, "MM/dd/yyyy") : "N/A"}
                                         </span>
                                     </div>
                                     <span className={cn("text-[9px]", completedColor)}>Done: {completedText}</span>
@@ -707,7 +707,7 @@ const TaskDataTable = ({
                                 <div className="flex items-center justify-between gap-2">
                                     <span className="text-muted-foreground font-medium">Due Date</span>
                                     <span className={effectiveDueDate ? "text-foreground font-semibold" : "text-gray-400 italic"}>
-                                        {effectiveDueDate ? format(effectiveDueDate, "MMM dd") : "N/A"}
+                                        {effectiveDueDate ? format(effectiveDueDate, "MM/dd/yyyy") : "N/A"}
                                     </span>
                                 </div>
                                 <div className="flex items-center justify-between gap-2 mt-0.5">
@@ -722,7 +722,7 @@ const TaskDataTable = ({
                     const daysLeft = effectiveDueDate ? differenceInCalendarDays(effectiveDueDate, todayAtStart) : null;
 
                     let dateColor = "text-gray-700 dark:text-gray-300";
-                    let dateText = effectiveDueDate ? format(effectiveDueDate, "MMM dd") : "N/A";
+                    let dateText = effectiveDueDate ? format(effectiveDueDate, "MM/dd/yyyy") : "N/A";
 
                     if (effectiveDueDate) {
                         if (daysLeft < 0) {
@@ -1265,6 +1265,11 @@ const TaskDataTable = ({
             const project = row.original.project;
             const isMatch = (str) => str?.toLowerCase().includes(search);
 
+            // QuickBase task number: "16353", "#16353" or "QB 16353" (a task's own taskNo, or its linked QuickBase record)
+            const qbText = String(row.original.taskNo ?? row.original.qb?.rid ?? "");
+            const qbDigits = search.replace(/^(?:qb\s*)?(?:task\s*)?(?:no\.?\s*)?#?\s*/i, "");
+            if (qbText && qbDigits && /^\d+$/.test(qbDigits) && qbText.includes(qbDigits)) return true;
+
             // Check if search matches any linked projects
             const projectNumber = project?.projectNumber || "";
             const allLinkedNumbers = getLinkedProjectNumbers(projectNumber);
@@ -1444,7 +1449,7 @@ const TaskDataTable = ({
                     <div className="relative flex-1 min-w-[200px] max-w-sm">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                         <Input
-                            placeholder="Search tasks..."
+                            placeholder="Search tasks, QB task no..."
                             value={globalFilter ?? ""}
                             onChange={(e) => setGlobalFilter(e.target.value)}
                             className="pl-9 h-9 bg-white dark:bg-gray-800"

@@ -26,6 +26,9 @@ import { useTheme } from "@/app/components/ThemeProvider";
 
 export default function Project() {
   const [currentTab, setCurrentTab] = useState("LIVE_PROJECT");
+  // "IT Support" and "Development" share the IT project screens; only the kind differs.
+  const isItTab = currentTab === "IT_PROJECT" || currentTab === "DEV_PROJECT";
+  const itKind = currentTab === "DEV_PROJECT" ? "development" : "support";
   const [projectList, setProjectList] = useState([]);
   const [trainingProjectList, setTrainingProjectList] = useState([]);
   const [groupedData, setGroupedData] = useState([]);
@@ -107,7 +110,7 @@ export default function Project() {
     ? liveProjectPermissions
     : currentTab === "TRAINING_PROJECT"
       ? trainingProjectPermissions
-      : currentTab === "IT_PROJECT"
+      : isItTab
         ? itProjectPermissions
         : managementProjectPermissions;
 
@@ -159,7 +162,7 @@ export default function Project() {
       getTrainingProject();
     } else if (currentTab === "MANAGEMENT_PROJECT") {
       getManagementProject();
-    } else if (currentTab === "IT_PROJECT") {
+    } else if (isItTab) {
       getITProject();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -268,7 +271,8 @@ export default function Project() {
         limit: itemsPerPage,
         search: searchTerm,
         filter: filterStatus,
-        groupBy: viewMode === 'grouped' ? 'category' : ''
+        groupBy: viewMode === 'grouped' ? 'category' : '',
+        kind: itKind
       };
 
       const res = await PostCall("it-project/get-all", requestBody, user.token, { suppressErrorToast: true });
@@ -285,7 +289,7 @@ export default function Project() {
       }
     } catch (error) {
       console.error("Error fetching IT projects:", error);
-      toastApiError(error, "Couldn't load IT projects");
+      toastApiError(error, `Couldn't load ${itKind === "development" ? "development" : "IT support"} projects`);
     } finally {
       setLoading(false);
     }
@@ -312,7 +316,7 @@ export default function Project() {
         res = await DeleteCall("project", { projectId: id, updatedBy: user._id }, user.token, deleteOpts);
       } else if (currentTab === "TRAINING_PROJECT") {
         res = await DeleteCall(`training-project/${id}`, { deletedBy: user._id }, user.token, deleteOpts);
-      } else if (currentTab === "IT_PROJECT") {
+      } else if (isItTab) {
         res = await DeleteCall("it-project/delete", { projectId: id, deletedBy: user._id }, user.token, deleteOpts);
       } else {
         // Management project uses /delete sub-route
@@ -329,7 +333,7 @@ export default function Project() {
           getProject();
         } else if (currentTab === "TRAINING_PROJECT") {
           getTrainingProject();
-        } else if (currentTab === "IT_PROJECT") {
+        } else if (isItTab) {
           getITProject();
         } else {
           getManagementProject();
@@ -354,7 +358,7 @@ export default function Project() {
   };
 
   const handleEdit = (project, isLiveProject = true) => {
-    if (currentTab === "IT_PROJECT") {
+    if (isItTab) {
       if (!itProjectPermissions.canEdit) {
         addToast({
           title: "Access Denied",
@@ -462,7 +466,7 @@ export default function Project() {
       targetPermissions = liveProjectPermissions;
     } else if (tabKey === "TRAINING_PROJECT") {
       targetPermissions = trainingProjectPermissions;
-    } else if (tabKey === "IT_PROJECT") {
+    } else if (tabKey === "IT_PROJECT" || tabKey === "DEV_PROJECT") {
       targetPermissions = itProjectPermissions;
     } else {
       targetPermissions = managementProjectPermissions;
@@ -502,7 +506,8 @@ export default function Project() {
     { label: "Live Projects", key: "LIVE_PROJECT", canView: liveProjectPermissions.canView, icon: Briefcase },
     { label: "Training Projects", key: "TRAINING_PROJECT", canView: trainingProjectPermissions.canView, icon: BookOpen },
     { label: "Project Management", key: "MANAGEMENT_PROJECT", canView: managementProjectPermissions.canView, icon: Settings },
-    { label: "IT Projects", key: "IT_PROJECT", canView: itProjectPermissions.canView, icon: FolderKanban },
+    { label: "IT Support", key: "IT_PROJECT", canView: itProjectPermissions.canView, icon: FolderKanban },
+    { label: "Development", key: "DEV_PROJECT", canView: itProjectPermissions.canView, icon: FolderKanban },
   ].filter(tab => tab.canView);
 
   const itProjectColumns = [
@@ -1336,7 +1341,7 @@ export default function Project() {
               )
             }
             {
-              currentTab === "IT_PROJECT" && itProjectPermissions.canAdd && (
+              isItTab && itProjectPermissions.canAdd && (
                 <Button
                   size="sm"
                   onPress={() => handleAdd("it")}
@@ -1356,7 +1361,7 @@ export default function Project() {
           {currentTab === "LIVE_PROJECT" && <LiveProject />}
           {currentTab === "TRAINING_PROJECT" && <TrainingProject />}
           {currentTab === "MANAGEMENT_PROJECT" && <ManagementProject />}
-          {currentTab === "IT_PROJECT" && <ITProject />}
+          {isItTab && <ITProject />}
         </div >
 
         {/* Pagination */}
@@ -1489,6 +1494,7 @@ export default function Project() {
               setSelectedProject(null);
             }}
             forPurpose={forPurpose}
+            kind={itKind}
             selectedProject={selectedProject}
             onSuccess={() => {
               getITProject();

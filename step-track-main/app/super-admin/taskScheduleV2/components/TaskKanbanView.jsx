@@ -53,7 +53,7 @@ const formatTaskCompletedDate = (task) => {
     const rawDate = task?.completedAt || task?.taskDeliveryDate || task?.updatedAt || task?.modifiedAt || task?.createdAt;
     if (!rawDate) return "N/A";
     const formattedDate = moment(rawDate);
-    return formattedDate.isValid() ? formattedDate.format("MMM DD, YYYY") : "N/A";
+    return formattedDate.isValid() ? formattedDate.format("MM/DD/YYYY") : "N/A";
 };
 
 // ═══════════════════════════════════════════════════════════════
@@ -414,7 +414,7 @@ function KanbanTaskCard({ task, onView, onEdit, onDelete, permissions, canEditCo
                         <div><span className="text-default-400">Team:</span> {teamMembers.length} members</div>
                         <div className="col-span-2">
                             <span className="text-default-400">Due:</span>{" "}
-                            {(task.revisedDueDate || task.dueDateByClient) ? moment((task.revisedDueDate || task.dueDateByClient)).format("MMM DD, YYYY") : "N/A"}
+                            {(task.revisedDueDate || task.dueDateByClient) ? moment((task.revisedDueDate || task.dueDateByClient)).format("MM/DD/YYYY") : "N/A"}
                         </div>
                         {task.draftingHours > 0 && (
                             <div className="col-span-2">
@@ -497,7 +497,7 @@ function KanbanTaskCard({ task, onView, onEdit, onDelete, permissions, canEditCo
                                     ? `${Math.abs(daysUntilDue)}d overdue`
                                     : daysUntilDue <= 3
                                         ? `${daysUntilDue}d left`
-                                        : moment((task.revisedDueDate || task.dueDateByClient)).format("MMM DD")
+                                        : moment((task.revisedDueDate || task.dueDateByClient)).format("MM/DD/YYYY")
                                 }
                             </span>
                         ) : (
@@ -587,7 +587,7 @@ function TaskDetailModal({ isOpen, onClose, task, onEdit }) {
                         <DetailItem label="Client" value={task.clientName || "—"} />
                         <DetailItem label="Order Type" value={task.orderType || "—"} />
                         <DetailItem label="Status" value={task.draftingStatus || "Pending"} />
-                        <DetailItem label="Due Date" value={(task.revisedDueDate || task.dueDateByClient) ? moment((task.revisedDueDate || task.dueDateByClient)).format("MMM DD, YYYY") : "N/A"} />
+                        <DetailItem label="Due Date" value={(task.revisedDueDate || task.dueDateByClient) ? moment((task.revisedDueDate || task.dueDateByClient)).format("MM/DD/YYYY") : "N/A"} />
                         {(task.draftingStatus === "Completed" || task.draftingStatus === "Delivered") && (
                             <DetailItem 
                                 label="Completion Date" 

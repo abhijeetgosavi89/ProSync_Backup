@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useCallback, useEffect } from "react";
+import { fmtMDY } from "@/app/utilities/dueDates";
 import PersonAvatar from "@/app/components/people/PersonAvatar";
 import { stripCoordinatorEmail } from "@/app/utilities/coordinatorDisplay";
 import { useSelector } from "react-redux";
@@ -41,13 +42,7 @@ import EmployeeTaskAcknowledgment from "@/app/employee/components/EmployeeTaskAc
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
-const fmt = (d) => {
-  if (!d) return "N/A";
-  return new Date(d).toLocaleDateString("en-US", {
-    weekday: "short", year: "numeric", month: "short",
-    day: "numeric", hour: "2-digit", minute: "2-digit",
-  });
-};
+const fmt = (d) => fmtMDY(d) || "N/A";
 
 const priorityColor = {
   High: "bg-red-100 text-red-700 border-red-200 dark:bg-red-900/40 dark:text-red-300",
@@ -383,7 +378,7 @@ export default function TaskDetailDrawer({ task: initialTask, isOpen, onClose, c
                   {task.taskName && <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{task.taskName}</p>}
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     <span className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                      System Admin{task.category ? ` · ${task.category}` : ""}
+                      {task.projectKind === "development" ? "Development" : "IT Support"}{task.category ? ` · ${task.category}` : ""}
                     </span>
                     {task.subCategory && (
                       <span className="inline-flex items-center rounded-full border border-gray-200 bg-white px-2 py-0.5 text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">{task.subCategory}</span>

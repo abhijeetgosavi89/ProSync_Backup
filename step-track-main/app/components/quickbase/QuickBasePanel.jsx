@@ -8,6 +8,7 @@ import {
 import { stripCoordinatorEmail } from "@/app/utilities/coordinatorDisplay";
 import { toast } from "sonner";
 import { useSelector } from "react-redux";
+import { canSeeClientEnd } from "@/app/utilities/dueDates";
 import { canManageRestricted } from "@/app/utilities/restrictedAdmins";
 import { DeleteCall, GetCall, PostCall } from "@/app/assets/apicall";
 
@@ -37,7 +38,7 @@ const ist = (d) => (d ? new Date(d).toLocaleString("en-GB", { day: "2-digit", mo
 const day = (d) => {
     if (!d) return "—";
     const x = new Date(d);
-    return Number.isNaN(x.getTime()) ? String(d) : x.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "Asia/Kolkata" });
+    return Number.isNaN(x.getTime()) ? String(d) : x.toLocaleDateString("en-US", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Kolkata" });
 };
 const looksLikeDate = (s) => /^\d{4}-\d{2}-\d{2}(T|$)/.test(String(s || ""));
 const val = (s) => (looksLikeDate(s) ? day(s) : s || "—");
@@ -137,7 +138,7 @@ function CommentsTab({ rid, token, taskId, seenAt }) {
 }
 
 /* ── History tab (qb_changes timeline) ───────────────────────────────────────────────────────────── */
-function HistoryTab({ rid, token, taskId }) {
+function HistoryTab({ rid, token, taskId, isSuper = false }) {
     const [items, setItems] = useState([]);
     const [next, setNext] = useState(null);
     const [hasMore, setHasMore] = useState(false);
@@ -164,7 +165,7 @@ function HistoryTab({ rid, token, taskId }) {
     return (
         <div>
             <ol className="relative space-y-3 border-l border-gray-200 dark:border-gray-700 pl-3.5 ml-1">
-                {items.map((h, i) => {
+                {items.filter((h) => isSuper || h.kind !== "due").map((h, i) => {
                     const Icon = HISTORY_ICON[h.kind] || History;
                     const tone = h.kind === "status" ? "text-blue-600" : h.kind === "due" ? "text-amber-600" : h.kind === "created" ? "text-emerald-600" : h.kind === "deleted" ? "text-red-600" : "text-gray-500";
                     return (
@@ -314,7 +315,7 @@ function TimeCardsTab({ taskId, token }) {
 }
 
 /* ── Summary tab ─────────────────────────────────────────────────────────────────────────────────── */
-function SummaryTab({ s }) {
+function SummaryTab({ s, isSuper = false }) {
     const est = Number(s.estHours);
     const booked = Number(s.bookedHours);
     const pct = est > 0 && Number.isFinite(booked) ? Math.round((booked / est) * 100) : null;
@@ -331,8 +332,9 @@ function SummaryTab({ s }) {
         ["BIM resource", s.resource],
         ["Team lead", s.teamLead],
         ["Start", day(s.startDate)],
-        ["QuickBase due", day(s.dueDate)],
-        ["Due Date", day(s.originalDue)], ["ProSync End Date", s.revisedDue ? day(s.revisedDue) : "-"],
+        // The client's date is for Super users only; everyone else sees the Due Date (ProSync Due Date, else the client date).
+        ...(isSuper ? [["Client End Date (QuickBase)", day(s.dueDate)], ["Client End Date (ProSync)", day(s.originalDue)]] : []),
+        ["Due Date", day(s.revisedDue || s.originalDue)],
         ["Created in QB", day(s.dateCreated)],
     ];
     return (
@@ -492,6 +494,7 @@ export default function QuickBasePanel({ task, token, userRole, defaultOpen = fa
     const taskId = task?._id;
     const linkedRid = task?.qb?.rid || null;
     const isSuper = SUPER.includes(userRole);
+    const showClientEnd = canSeeClientEnd({ userRole });
     const me = useSelector((st) => st?.user?.user);
     const canChangeLink = canManageRestricted(me);
     const [open, setOpen] = useState(defaultOpen);
@@ -601,7 +604,7 @@ This clears the link, the Task No and everything shown from QuickBase here. Quic
                     {summary ? (
                         <>
                             {summary.status && <Pill className={STATUS_TONE(summary.status)}>{summary.status}</Pill>}
-                            {summary.dueDate && <span>due {day(summary.dueDate)}</span>}
+                            {showClientEnd && summary.dueDate && <span>due {day(summary.dueDate)}</span>}
                             {summary.comments?.lastAt && <span>· last comment {ago(summary.comments.lastAt)}</span>}
                         </>
                     ) : (
@@ -645,8 +648,8 @@ This clears the link, the Task No and everything shown from QuickBase here. Quic
                                         </a>
                                     </div>
                                     <div className="max-h-[420px] overflow-y-auto pr-1">
-                                        {tab === "summary" && <SummaryTab s={summary} />}
-                                        {tab === "history" && <HistoryTab rid={rid} token={token} taskId={tq} />}
+                                        {tab === "summary" && <SummaryTab s={summary} isSuper={showClientEnd} />}
+                                        {tab === "history" && <HistoryTab rid={rid} token={token} taskId={tq} isSuper={showClientEnd} />}
                                         {tab === "files" && <FilesTab taskId={taskId} token={token} />}
                                         {tab === "time" && <TimeCardsTab taskId={taskId} token={token} />}
                                         {tab === "comments" && <CommentsTab rid={rid} token={token} taskId={tq} seenAt={seenAt} />}

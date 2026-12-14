@@ -12,7 +12,8 @@ const KINDS = [
     { id: "live", label: "Live client", icon: Building2, tone: "blue" },
     { id: "training", label: "Training", icon: GraduationCap, tone: "orange" },
     { id: "management", label: "Management", icon: Settings, tone: "purple" },
-    { id: "it", label: "System Admin", icon: FolderKanban, tone: "red" },
+    { id: "it", label: "IT Support", icon: FolderKanban, tone: "red" },
+    { id: "dev", label: "Development", icon: FolderKanban, tone: "indigo" },
 ];
 const MGMT_CATEGORIES = ["General", "Internal", "R&D", "Admin", "Process", "Training"];
 const IT_CATEGORIES = [
@@ -28,7 +29,7 @@ const looksLikeCode = (s) => /^[A-Za-z0-9][A-Za-z0-9_.\-/]*\d[A-Za-z0-9_.\-/]*$/
  * project number live, and hands the new project straight back to the task editor.
  */
 export default function QuickProjectForm({ user, defaultKind = "live", initialText = "", allowIT = false, trainingOnly = false, onCreated, onUseExisting, onCancel }) {
-    const kinds = KINDS.filter((k) => (trainingOnly ? k.id === "training" : allowIT || k.id !== "it"));
+    const kinds = KINDS.filter((k) => (trainingOnly ? k.id === "training" : allowIT || (k.id !== "it" && k.id !== "dev")));
     const [kind, setKind] = useState(trainingOnly ? "training" : kinds.some((k) => k.id === defaultKind) ? defaultKind : "live");
     const [clients, setClients] = useState([]);
     const [teams, setTeams] = useState([]);
@@ -188,7 +189,7 @@ export default function QuickProjectForm({ user, defaultKind = "live", initialTe
                 )}
 
                 <Field label="Project name" required>
-                    <input className={field} value={form.projectName} onChange={(e) => set("projectName", e.target.value)} placeholder="e.g. Astria – Polaris Site Finishing Budgeting" autoFocus={kind === "management" || kind === "it" || (kind === "live" && !!form.projectNumber)} />
+                    <input className={field} value={form.projectName} onChange={(e) => set("projectName", e.target.value)} placeholder="e.g. Astria – Polaris Site Finishing Budgeting" autoFocus={kind === "management" || kind === "it" || kind === "dev" || (kind === "live" && !!form.projectNumber)} />
                 </Field>
 
                 {kind === "live" && (
@@ -200,7 +201,7 @@ export default function QuickProjectForm({ user, defaultKind = "live", initialTe
                     </Field>
                 )}
 
-                {(kind === "management" || kind === "it") && (
+                {(kind === "management" || kind === "it" || kind === "dev") && (
                     <Field label="Category">
                         <select className={field} value={form.category} onChange={(e) => set("category", e.target.value)}>
                             {kind === "management"

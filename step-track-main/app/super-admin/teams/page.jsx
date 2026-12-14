@@ -292,6 +292,31 @@ export default function TeamsPage() {
                                 </div>
                             </div>
                         </div>
+                        <div className="md:col-span-2 rounded-lg border border-amber-200 bg-amber-50/50 p-3 dark:border-amber-900/40 dark:bg-amber-900/10">
+                            <label className="text-sm font-semibold mb-1.5 flex items-center gap-1.5"><Star className="h-4 w-4 fill-amber-500 text-amber-500" /> Team Leader(s) <span className="font-normal text-muted-foreground">({formData.leaders.length})</span></label>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {formData.leaders.map((id) => (
+                                    <Badge key={id} variant="secondary" className="gap-1 bg-amber-100 text-amber-900">
+                                        <Star className="h-3 w-3 fill-amber-500 text-amber-500" />{nameOf.get(id) || "Employee"}
+                                        <button type="button" onClick={() => toggleLeader(id)} aria-label="Remove team leader"><X className="h-3 w-3" /></button>
+                                    </Badge>
+                                ))}
+                                <select
+                                    className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                                    value=""
+                                    onChange={(e) => {
+                                        const id = e.target.value;
+                                        if (!id) return;
+                                        // a leader is always also a member of the team
+                                        setFormData((p) => ({ ...p, leaders: p.leaders.includes(id) ? p.leaders : [...p.leaders, id], members: p.members.includes(id) ? p.members : [...p.members, id] }));
+                                    }}
+                                >
+                                    <option value="">+ Add team leader…</option>
+                                    {employeeRows.filter((r) => !formData.leaders.includes(r.id)).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+                                </select>
+                            </div>
+                            <p className="mt-1.5 text-[11px] text-muted-foreground">Several leaders are allowed. A leader is also added as a member and shows in the Task Schedule Team Leader column.</p>
+                        </div>
                         <div>
                             <label className="text-sm font-medium mb-1.5 block">Employees <span className="font-normal text-muted-foreground">({formData.members.length} selected · {formData.leaders.length} leader{formData.leaders.length === 1 ? "" : "s"})</span></label>
                             <CheckList

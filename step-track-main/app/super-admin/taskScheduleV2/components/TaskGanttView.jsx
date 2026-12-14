@@ -27,7 +27,7 @@ import {
     applyFilters, buildHoursIndex, buildSections, clientOf, colWidth, compareTasks,
     coordinator1Of, coordinator2Of, coordinatorSlotInfo, coordinatorsOf, dayCellPaint, dayKey, describeFilter, effectiveDue, empColor, empKeyOf, ganttToneKey, hasPersonFilter,
     isFilterActive, isOpenTask, isTaskIT, isTaskManagement, isTaskTraining, isWeekend, leadTimeDays, matchesTeams, materialsOf, mergeTasksById,
-    moveColumn, nextSorts, normalizeOrder, NO_TEAM, orderTypesOf, originalDue, personMatches, qbNoOf, roleAbbr, round1,
+    moveColumn, nextSorts, setTeamLeaderIndex, teamLeadersOf, normalizeOrder, NO_TEAM, orderTypesOf, originalDue, personMatches, qbNoOf, roleAbbr, round1,
     taskHours, teamIdsOf, toDate, typeLabel, visibleDayIndexes,
     isQbNew, isQbRevNew, isQbHighlight,
 } from "./gantt/ganttTable";
@@ -215,6 +215,7 @@ const TaskGanttView = ({
 
     // ─── Team filter (saved per user; null = all teams) ────────────────────────
     const { allTeams = [] } = useTeams(); // disabled teams included: old tasks keep their team
+    setTeamLeaderIndex(allTeams); // lets the Team Leader column look leaders up by the task's teams
     const teamChoice = Array.isArray(prefs.teams) ? prefs.teams : null;
     const [qbNewOnly, setQbNewOnly] = useState(false);
     const teamOptions = useMemo(() => {
@@ -1334,6 +1335,15 @@ function TaskCell({ id, task, onOpen, width = 170, photos = false }) {
                 );
             }
             return <span title={info.name}>{info.name}</span>;
+        }
+        case "teamLeader": {
+            const leads = teamLeadersOf(task);
+            if (!leads.length) return <Dash />;
+            return (
+                <span className="inline-block max-w-full truncate align-middle font-medium" title={leads.join(", ")}>
+                    {leads[0]}{leads.length > 1 ? ` +${leads.length - 1}` : ""}
+                </span>
+            );
         }
         case "materials": {
             const mats = materialsOf(task);

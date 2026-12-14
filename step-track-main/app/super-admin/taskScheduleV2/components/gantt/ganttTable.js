@@ -209,6 +209,7 @@ export const GANTT_COLUMNS = [
     { id: "leadTime", label: "Lead Time", width: 86, min: 64, max: 140, filter: "number", align: "center", get: leadTimeDays },
     { id: "coordinator", label: "Coordinator 1", width: 140, min: 84, max: 320, filter: "values", multi: true, get: coordinator1Of },
     { id: "coordinator2", label: "Coordinator 2", width: 140, min: 84, max: 320, filter: "values", multi: true, get: coordinator2Of, defaultHidden: true },
+    { id: "teamLeader", label: "Team Leader", width: 150, min: 84, max: 320, filter: "values", multi: true, get: (t) => teamLeadersOf(t) },
     { id: "materials", label: "Materials", width: 155, min: 88, max: 320, filter: "values", multi: true, get: materialsOf },
     { id: "hours", label: "Hours", width: 68, min: 58, max: 140, filter: "number", align: "center", get: taskHours },
     { id: "employee", label: "Employee", width: 170, min: 84, max: 360, filter: "values", multi: true, perPerson: true, get: (t) => (t.employee || []).map((e) => e?.name).filter(Boolean) },
@@ -604,6 +605,24 @@ export const teamIdsOf = (t) => (Array.isArray(t?.teams) ? t.teams : [])
     .map((x) => String((x && typeof x === "object" ? x._id : x) || ""))
     .filter(Boolean);
 export const NO_TEAM = "__none__";
+
+// Team → leader names, filled from the teams list (the Teams page) so the "Team Leader" column follows the task's teams.
+let TEAM_LEADERS = new Map();
+const personLabel = (l) => (l && typeof l === "object" ? [l.firstName, l.lastName].filter(Boolean).join(" ") || l.name || "" : "");
+export const setTeamLeaderIndex = (teams) => {
+    TEAM_LEADERS = new Map((Array.isArray(teams) ? teams : []).map((t) => [String(t._id), (t.leaders || []).map(personLabel).filter(Boolean)]));
+};
+/** Leader names of every team on the task (unique, in team order). A populated task team carries its own leaders. */
+export const teamLeadersOf = (t) => {
+    const out = [];
+    const add = (n) => { if (n && !out.includes(n)) out.push(n); };
+    (Array.isArray(t?.teams) ? t.teams : []).forEach((x) => {
+        const id = String((x && typeof x === "object" ? x._id : x) || "");
+        const names = TEAM_LEADERS.get(id) || (x && typeof x === "object" && Array.isArray(x.leaders) ? x.leaders.map(personLabel).filter(Boolean) : []);
+        names.forEach(add);
+    });
+    return out;
+};
 /** `selected` = team ids (NO_TEAM for tasks without a team); null/undefined = no filter. */
 export const matchesTeams = (t, selected) => {
     if (!Array.isArray(selected)) return true;

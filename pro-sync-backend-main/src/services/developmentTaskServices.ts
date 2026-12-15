@@ -96,6 +96,14 @@ export const createDevelopementTask = async (
   }
 };
 
+/**
+ * Checks an employee's free hours and updates their "hours left" counters for a task save.
+ * The counters are recalculated from what is really booked (see ./task/hoursLedger.ts), never patched with deltas:
+ *  - every (employee, day) the task touched before or touches now is recalculated — including people removed from it;
+ *  - each day is written atomically, so two saves at the same time can't overwrite each other;
+ *  - a follow-up recount runs shortly after the save to pick up the stored task and any parallel change.
+ * Returns "Worklog updated successfully" or a message the controllers turn into a 400.
+ */
 export const updateEmployeeWorkLogs = async (
   employees: any[],
   mode: string,
@@ -104,203 +112,24 @@ export const updateEmployeeWorkLogs = async (
   skipHoursValidation: boolean = false
 ) => {
   try {
-    console.log(`⚡ Processing ${employees.length} employees (date-aware bulk mode in IST)`);
+    const { taskBookings, taskPairs, bookedHours, recomputeCounters, scheduleRecount, findAnyTask, availabilityError } = await import("./task/hoursLedger");
+    const payload = Array.isArray(employees) ? employees : [];
+    const newHours = taskBookings(payload);
+    const previous = mode === "update" && taskId ? await findAnyTask(taskId) : null;
+    const prevHours = taskBookings(previous?.employee);
+    const pairs = [...taskPairs(payload), ...taskPairs(previous?.employee)];
+    const excludeTaskId = mode === "update" ? taskId : undefined;
 
-    // ========== PHASE 1: Build previous task hours map grouped by employee and date ==========
-    // Key: `${employeeId}_${dateString}` (dateString formatted as YYYY-MM-DD in IST)
-    const previousTaskHoursMap: Map<string, { hours: number; qcHours: number }> = new Map();
-
-    if (mode === "update" && taskId) {
-      let previousTask;
-      if (taskModel === "development") {
-        const DevelopementTask = (await import("../models/taskModel/developement.task.model")).default;
-        previousTask = await DevelopementTask.findById(taskId).lean();
-      } else if (taskModel === "it") {
-        const ITTask = (await import("../models/taskModel/it.task.model")).default;
-        previousTask = await ITTask.findById(taskId).lean();
-      } else {
-        previousTask = await Task.findById(taskId).lean();
-      }
-
-      if (previousTask?.employee) {
-        for (const emp of previousTask.employee) {
-          const empId = String(emp._id);
-          if (emp.workLogs) {
-            for (const log of emp.workLogs) {
-              if (log.date) {
-                const dateStr = moment(log.date).tz('Asia/Kolkata').format('YYYY-MM-DD');
-                const key = `${empId}_${dateStr}`;
-                const prevHours = parseFloat(String((log as any).hours || 0)) || 0;
-                const prevQcHours = parseFloat(String((log as any).qcHours || 0)) || 0;
-                previousTaskHoursMap.set(key, { hours: prevHours, qcHours: prevQcHours });
-              }
-            }
-          }
-        }
-      }
+    if (!skipHoursValidation && newHours.size) {
+      const elsewhere = await bookedHours(pairs.map((p) => p.empId), pairs.map((p) => p.day), excludeTaskId);
+      const names = new Map<string, string>(payload.map((e: any) => [String(e._id), e.name || `${e.firstName || ""} ${e.lastName || ""}`.trim() || "Employee"]));
+      const err = availabilityError(mode, newHours, prevHours, elsewhere, names);
+      if (err) return err;
     }
 
-    // ========== PHASE 2: BULK FETCH all employee worklogs in ONE query ==========
-    const employeeIds = employees.map(e => new mongoose.Types.ObjectId(e._id));
-
-    // Use readConcern: 'majority' only in production (Atlas), skip for local MongoDB
-    const isProduction = process.env.NODE_ENV === 'production';
-    const findOptions: any = { projection: { _id: 1, workLog: 1 } };
-    if (isProduction) {
-      findOptions.readConcern = { level: 'majority' };
-    }
-
-    const allEmpData = await Employee.collection.find(
-      { _id: { $in: employeeIds } },
-      findOptions
-    ).toArray();
-
-    // Create a map for quick lookup
-    const empDataMap = new Map(allEmpData.map(e => [String(e._id), e]));
-
-    // ========== PHASE 3: Calculate updates for all employees and their respective dates ==========
-    const bulkOps: any[] = [];
-    const validationErrors: string[] = [];
-
-    for (const employee of employees) {
-      const empId = String(employee._id);
-      const freshEmpData = empDataMap.get(empId);
-
-      if (!freshEmpData) {
-        console.warn(`❌ Employee not found: ${empId}`);
-        continue;
-      }
-
-      // Collect all unique dates for this employee (both previous logs and new payload logs)
-      const uniqueDates = new Set<string>();
-
-      if (employee.workLogs) {
-        for (const log of employee.workLogs) {
-          if (log.date) {
-            uniqueDates.add(moment(log.date).tz('Asia/Kolkata').format('YYYY-MM-DD'));
-          }
-        }
-      }
-
-      for (const key of previousTaskHoursMap.keys()) {
-        if (key.startsWith(`${empId}_`)) {
-          const dateStr = key.substring(empId.length + 1);
-          uniqueDates.add(dateStr);
-        }
-      }
-
-      // Clone employee's workLog array for safe in-memory updates
-      const currentWorkLog: any[] = Array.isArray(freshEmpData.workLog) ? [...freshEmpData.workLog] : [];
-      let hasEmpChanges = false;
-
-      for (const dateStr of uniqueDates) {
-        const key = `${empId}_${dateStr}`;
-        const prev = previousTaskHoursMap.get(key);
-        const oldTotal = prev ? (prev.hours + prev.qcHours) : 0;
-
-        // Calculate totalNew for this specific date
-        let newHours = 0, newQcHours = 0;
-        if (employee.workLogs) {
-          const matchedLog = employee.workLogs.find(
-            (log: any) => log.date && moment(log.date).tz('Asia/Kolkata').format('YYYY-MM-DD') === dateStr
-          );
-          if (matchedLog) {
-            newHours = parseFloat(matchedLog.hours) || 0;
-            newQcHours = parseFloat(matchedLog.qcHours) || 0;
-          }
-        }
-        const totalNew = newHours + newQcHours;
-        const netChange = totalNew - oldTotal;
-
-        if (netChange === 0) continue; // No hours changed on this date, skip
-
-        // Find workLog index for this date in the employee's existing logs
-        let currentAvailable = 9;
-        let existingLogIndex = -1;
-        const targetDateIST = moment.tz(dateStr, 'Asia/Kolkata').startOf('day').toDate();
-
-        for (let i = 0; i < currentWorkLog.length; i++) {
-          const log = currentWorkLog[i];
-          if (log?.date) {
-            const logDateStr = moment(log.date).tz('Asia/Kolkata').format('YYYY-MM-DD');
-            if (logDateStr === dateStr) {
-              existingLogIndex = i;
-              currentAvailable = parseFloat(String(log.totalHours || 0));
-              break;
-            }
-          }
-        }
-
-        // Calculate updated hours for the worklog entry
-        let updatedHours: number;
-        if (mode === "update") {
-          updatedHours = currentAvailable - netChange;
-
-          // Validation (only if not skipped)
-          if (!skipHoursValidation && netChange > 0 && netChange > currentAvailable) {
-            validationErrors.push(`Employee ${employee.name} only has ${currentAvailable.toFixed(2)} hours available on ${dateStr} but needs ${netChange.toFixed(2)} more hours`);
-            break;
-          }
-        } else {
-          updatedHours = currentAvailable - totalNew;
-
-          if (!skipHoursValidation && totalNew > currentAvailable) {
-            validationErrors.push(`Employee ${employee.name} only has ${currentAvailable.toFixed(2)} hours available on ${dateStr} but needs ${totalNew.toFixed(2)} hours`);
-            break;
-          }
-        }
-
-        // Check daily limit (0 <= totalHours <= 9)
-        if (!skipHoursValidation && (updatedHours < 0 || updatedHours > 9)) {
-          validationErrors.push(`Employee ${employee.name} can't work more than 9 hours in a day on ${dateStr}`);
-          break;
-        }
-
-        const safeHours = Math.max(0, Math.min(9, updatedHours));
-        if (existingLogIndex !== -1) {
-          currentWorkLog[existingLogIndex] = {
-            ...currentWorkLog[existingLogIndex],
-            totalHours: safeHours
-          };
-          hasEmpChanges = true;
-        } else {
-          currentWorkLog.push({ date: targetDateIST, totalHours: safeHours });
-          hasEmpChanges = true;
-        }
-      }
-
-      if (validationErrors.length > 0) {
-        break; // Stop processing further employees if there's a validation error
-      }
-
-      // If updates exist for this employee, prepare the bulk operation (100% collision-free)
-      if (hasEmpChanges) {
-        bulkOps.push({
-          updateOne: {
-            filter: { _id: new mongoose.Types.ObjectId(employee._id) },
-            update: {
-              $set: {
-                workLog: currentWorkLog,
-                updatedAt: new Date()
-              }
-            }
-          }
-        });
-      }
-    }
-
-    // Return the first validation error if any
-    if (validationErrors.length > 0) {
-      return validationErrors[0];
-    }
-
-    // ========== PHASE 4: Execute BULK WRITE in ONE operation ==========
-    if (bulkOps.length > 0) {
-      const result = await Employee.collection.bulkWrite(bulkOps, { ordered: false });
-      console.log(`⚡ Bulk update completed: ${result.modifiedCount} employees updated`);
-    }
-
-    console.log("✅ Worklog update completed successfully\n");
+    // Counters = everything booked elsewhere + this task's new hours (people taken off the task count 0 here).
+    await recomputeCounters(pairs, { excludeTaskId, hours: newHours });
+    scheduleRecount(pairs);
     return "Worklog updated successfully";
   } catch (error) {
     console.error("❌ Error updating employee work logs:", error);
@@ -527,6 +356,13 @@ export const deleteDevelopementTask = async (taskId: string) => {
     if (!task) {
       return "Error deleting task";
     }
+    // Give the hours back on the days they were booked: recalculate those counters from what is still booked.
+    try {
+      const { recomputeCounters, taskPairs } = await import("./task/hoursLedger");
+      await recomputeCounters(taskPairs((isTask.toObject ? isTask.toObject() : isTask).employee));
+    } catch (e) {
+      console.error("[hoursLedger] recount after delete failed:", e);
+    }
 
     // ✅ Broadcast live task deletion for real-time UI updates
     WebSocketService.broadcastTaskEvent('task_deleted', { _id: taskId });
@@ -697,58 +533,19 @@ export const deleteDevelopmentTask = async (taskId: string) => {
       return "Task not found";
     }
 
-    // Get employees from the task
-    const employees = task.employee;
-
-    if (employees && employees.length > 0) {
-      // Loop through employees and update their work logs
-      for (let i = 0; i < employees.length; i++) {
-        const taskEmployee = employees[i];
-        const taskEmpId = taskEmployee._id;
-
-        const employee = await Employee.findById(taskEmpId);
-
-        if (employee && taskEmployee.workLogs) {
-          const actualWorklog = employee.workLog;
-
-          taskEmployee.workLogs.forEach((taskLog: any) => {
-            actualWorklog.forEach((log: any) => {
-              if (!log.date || !taskLog.date) return;
-
-              // ✅ FIX: Handle both array and direct date formats
-              const logDate =
-                Array.isArray(log.date) && log.date.length > 0
-                  ? log.date[0]
-                  : log.date;
-
-              if (
-                logDate &&
-                new Date(logDate).toISOString().split("T")[0] ===
-                new Date(taskLog.date).toISOString().split("T")[0]
-              ) {
-                // ✅ FIX: Handle totalHours with proper type checking
-                if (
-                  Array.isArray(log.totalHours) &&
-                  log.totalHours.length > 0
-                ) {
-                  log.totalHours[0] += taskLog.hours || 0;
-                } else if (typeof log.totalHours === "number") {
-                  log.totalHours += taskLog.hours || 0;
-                }
-              }
-            });
-          });
-
-          // Save the updated workLog to the employee
-          await employee.save();
-        }
-      }
-    }
+    const affectedEmployees = (task.toObject ? task.toObject() : task).employee || [];
 
     // Proceed with deleting the task
     const deletedTask = await DevelopementTask.findByIdAndDelete(taskId);
     if (!deletedTask) {
       return "Error deleting task";
+    }
+    // Give the hours back on the days they were booked: recalculate those counters from what is still booked.
+    try {
+      const { recomputeCounters, taskPairs } = await import("./task/hoursLedger");
+      await recomputeCounters(taskPairs(affectedEmployees));
+    } catch (e) {
+      console.error("[hoursLedger] recount after delete failed:", e);
     }
 
     // ✅ broadcastToAll removed — no longer needed

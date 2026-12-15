@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSelector } from "react-redux";
 import { GetCall } from "@/app/assets/apicall";
@@ -12,6 +13,7 @@ export const DEFAULT_DUE_DATE_REASONS = [
     "Date entered by mistake",
     "Other",
 ];
+const FALLBACK = Object.freeze(DEFAULT_DUE_DATE_REASONS.map((name) => ({ name, isActive: true })));
 
 /**
  * Reasons offered when a task's Due Date changes (Settings → Due Date Reasons).
@@ -31,10 +33,13 @@ export function useDueDateReasons({ all = false, enabled = true } = {}) {
         staleTime: 5 * 60 * 1000,
         refetchOnWindowFocus: true,
     });
-    const reasons = q.data || DEFAULT_DUE_DATE_REASONS.map((name) => ({ name, isActive: true }));
+    // Same array on every render while loading: a fresh fallback each time made pages that copy
+    // the list into state re-render forever ("Maximum update depth exceeded").
+    const reasons = q.data || FALLBACK;
+    const names = useMemo(() => reasons.filter((r) => r.isActive !== false).map((r) => r.name), [reasons]);
     return {
         reasons,
-        names: reasons.filter((r) => r.isActive !== false).map((r) => r.name),
+        names,
         isLoading: q.isLoading,
         refetch: q.refetch,
         refresh: () => qc.invalidateQueries({ queryKey: ["dueDateReasons"] }),

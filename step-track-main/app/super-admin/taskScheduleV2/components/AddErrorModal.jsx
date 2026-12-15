@@ -30,6 +30,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ChevronDown } from "lucide-react";
+import { useErrorReasons } from "@/app/hooks/useErrorReasons";
 import { isErrorSelectable, isErrorDisabled } from "./errorSelectable";
 
 export default function AddErrorModal({
@@ -45,6 +48,8 @@ export default function AddErrorModal({
     const [selectedTab, setSelectedTab] = useState("all");
     const [selectedErrors, setSelectedErrors] = useState([]);
     const [showInvalid, setShowInvalid] = useState(false);
+    // Active reasons from Settings → Error Reasons (new ones appear automatically)
+    const { names: reasonNames } = useErrorReasons({ enabled: isOpen });
 
     // Initialize with current errors when modal opens
     useEffect(() => {
@@ -59,8 +64,9 @@ export default function AddErrorModal({
                     internal: !!err.internal,
                     external: !!err.external,
                     comment: err.comment || "",
-                    // Errors saved before comments existed are not forced to get one
-                    legacy: !err.comment && !err.internal && !err.external,
+                    reasons: Array.isArray(err.reasons) ? err.reasons : [],
+                    // Errors saved before reasons existed are not forced to get one until they are edited
+                    legacy: !(Array.isArray(err.reasons) && err.reasons.length),
                     addedBy: err.addedBy,
                     addedAt: err.addedAt,
                 })));
@@ -150,6 +156,7 @@ export default function AddErrorModal({
             internal: false,
             external: false,
             comment: "",
+            reasons: [],
         };
         setSelectedErrors((prev) => [...prev, newInstance]);
     };
@@ -183,10 +190,16 @@ export default function AddErrorModal({
     const problemOf = (e) => {
         if (e.legacy) return null;
         if (!e.internal && !e.external) return "Tick Internal and/or External";
-        if (!String(e.comment || "").trim()) return "Comment is required";
+        if (!(e.reasons || []).length) return "Select at least one reason";
         return null;
     };
     const invalidCount = selectedErrors.filter((e) => problemOf(e)).length;
+    const toggleReason = (instanceId, reason) =>
+        setSelectedErrors((prev) => prev.map((e) => {
+            if (e.instanceId !== instanceId) return e;
+            const has = (e.reasons || []).includes(reason);
+            return { ...e, legacy: false, reasons: has ? e.reasons.filter((x) => x !== reason) : [...(e.reasons || []), reason] };
+        }));
     const codeOf = (e) => errorList.find((x) => String(x._id) === String(e._id))?.description || "";
 
     // Save and close
@@ -447,14 +460,35 @@ export default function AddErrorModal({
                                             </label>
                                             {err.legacy && <span className="ml-auto text-[10px] text-muted-foreground">Earlier entry</span>}
                                         </div>
-                                        <textarea
-                                            value={err.comment || ""}
-                                            onChange={(e) => updateInstance(err.instanceId, { comment: e.target.value })}
-                                            maxLength={1000}
-                                            rows={2}
-                                            placeholder={err.legacy ? "Add a comment (optional for earlier entries)" : "Comment (required) — what went wrong?"}
-                                            className={cn("w-full resize-none rounded-md border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/40", problem && !String(err.comment || "").trim() ? "border-red-400" : "border-input")}
-                                        />
+                                        <Popover>
+                                            <PopoverTrigger asChild>
+                                                <button type="button" className={cn("flex min-h-9 w-full items-center justify-between gap-2 rounded-md border bg-background px-2 py-1.5 text-left text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/40", problem && !(err.reasons || []).length ? "border-red-400" : "border-input")}>
+                                                    <span className="flex flex-1 flex-wrap gap-1">
+                                                        {(err.reasons || []).length === 0
+                                                            ? <span className="text-muted-foreground">{err.legacy ? "Select reason(s) (optional for earlier entries)" : "Select reason(s) — required"}</span>
+                                                            : err.reasons.map((r) => <span key={r} className="rounded bg-orange-100 px-1.5 py-0.5 font-medium text-orange-800">{r}</span>)}
+                                                    </span>
+                                                    <ChevronDown size={14} className="shrink-0 opacity-60" />
+                                                </button>
+                                            </PopoverTrigger>
+                                            <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] min-w-[260px] max-h-64 overflow-y-auto p-1">
+                                                {[...new Set([...(reasonNames || []), ...(err.reasons || [])])].map((r) => (
+                                                    <label key={r} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-muted">
+                                                        <input type="checkbox" className="h-4 w-4 accent-orange-600" checked={(err.reasons || []).includes(r)} onChange={() => toggleReason(err.instanceId, r)} />
+                                                        {r}
+                                                    </label>
+                                                ))}
+                                            </PopoverContent>
+                                        </Popover>
+                                        {(err.comment || !err.legacy) && (
+                                            <input
+                                                value={err.comment || ""}
+                                                onChange={(e) => updateInstance(err.instanceId, { comment: e.target.value })}
+                                                maxLength={300}
+                                                placeholder="Extra note (optional)"
+                                                className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                                            />
+                                        )}
                                         {problem && <p className="text-[11px] font-medium text-red-600">{problem}</p>}
                                     </div>
                                 );
@@ -467,7 +501,7 @@ export default function AddErrorModal({
                 <DialogFooter className="px-6 py-4 border-t shrink-0 items-center">
                     {showInvalid && invalidCount > 0 && (
                         <span className="mr-auto text-xs font-semibold text-red-600">
-                            {invalidCount} error{invalidCount > 1 ? "s" : ""} need Internal/External and a comment.
+                            {invalidCount} error{invalidCount > 1 ? "s" : ""} need Internal/External and a reason.
                         </span>
                     )}
                     <Button variant="outline" onClick={onClose}>

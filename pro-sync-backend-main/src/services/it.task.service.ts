@@ -121,51 +121,9 @@ export const updateITTask = async (taskData: any, triggeredByUserId?: string) =>
 
 // Rollback function for worklog restoration
 const rollbackEmployeeWorkLogs = async (employees: any[]) => {
-  try {
-    console.log("🔄 Rolling back worklog changes for IT Task...");
-
-    for (const employee of employees) {
-      try {
-        if (!employee.workLogs || employee.workLogs.length === 0) continue;
-
-        const empData = await Employee.findById(employee._id);
-        if (!empData || !empData.workLog) continue;
-
-        const actualWorklog = empData.workLog;
-
-        employee.workLogs.forEach((taskLog: any) => {
-          if (!taskLog.date) return;
-          const taskDateStr = moment(taskLog.date).tz('Asia/Kolkata').format('YYYY-MM-DD');
-
-          const logIndex = actualWorklog.findIndex((log: any) => {
-            if (!log?.date) return false;
-            return moment(log.date).tz('Asia/Kolkata').format('YYYY-MM-DD') === taskDateStr;
-          });
-
-          if (logIndex !== -1) {
-            const currentHours = parseFloat(String(actualWorklog[logIndex].totalHours || 0));
-            const restoredHours = Math.min(9, currentHours + (parseFloat(taskLog.hours) || 0));
-            actualWorklog[logIndex].totalHours = restoredHours;
-          }
-        });
-
-        await Employee.updateOne(
-          { _id: employee._id },
-          {
-            $set: {
-              workLog: actualWorklog,
-              updatedAt: new Date()
-            }
-          }
-        );
-        console.log(`✅ Rolled back worklog for employee ${employee._id}`);
-      } catch (error) {
-        console.error(`❌ Error rolling back for employee ${employee._id}:`, error);
-      }
-    }
-  } catch (error) {
-    console.error("❌ Error in rollback function:", error);
-  }
+  // The task was not saved: recalculate the counters of the days it would have used from what is really booked.
+  const { recomputeCounters, taskPairs } = await import("./task/hoursLedger");
+  await recomputeCounters(taskPairs(employees));
 };
 
 export const getITTask = async (taskId: string) => {
@@ -233,51 +191,19 @@ export const deleteITTask = async (taskId: string, triggeredByUserId?: string) =
       return "Task not found";
     }
 
-    if (task.employee && task.employee.length > 0) {
-      for (const taskEmployee of task.employee) {
-        try {
-          const employee = await Employee.findById(taskEmployee._id);
-          if (!employee || !taskEmployee.workLogs?.length || !employee.workLog) continue;
-
-          const actualWorklog = employee.workLog;
-
-          taskEmployee.workLogs.forEach((taskLog: any) => {
-            if (!taskLog.date) return;
-            const taskDateStr = moment(taskLog.date).tz('Asia/Kolkata').format('YYYY-MM-DD');
-
-            const logIndex = actualWorklog.findIndex((log: any) => {
-              if (!log?.date) return false;
-              return moment(log.date).tz('Asia/Kolkata').format('YYYY-MM-DD') === taskDateStr;
-            });
-
-            if (logIndex !== -1) {
-              const currentTotal = parseFloat(String(actualWorklog[logIndex].totalHours || 0));
-              const restoredHours = Math.min(9, currentTotal + (parseFloat(taskLog.hours) || 0));
-              actualWorklog[logIndex].totalHours = restoredHours;
-            }
-          });
-
-          await Employee.updateOne(
-            { _id: taskEmployee._id },
-            {
-              $set: {
-                workLog: actualWorklog,
-                updatedAt: new Date()
-              }
-            }
-          );
-        } catch (employeeRestoreError) {
-          console.error(
-            `Error restoring hours for employee ${taskEmployee._id}:`,
-            employeeRestoreError
-          );
-        }
-      }
-    }
+    const affectedEmployees = (task.toObject ? task.toObject() : task).employee || [];
 
     const deletedTask = await ITTask.findByIdAndDelete(normalizedTaskId);
     if (!deletedTask) {
       return "Error deleting task";
+    }
+
+    // Give the hours back on the days they were booked: recalculate those counters from what is still booked.
+    try {
+      const { recomputeCounters, taskPairs } = await import("./task/hoursLedger");
+      await recomputeCounters(taskPairs(affectedEmployees));
+    } catch (e) {
+      console.error("[hoursLedger] recount after delete failed:", e);
     }
 
     await invalidateTaskCountCaches();

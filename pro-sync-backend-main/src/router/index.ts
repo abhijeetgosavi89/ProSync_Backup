@@ -58,6 +58,7 @@ import EmployeePhotoRouter from "./employeePhoto.routes";
 import QuickbaseRouter from "./quickbase.routes";
 import ItCategoryRouter from "./itCategory.routes";
 import DueDateReasonRouter from "./dueDateReason.routes";
+import ErrorReasonRouter from "./errorReason.routes";
 import { reportScopeMiddleware } from "../utils/reportScope";
 import CelebrationRouter from "./celebration.routes";
 
@@ -158,6 +159,8 @@ export function registerRoutes(app: express.Application) {
   app.use("/api", ItCategoryRouter);
   app.use(DueDateReasonRouter);
   app.use("/api", DueDateReasonRouter);
+  app.use(ErrorReasonRouter);
+  app.use("/api", ErrorReasonRouter);
   app.use("/api", QuickbaseRouter);
   app.use("/api", TaskReviewRouter);
   app.use(TaskRouter);

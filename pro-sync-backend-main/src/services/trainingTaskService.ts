@@ -508,36 +508,19 @@ export const deleteTrainingTask = async (taskId: string) => {
       return "Employees not found for this task";
     }
 
-    // Loop through employees and update their work logs
-    for (let i = 0; i < employees.length; i++) {
-      const taskEmployee = employees[i];
-      const taskEmpId = taskEmployee._id;
-
-      const employee = await Employee.findById(taskEmpId);
-
-      if (employee) {
-        const actualWorklog = employee.workLog;
-
-        taskEmployee.workLogs.forEach((taskLog: any) => {
-          actualWorklog.forEach((log: any) => {
-            if (
-              log.date[0].toISOString().split("T")[0] ===
-              taskLog.date.toISOString().split("T")[0]
-            ) {
-              log.totalHours[0] += taskLog.hours;
-            }
-          });
-        });
-
-        // Save the updated workLog to the employee
-        await employee.save();
-      }
-    }
+    const affectedEmployees = (task.toObject ? task.toObject() : task).employee || [];
 
     // Proceed with deleting the task
     const deletedTask = await TrainingTask.findByIdAndDelete(taskId);
     if (!deletedTask) {
       return "Error deleting task";
+    }
+    // Give the hours back on the days they were booked: recalculate those counters from what is still booked.
+    try {
+      const { recomputeCounters, taskPairs } = await import("./task/hoursLedger");
+      await recomputeCounters(taskPairs(affectedEmployees));
+    } catch (e) {
+      console.error("[hoursLedger] recount after delete failed:", e);
     }
     // ✅ Push delete event via WebSocket for live UI updates
     WebSocketService.broadcastTaskEvent('task_deleted', { _id: taskId });
@@ -593,86 +576,7 @@ export const getCompletedTrainingTask = async () => {
 
 // ✅ Rollback function for worklog restoration
 const rollbackEmployeeWorkLogs = async (employees: any[]) => {
-  try {
-    console.log("🔄 Rolling back worklog changes for training task...");
-
-    const today = new Date();
-    const utcToday = new Date(
-      Date.UTC(
-        today.getUTCFullYear(),
-        today.getUTCMonth(),
-        today.getUTCDate(),
-        0,
-        0,
-        0,
-        0
-      )
-    );
-
-    for (const employee of employees) {
-      try {
-        let totalHours = 0;
-        if (employee.workLogs && employee.workLogs.length > 0) {
-          totalHours = employee.workLogs.reduce(
-            (sum: number, log: any) =>
-              sum +
-              (parseFloat(log.hours) || 0) +
-              (parseFloat(log.qcHours) || 0),
-            0
-          );
-        }
-
-        const empData = await Employee.findById(employee._id);
-        if (!empData) continue;
-
-        const todayLogIndex = empData.workLog?.findIndex((log: any) => {
-          if (!log.date) return false;
-          const logDate = new Date(log.date);
-          const logDateUTC = new Date(
-            Date.UTC(
-              logDate.getUTCFullYear(),
-              logDate.getUTCMonth(),
-              logDate.getUTCDate(),
-              0,
-              0,
-              0,
-              0
-            )
-          );
-          return logDateUTC.getTime() === utcToday.getTime();
-        });
-
-        if (todayLogIndex !== undefined && todayLogIndex !== -1) {
-          const currentHours = parseFloat(
-            String(empData.workLog[todayLogIndex].totalHours || 0)
-          );
-          const restoredHours = currentHours + totalHours;
-
-          await Employee.updateOne(
-            { _id: employee._id },
-            {
-              $set: {
-                [`workLog.${todayLogIndex}.totalHours`]: Math.min(
-                  9,
-                  restoredHours
-                ),
-                updatedAt: new Date(),
-              },
-            }
-          );
-
-          console.log(`✅ Rolled back worklog for employee ${employee._id}`);
-        }
-      } catch (error) {
-        console.error(
-          `❌ Error rolling back for employee ${employee._id}:`,
-          error
-        );
-      }
-    }
-
-    console.log("✅ Worklog rollback completed for training task");
-  } catch (error) {
-    console.error("❌ Error in rollback function:", error);
-  }
+  // The task was not saved: recalculate the counters of the days it would have used from what is really booked.
+  const { recomputeCounters, taskPairs } = await import("./task/hoursLedger");
+  await recomputeCounters(taskPairs(employees));
 };

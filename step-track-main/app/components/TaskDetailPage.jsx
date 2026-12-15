@@ -699,7 +699,12 @@ export default function TaskDetailPage({ taskId, isAdmin }) {
                                           </p>
                                         </div>
                                       </div>
-                                      {err.comment && <p className="basis-full rounded-md bg-white/70 dark:bg-gray-900/40 px-2 py-1 text-[11px] text-gray-700 dark:text-gray-300 border border-red-100/70">💬 {err.comment}</p>}
+                                      {(err.reasons?.length > 0 || err.comment) && (
+                                        <div className="basis-full flex flex-wrap items-center gap-1">
+                                          {(err.reasons || []).map((r) => <span key={r} className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-800">{r}</span>)}
+                                          {err.comment && <span className="text-[11px] text-gray-600 dark:text-gray-300">💬 {err.comment}</span>}
+                                        </div>
+                                      )}
                                       <Badge variant="outline" className="text-[9px] h-5 border-red-200 text-red-600 bg-white dark:bg-gray-900 group-hover/err:bg-red-600 group-hover/err:text-white transition-colors">
                                         Active
                                       </Badge>

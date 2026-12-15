@@ -370,6 +370,7 @@ const getMenuStructure = (role, user, { isAttendanceApprover = false } = {}) => 
             ...(isSuper ? [{ id: "settings-it-categories", name: "IT Support Categories", href: "/super-admin/settings/it-categories" }] : []),
             // Reasons offered when a task's Due Date changes — Super roles only.
             ...(isSuper ? [{ id: "settings-due-date-reasons", name: "Due Date Reasons", href: "/super-admin/settings/due-date-reasons" }] : []),
+            ...(isSuper ? [{ id: "settings-error-reasons", name: "Error Reasons", href: "/super-admin/settings/error-reasons" }] : []),
             // Feedback & Ideas topics (what posts can be about) — Admin / Super.
             ...(isAdmin ? [{ id: "settings-feedback-topics", name: "Feedback Topics", href: "/super-admin/settings/feedback-topics" }] : []),
             // Subscriptions expose company financials (vendor contracts, spend,

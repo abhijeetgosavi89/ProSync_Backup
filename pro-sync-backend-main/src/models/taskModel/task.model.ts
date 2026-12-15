@@ -23,6 +23,7 @@ interface IError extends Document {
     internal?: boolean;
     external?: boolean;
     comment?: string;
+    reasons?: string[]; // picked from Settings → Error Reasons
     // Rectification tracking
     addedBy?: mongoose.Types.ObjectId;
     addedAt?: Date;
@@ -256,6 +257,7 @@ const errorSchema = new Schema<IError>({
     internal: { type: Boolean, default: false },
     external: { type: Boolean, default: false },
     comment: { type: String, trim: true, maxlength: 1000 },
+    reasons: { type: [String], default: [] },
     // QC tracking fields
     addedBy: { type: Schema.Types.ObjectId, ref: 'employees' },
     addedAt: { type: Date, default: Date.now },

@@ -3084,7 +3084,8 @@ export default function UnifiedTaskEditor({
                                                                                                     <p key={i} className="text-[11px] leading-snug">
                                                                                                         <b>{er.errorTypeId}</b>
                                                                                                         {(er.internal || er.external) && <span className="opacity-80"> · {[er.internal && "Internal", er.external && "External"].filter(Boolean).join(" + ")}</span>}
-                                                                                                        {er.comment && <span> — {er.comment}</span>}
+                                                                                                        {(er.reasons?.length > 0) && <span> — {er.reasons.join(", ")}</span>}
+                                                                                                        {er.comment && <span> · {er.comment}</span>}
                                                                                                     </p>
                                                                                                 ))}
                                                                                             </div>

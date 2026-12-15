@@ -119,7 +119,9 @@ const employeeSchema = new mongoose.Schema({
       default: 9,
       min: [0, 'Total hours cannot be negative'],
       max: [9, 'Total hours cannot exceed 9 hours']
-    }
+    },
+    // Hours really booked on tasks that day (can exceed 9 when someone is over-booked); kept by services/task/hoursLedger
+    bookedHours: { type: Number, required: false }
   }],
   color: {
     type: String,

@@ -148,6 +148,14 @@ export function initializeCronJobs() {
     async () => {
       console.log("Running daily automation task at 12:00 AM IST...");
       const isDone = await resetSchedule();
+      // Safety net: recalculate everyone's "hours left" for the next 10 days from what is really booked.
+      try {
+        const { reconcileAllCounters } = await import("../services/task/hoursLedger");
+        const fixed = await reconcileAllCounters(undefined, 10, true);
+        console.log(`[hoursLedger] daily reconcile: ${fixed.length} counter(s) corrected`);
+      } catch (e) {
+        console.error("[hoursLedger] daily reconcile failed:", e);
+      }
       if (isDone === "Success") {
         console.log("Daily automation task completed successfully.");
       } else if (isDone === "Failed to update some users") {
